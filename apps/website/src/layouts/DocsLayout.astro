@@ -26,7 +26,8 @@ interface Props {
   title: string;
   description?: string;
   entryId: string;
-  markdownUrl: string;
+  /** Markdown URL of the page. Undefined when no route publishes the page's Markdown. */
+  markdownUrl?: string | undefined;
   sidebar: readonly SidebarItem[];
   breadcrumbs: readonly Breadcrumb[];
   headings: readonly TOCItem[];
@@ -236,18 +237,25 @@ const paginationLink = style(
             <h1 {...style("font-display text-title tracking-[-0.045em]")}>{title}</h1>
             {description && <p {...style("mbs-5 text-lead text-muted")}>{description}</p>}
             <div {...style("flex mbs-6 flex-wrap items-center gap-x-5 gap-y-3 text-caption")}>
-              <a href={markdownUrl} {...style("underline underline-offset-4")}>
-                View as Markdown{" "}
-                <span aria-hidden="true" {...style("icon-lucide--arrow-right align-middle")}></span>
-              </a>
-              <button
-                type="button"
-                data-copy-markdown={markdownUrl}
-                hidden
-                {...style("underline underline-offset-4 cursor-pointer")}
-              >
-                Copy page
-              </button>
+              {markdownUrl && (
+                <>
+                  <a href={markdownUrl} {...style("underline underline-offset-4")}>
+                    View as Markdown{" "}
+                    <span
+                      aria-hidden="true"
+                      {...style("icon-lucide--arrow-right align-middle")}
+                    ></span>
+                  </a>
+                  <button
+                    type="button"
+                    data-copy-markdown={markdownUrl}
+                    hidden
+                    {...style("underline underline-offset-4 cursor-pointer")}
+                  >
+                    Copy page
+                  </button>
+                </>
+              )}
               <span role="status" data-copy-status {...style("text-muted")}></span>
             </div>
           </header>

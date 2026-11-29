@@ -81,6 +81,12 @@ Record each new feature and each other user-visible package change with
 `vp exec pnpm change`, and commit the intent file with the change.
 `vp exec pnpm change status` shows the release plan.
 
+A dependency update also needs an intent when it changes what the published packages accept
+or produce, for example an update of the `@webref/css` data or of the Tailwind CSS version
+that the compatibility layer follows. The intent states the previous and new versions and
+describes the effect for users, such as the properties, values, or utilities that are now
+accepted or rejected.
+
 `vp exec pnpm version -r` consumes the intents, updates the `CHANGELOG.md` of each released
 package, and creates no Git tag. The first release of each package does not use intents:
 set its manifest to the intended version and publish it.

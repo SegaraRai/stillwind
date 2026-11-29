@@ -5,8 +5,8 @@
   "type": "module",
   "dependencies": {
     "@tanstack/solid-router": "1.170.43",
-    "@tanstack/solid-start": "1.169.4",
-    "solid-js": "1.9.18",
+    "@tanstack/solid-start": "1.169.7",
+    "solid-js": "1.9.20",
     "stillwind": "workspace:*"
   },
   "devDependencies": {
@@ -16,7 +16,7 @@
     "nitro": "3.0.261103-rc",
     "typescript": "catalog:",
     "vite": "catalog:",
-    "vite-plugin-solid": "2.11.15",
+    "vite-plugin-solid": "2.11.17",
     "vite-plus": "catalog:"
   }
 }

@@ -1,0 +1,19 @@
+diff --git a/dist/rolldown-binding.wasi-browser.js b/dist/rolldown-binding.wasi-browser.js
+index da10149..de302ff 100644
+--- a/dist/rolldown-binding.wasi-browser.js
++++ b/dist/rolldown-binding.wasi-browser.js
+@@ -29845,12 +29845,12 @@ const __wasmResponse = await globalThis.fetch(__wasmUrl);
+ if (!__wasmResponse.ok) throw new Error("Failed to fetch WASI module " + __wasmUrl + ": " + __wasmResponse.status + " " + (__wasmResponse.statusText || "Unknown Status"));
+ const __wasmFile = await __wasmResponse.arrayBuffer();
+ const __sharedMemory = new WebAssembly.Memory({
+-	initial: 16384,
++	initial: 2048,
+ 	maximum: 65536,
+ 	shared: true
+ });
+ const __asyncWorkPoolSize = 4;
+-const __workerPoolSize = Math.max(2, globalThis.navigator?.hardwareConcurrency ?? 4);
++const __workerPoolSize = 2;
+ let __emnapiContext;
+ const __wasiDisposeSymbol = Symbol.for("napi.rs.wasi.dispose");
+ const __wasiWorkers = /* @__PURE__ */ new Set();

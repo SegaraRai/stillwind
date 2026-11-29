@@ -18,6 +18,7 @@
 - Record a change intent for each new feature and each other user-visible package change. Run `vp exec pnpm change`, and commit the intent file with the change.
 - Use `minor` for a new feature and `patch` for a user-visible fix. Name the packages that users install or import for the change. The fixed version group releases the other packages at the same version.
 - Write the summary for package users, because it becomes the changelog entry. Describe what users can now do, not how the implementation changed.
+- Record an intent when a dependency update changes what the published packages accept or produce, such as an update of the `@webref/css` data or of the Tailwind CSS version that the compatibility layer follows. State the previous and new versions of the dependency, and describe the effect for users, such as the properties, values, or utilities that are now accepted or rejected.
 
 ## Tests
 

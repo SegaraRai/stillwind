@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@solidjs/router": "1.0.1",
-    "@solidjs/start": "2.2.2",
-    "solid-js": "1.9.18",
+    "@solidjs/router": "1.0.3",
+    "@solidjs/start": "2.2.3",
+    "solid-js": "1.9.20",
     "stillwind": "workspace:*"
   },
   "devDependencies": {

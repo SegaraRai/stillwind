@@ -1,8 +1,8 @@
 diff --git a/dist/cli.js b/dist/cli.js
-index 78185aa..97dfe81 100644
+index 0c5ae71..42a5b0d 100644
 --- a/dist/cli.js
 +++ b/dist/cli.js
-@@ -7989,7 +7989,8 @@ ${abortDisposalAfterThreadCrash("    ")}\
+@@ -8502,7 +8502,8 @@ ${abortDisposalAfterThreadCrash("    ")}\
  ${rollbackAfterThreadCrash}\
  `;
  };
@@ -12,7 +12,7 @@ index 78185aa..97dfe81 100644
  	const effectiveAsyncInit = asyncInit || threads;
  	const asyncRuntimeImport = asyncRuntime ? `import { installCurrentThreadHosts as __installCurrentThreadHosts } from '@napi-rs/async-runtime'\n` : "";
  	const installAsyncRuntimeHosts = asyncRuntime ? `  __currentThreadHostsDisposer = __installCurrentThreadHosts(
-@@ -8030,10 +8031,10 @@ const __wasi = new __WASI({
+@@ -8543,10 +8544,10 @@ const __wasi = new __WASI({
  	const emnapiInstantiateImport = effectiveAsyncInit ? `instantiateNapiModule as __emnapiInstantiateNapiModule` : `instantiateNapiModuleSync as __emnapiInstantiateNapiModuleSync`;
  	const emnapiInstantiateCall = effectiveAsyncInit ? `await __emnapiInstantiateNapiModule` : `__emnapiInstantiateNapiModuleSync`;
  	const workerPoolSizeBinding = threads ? `const __asyncWorkPoolSize = 4
@@ -25,20 +25,20 @@ index 78185aa..97dfe81 100644
  
  ` : "";
  	const reuseWorkerOption = threads ? `    reuseWorker: { size: __asyncWorkPoolSize + __workerPoolSize },\n` : "";
-@@ -12886,7 +12887,7 @@ var Builder = class {
+@@ -13953,7 +13954,7 @@ var Builder = class {
  		assertBindingTargetIdentFree(idents);
  		const exportsCode = [`module.exports = __napiModule.exports`, ...idents.map((ident) => `module.exports.${ident} = __napiModule.exports.${ident}`)].join("\n");
  		await writeFileAtomic(bindingPath, createWasiArtifactMetadata(this.options.platform && !this.options.noJsBinding ? this.options.jsBinding ?? "index.js" : null, this.config.binaryName, idents) + createWasiBinding(name, this.config.packageName, initialMemory, maximumMemory, hasThreads, wasiTarget.platformArchABI, `${this.config.binaryName}.${wasiTarget.platformArchABI}`, asyncRuntime) + exportsCode + "\n", "utf8");
--		await writeFileAtomic(browserBindingPath, createWasiBrowserBinding(name, initialMemory, maximumMemory, (_this$config$wasm2 = this.config.wasm) === null || _this$config$wasm2 === void 0 || (_this$config$wasm2 = _this$config$wasm2.browser) === null || _this$config$wasm2 === void 0 ? void 0 : _this$config$wasm2.fs, (_this$config$wasm3 = this.config.wasm) === null || _this$config$wasm3 === void 0 || (_this$config$wasm3 = _this$config$wasm3.browser) === null || _this$config$wasm3 === void 0 ? void 0 : _this$config$wasm3.asyncInit, (_this$config$wasm4 = this.config.wasm) === null || _this$config$wasm4 === void 0 || (_this$config$wasm4 = _this$config$wasm4.browser) === null || _this$config$wasm4 === void 0 ? void 0 : _this$config$wasm4.buffer, (_this$config$wasm5 = this.config.wasm) === null || _this$config$wasm5 === void 0 || (_this$config$wasm5 = _this$config$wasm5.browser) === null || _this$config$wasm5 === void 0 ? void 0 : _this$config$wasm5.errorEvent, hasThreads, wasiTarget.platformArchABI, asyncRuntime) + `export default __napiModule.exports\n` + idents.map((ident) => `export const ${ident} = __napiModule.exports.${ident}`).join("\n") + "\n", "utf8");
-+		await writeFileAtomic(browserBindingPath, createWasiBrowserBinding(name, initialMemory, maximumMemory, (_this$config$wasm2 = this.config.wasm) === null || _this$config$wasm2 === void 0 || (_this$config$wasm2 = _this$config$wasm2.browser) === null || _this$config$wasm2 === void 0 ? void 0 : _this$config$wasm2.fs, (_this$config$wasm3 = this.config.wasm) === null || _this$config$wasm3 === void 0 || (_this$config$wasm3 = _this$config$wasm3.browser) === null || _this$config$wasm3 === void 0 ? void 0 : _this$config$wasm3.asyncInit, (_this$config$wasm4 = this.config.wasm) === null || _this$config$wasm4 === void 0 || (_this$config$wasm4 = _this$config$wasm4.browser) === null || _this$config$wasm4 === void 0 ? void 0 : _this$config$wasm4.buffer, (_this$config$wasm5 = this.config.wasm) === null || _this$config$wasm5 === void 0 || (_this$config$wasm5 = _this$config$wasm5.browser) === null || _this$config$wasm5 === void 0 ? void 0 : _this$config$wasm5.errorEvent, hasThreads, wasiTarget.platformArchABI, asyncRuntime, this.config.wasm?.browser?.workerPoolSize) + `export default __napiModule.exports\n` + idents.map((ident) => `export const ${ident} = __napiModule.exports.${ident}`).join("\n") + "\n", "utf8");
+-		await writeFileAtomic(browserBindingPath, createWasiBrowserBinding(name, initialMemory, maximumMemory, (_this$config$wasm4 = this.config.wasm) === null || _this$config$wasm4 === void 0 || (_this$config$wasm4 = _this$config$wasm4.browser) === null || _this$config$wasm4 === void 0 ? void 0 : _this$config$wasm4.fs, (_this$config$wasm5 = this.config.wasm) === null || _this$config$wasm5 === void 0 || (_this$config$wasm5 = _this$config$wasm5.browser) === null || _this$config$wasm5 === void 0 ? void 0 : _this$config$wasm5.asyncInit, (_this$config$wasm6 = this.config.wasm) === null || _this$config$wasm6 === void 0 || (_this$config$wasm6 = _this$config$wasm6.browser) === null || _this$config$wasm6 === void 0 ? void 0 : _this$config$wasm6.buffer, (_this$config$wasm7 = this.config.wasm) === null || _this$config$wasm7 === void 0 || (_this$config$wasm7 = _this$config$wasm7.browser) === null || _this$config$wasm7 === void 0 ? void 0 : _this$config$wasm7.errorEvent, hasThreads, wasiTarget.platformArchABI, asyncRuntime) + `export default __napiModule.exports\n` + idents.map((ident) => `export const ${ident} = __napiModule.exports.${ident}`).join("\n") + "\n", "utf8");
++		await writeFileAtomic(browserBindingPath, createWasiBrowserBinding(name, initialMemory, maximumMemory, (_this$config$wasm4 = this.config.wasm) === null || _this$config$wasm4 === void 0 || (_this$config$wasm4 = _this$config$wasm4.browser) === null || _this$config$wasm4 === void 0 ? void 0 : _this$config$wasm4.fs, (_this$config$wasm5 = this.config.wasm) === null || _this$config$wasm5 === void 0 || (_this$config$wasm5 = _this$config$wasm5.browser) === null || _this$config$wasm5 === void 0 ? void 0 : _this$config$wasm5.asyncInit, (_this$config$wasm6 = this.config.wasm) === null || _this$config$wasm6 === void 0 || (_this$config$wasm6 = _this$config$wasm6.browser) === null || _this$config$wasm6 === void 0 ? void 0 : _this$config$wasm6.buffer, (_this$config$wasm7 = this.config.wasm) === null || _this$config$wasm7 === void 0 || (_this$config$wasm7 = _this$config$wasm7.browser) === null || _this$config$wasm7 === void 0 ? void 0 : _this$config$wasm7.errorEvent, hasThreads, wasiTarget.platformArchABI, asyncRuntime, this.config.wasm?.browser?.workerPoolSize) + `export default __napiModule.exports\n` + idents.map((ident) => `export const ${ident} = __napiModule.exports.${ident}`).join("\n") + "\n", "utf8");
  		let bindingTypeDef = metadata.bindingTypeDef;
  		if (bindingTypeDef === void 0) {
- 			var _this$config$wasm6;
+ 			var _this$config$wasm8;
 diff --git a/dist/index.cjs b/dist/index.cjs
-index 72a4df7..5c86394 100644
+index 0567516..26185f7 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
-@@ -8013,7 +8013,8 @@ ${abortDisposalAfterThreadCrash("    ")}\
+@@ -8526,7 +8526,8 @@ ${abortDisposalAfterThreadCrash("    ")}\
  ${rollbackAfterThreadCrash}\
  `;
  };
@@ -48,7 +48,7 @@ index 72a4df7..5c86394 100644
  	const effectiveAsyncInit = asyncInit || threads;
  	const asyncRuntimeImport = asyncRuntime ? `import { installCurrentThreadHosts as __installCurrentThreadHosts } from '@napi-rs/async-runtime'\n` : "";
  	const installAsyncRuntimeHosts = asyncRuntime ? `  __currentThreadHostsDisposer = __installCurrentThreadHosts(
-@@ -8054,10 +8055,10 @@ const __wasi = new __WASI({
+@@ -8567,10 +8568,10 @@ const __wasi = new __WASI({
  	const emnapiInstantiateImport = effectiveAsyncInit ? `instantiateNapiModule as __emnapiInstantiateNapiModule` : `instantiateNapiModuleSync as __emnapiInstantiateNapiModuleSync`;
  	const emnapiInstantiateCall = effectiveAsyncInit ? `await __emnapiInstantiateNapiModule` : `__emnapiInstantiateNapiModuleSync`;
  	const workerPoolSizeBinding = threads ? `const __asyncWorkPoolSize = 4
@@ -61,20 +61,20 @@ index 72a4df7..5c86394 100644
  
  ` : "";
  	const reuseWorkerOption = threads ? `    reuseWorker: { size: __asyncWorkPoolSize + __workerPoolSize },\n` : "";
-@@ -12910,7 +12911,7 @@ var Builder = class {
+@@ -13977,7 +13978,7 @@ var Builder = class {
  		assertBindingTargetIdentFree(idents);
  		const exportsCode = [`module.exports = __napiModule.exports`, ...idents.map((ident) => `module.exports.${ident} = __napiModule.exports.${ident}`)].join("\n");
  		await writeFileAtomic(bindingPath, createWasiArtifactMetadata(this.options.platform && !this.options.noJsBinding ? this.options.jsBinding ?? "index.js" : null, this.config.binaryName, idents) + createWasiBinding(name, this.config.packageName, initialMemory, maximumMemory, hasThreads, wasiTarget.platformArchABI, `${this.config.binaryName}.${wasiTarget.platformArchABI}`, asyncRuntime) + exportsCode + "\n", "utf8");
--		await writeFileAtomic(browserBindingPath, createWasiBrowserBinding(name, initialMemory, maximumMemory, (_this$config$wasm2 = this.config.wasm) === null || _this$config$wasm2 === void 0 || (_this$config$wasm2 = _this$config$wasm2.browser) === null || _this$config$wasm2 === void 0 ? void 0 : _this$config$wasm2.fs, (_this$config$wasm3 = this.config.wasm) === null || _this$config$wasm3 === void 0 || (_this$config$wasm3 = _this$config$wasm3.browser) === null || _this$config$wasm3 === void 0 ? void 0 : _this$config$wasm3.asyncInit, (_this$config$wasm4 = this.config.wasm) === null || _this$config$wasm4 === void 0 || (_this$config$wasm4 = _this$config$wasm4.browser) === null || _this$config$wasm4 === void 0 ? void 0 : _this$config$wasm4.buffer, (_this$config$wasm5 = this.config.wasm) === null || _this$config$wasm5 === void 0 || (_this$config$wasm5 = _this$config$wasm5.browser) === null || _this$config$wasm5 === void 0 ? void 0 : _this$config$wasm5.errorEvent, hasThreads, wasiTarget.platformArchABI, asyncRuntime) + `export default __napiModule.exports\n` + idents.map((ident) => `export const ${ident} = __napiModule.exports.${ident}`).join("\n") + "\n", "utf8");
-+		await writeFileAtomic(browserBindingPath, createWasiBrowserBinding(name, initialMemory, maximumMemory, (_this$config$wasm2 = this.config.wasm) === null || _this$config$wasm2 === void 0 || (_this$config$wasm2 = _this$config$wasm2.browser) === null || _this$config$wasm2 === void 0 ? void 0 : _this$config$wasm2.fs, (_this$config$wasm3 = this.config.wasm) === null || _this$config$wasm3 === void 0 || (_this$config$wasm3 = _this$config$wasm3.browser) === null || _this$config$wasm3 === void 0 ? void 0 : _this$config$wasm3.asyncInit, (_this$config$wasm4 = this.config.wasm) === null || _this$config$wasm4 === void 0 || (_this$config$wasm4 = _this$config$wasm4.browser) === null || _this$config$wasm4 === void 0 ? void 0 : _this$config$wasm4.buffer, (_this$config$wasm5 = this.config.wasm) === null || _this$config$wasm5 === void 0 || (_this$config$wasm5 = _this$config$wasm5.browser) === null || _this$config$wasm5 === void 0 ? void 0 : _this$config$wasm5.errorEvent, hasThreads, wasiTarget.platformArchABI, asyncRuntime, this.config.wasm?.browser?.workerPoolSize) + `export default __napiModule.exports\n` + idents.map((ident) => `export const ${ident} = __napiModule.exports.${ident}`).join("\n") + "\n", "utf8");
+-		await writeFileAtomic(browserBindingPath, createWasiBrowserBinding(name, initialMemory, maximumMemory, (_this$config$wasm4 = this.config.wasm) === null || _this$config$wasm4 === void 0 || (_this$config$wasm4 = _this$config$wasm4.browser) === null || _this$config$wasm4 === void 0 ? void 0 : _this$config$wasm4.fs, (_this$config$wasm5 = this.config.wasm) === null || _this$config$wasm5 === void 0 || (_this$config$wasm5 = _this$config$wasm5.browser) === null || _this$config$wasm5 === void 0 ? void 0 : _this$config$wasm5.asyncInit, (_this$config$wasm6 = this.config.wasm) === null || _this$config$wasm6 === void 0 || (_this$config$wasm6 = _this$config$wasm6.browser) === null || _this$config$wasm6 === void 0 ? void 0 : _this$config$wasm6.buffer, (_this$config$wasm7 = this.config.wasm) === null || _this$config$wasm7 === void 0 || (_this$config$wasm7 = _this$config$wasm7.browser) === null || _this$config$wasm7 === void 0 ? void 0 : _this$config$wasm7.errorEvent, hasThreads, wasiTarget.platformArchABI, asyncRuntime) + `export default __napiModule.exports\n` + idents.map((ident) => `export const ${ident} = __napiModule.exports.${ident}`).join("\n") + "\n", "utf8");
++		await writeFileAtomic(browserBindingPath, createWasiBrowserBinding(name, initialMemory, maximumMemory, (_this$config$wasm4 = this.config.wasm) === null || _this$config$wasm4 === void 0 || (_this$config$wasm4 = _this$config$wasm4.browser) === null || _this$config$wasm4 === void 0 ? void 0 : _this$config$wasm4.fs, (_this$config$wasm5 = this.config.wasm) === null || _this$config$wasm5 === void 0 || (_this$config$wasm5 = _this$config$wasm5.browser) === null || _this$config$wasm5 === void 0 ? void 0 : _this$config$wasm5.asyncInit, (_this$config$wasm6 = this.config.wasm) === null || _this$config$wasm6 === void 0 || (_this$config$wasm6 = _this$config$wasm6.browser) === null || _this$config$wasm6 === void 0 ? void 0 : _this$config$wasm6.buffer, (_this$config$wasm7 = this.config.wasm) === null || _this$config$wasm7 === void 0 || (_this$config$wasm7 = _this$config$wasm7.browser) === null || _this$config$wasm7 === void 0 ? void 0 : _this$config$wasm7.errorEvent, hasThreads, wasiTarget.platformArchABI, asyncRuntime, this.config.wasm?.browser?.workerPoolSize) + `export default __napiModule.exports\n` + idents.map((ident) => `export const ${ident} = __napiModule.exports.${ident}`).join("\n") + "\n", "utf8");
  		let bindingTypeDef = metadata.bindingTypeDef;
  		if (bindingTypeDef === void 0) {
- 			var _this$config$wasm6;
+ 			var _this$config$wasm8;
 diff --git a/dist/index.d.cts b/dist/index.d.cts
-index 7afba02..9b7a143 100644
+index 50edb4f..4e19398 100644
 --- a/dist/index.d.cts
 +++ b/dist/index.d.cts
-@@ -467,6 +467,8 @@ interface UserNapiConfig {
+@@ -489,6 +489,8 @@ interface UserNapiConfig {
       * Browser wasm binding configuration
       */
      browser?: {
@@ -84,10 +84,10 @@ index 7afba02..9b7a143 100644
         * Whether to use fs module in browser
         */
 diff --git a/dist/index.d.ts b/dist/index.d.ts
-index 009d6c5..61c432e 100644
+index 5c5a9ff..539933b 100644
 --- a/dist/index.d.ts
 +++ b/dist/index.d.ts
-@@ -467,6 +467,8 @@ interface UserNapiConfig {
+@@ -489,6 +489,8 @@ interface UserNapiConfig {
       * Browser wasm binding configuration
       */
      browser?: {
@@ -97,10 +97,10 @@ index 009d6c5..61c432e 100644
         * Whether to use fs module in browser
         */
 diff --git a/dist/index.js b/dist/index.js
-index 07bf4e2..1bdeea7 100644
+index c5eeb53..219800e 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -7988,7 +7988,8 @@ ${abortDisposalAfterThreadCrash("    ")}\
+@@ -8501,7 +8501,8 @@ ${abortDisposalAfterThreadCrash("    ")}\
  ${rollbackAfterThreadCrash}\
  `;
  };
@@ -110,7 +110,7 @@ index 07bf4e2..1bdeea7 100644
  	const effectiveAsyncInit = asyncInit || threads;
  	const asyncRuntimeImport = asyncRuntime ? `import { installCurrentThreadHosts as __installCurrentThreadHosts } from '@napi-rs/async-runtime'\n` : "";
  	const installAsyncRuntimeHosts = asyncRuntime ? `  __currentThreadHostsDisposer = __installCurrentThreadHosts(
-@@ -8029,10 +8030,10 @@ const __wasi = new __WASI({
+@@ -8542,10 +8543,10 @@ const __wasi = new __WASI({
  	const emnapiInstantiateImport = effectiveAsyncInit ? `instantiateNapiModule as __emnapiInstantiateNapiModule` : `instantiateNapiModuleSync as __emnapiInstantiateNapiModuleSync`;
  	const emnapiInstantiateCall = effectiveAsyncInit ? `await __emnapiInstantiateNapiModule` : `__emnapiInstantiateNapiModuleSync`;
  	const workerPoolSizeBinding = threads ? `const __asyncWorkPoolSize = 4
@@ -123,20 +123,20 @@ index 07bf4e2..1bdeea7 100644
  
  ` : "";
  	const reuseWorkerOption = threads ? `    reuseWorker: { size: __asyncWorkPoolSize + __workerPoolSize },\n` : "";
-@@ -12885,7 +12886,7 @@ var Builder = class {
+@@ -13952,7 +13953,7 @@ var Builder = class {
  		assertBindingTargetIdentFree(idents);
  		const exportsCode = [`module.exports = __napiModule.exports`, ...idents.map((ident) => `module.exports.${ident} = __napiModule.exports.${ident}`)].join("\n");
  		await writeFileAtomic(bindingPath, createWasiArtifactMetadata(this.options.platform && !this.options.noJsBinding ? this.options.jsBinding ?? "index.js" : null, this.config.binaryName, idents) + createWasiBinding(name, this.config.packageName, initialMemory, maximumMemory, hasThreads, wasiTarget.platformArchABI, `${this.config.binaryName}.${wasiTarget.platformArchABI}`, asyncRuntime) + exportsCode + "\n", "utf8");
--		await writeFileAtomic(browserBindingPath, createWasiBrowserBinding(name, initialMemory, maximumMemory, (_this$config$wasm2 = this.config.wasm) === null || _this$config$wasm2 === void 0 || (_this$config$wasm2 = _this$config$wasm2.browser) === null || _this$config$wasm2 === void 0 ? void 0 : _this$config$wasm2.fs, (_this$config$wasm3 = this.config.wasm) === null || _this$config$wasm3 === void 0 || (_this$config$wasm3 = _this$config$wasm3.browser) === null || _this$config$wasm3 === void 0 ? void 0 : _this$config$wasm3.asyncInit, (_this$config$wasm4 = this.config.wasm) === null || _this$config$wasm4 === void 0 || (_this$config$wasm4 = _this$config$wasm4.browser) === null || _this$config$wasm4 === void 0 ? void 0 : _this$config$wasm4.buffer, (_this$config$wasm5 = this.config.wasm) === null || _this$config$wasm5 === void 0 || (_this$config$wasm5 = _this$config$wasm5.browser) === null || _this$config$wasm5 === void 0 ? void 0 : _this$config$wasm5.errorEvent, hasThreads, wasiTarget.platformArchABI, asyncRuntime) + `export default __napiModule.exports\n` + idents.map((ident) => `export const ${ident} = __napiModule.exports.${ident}`).join("\n") + "\n", "utf8");
-+		await writeFileAtomic(browserBindingPath, createWasiBrowserBinding(name, initialMemory, maximumMemory, (_this$config$wasm2 = this.config.wasm) === null || _this$config$wasm2 === void 0 || (_this$config$wasm2 = _this$config$wasm2.browser) === null || _this$config$wasm2 === void 0 ? void 0 : _this$config$wasm2.fs, (_this$config$wasm3 = this.config.wasm) === null || _this$config$wasm3 === void 0 || (_this$config$wasm3 = _this$config$wasm3.browser) === null || _this$config$wasm3 === void 0 ? void 0 : _this$config$wasm3.asyncInit, (_this$config$wasm4 = this.config.wasm) === null || _this$config$wasm4 === void 0 || (_this$config$wasm4 = _this$config$wasm4.browser) === null || _this$config$wasm4 === void 0 ? void 0 : _this$config$wasm4.buffer, (_this$config$wasm5 = this.config.wasm) === null || _this$config$wasm5 === void 0 || (_this$config$wasm5 = _this$config$wasm5.browser) === null || _this$config$wasm5 === void 0 ? void 0 : _this$config$wasm5.errorEvent, hasThreads, wasiTarget.platformArchABI, asyncRuntime, this.config.wasm?.browser?.workerPoolSize) + `export default __napiModule.exports\n` + idents.map((ident) => `export const ${ident} = __napiModule.exports.${ident}`).join("\n") + "\n", "utf8");
+-		await writeFileAtomic(browserBindingPath, createWasiBrowserBinding(name, initialMemory, maximumMemory, (_this$config$wasm4 = this.config.wasm) === null || _this$config$wasm4 === void 0 || (_this$config$wasm4 = _this$config$wasm4.browser) === null || _this$config$wasm4 === void 0 ? void 0 : _this$config$wasm4.fs, (_this$config$wasm5 = this.config.wasm) === null || _this$config$wasm5 === void 0 || (_this$config$wasm5 = _this$config$wasm5.browser) === null || _this$config$wasm5 === void 0 ? void 0 : _this$config$wasm5.asyncInit, (_this$config$wasm6 = this.config.wasm) === null || _this$config$wasm6 === void 0 || (_this$config$wasm6 = _this$config$wasm6.browser) === null || _this$config$wasm6 === void 0 ? void 0 : _this$config$wasm6.buffer, (_this$config$wasm7 = this.config.wasm) === null || _this$config$wasm7 === void 0 || (_this$config$wasm7 = _this$config$wasm7.browser) === null || _this$config$wasm7 === void 0 ? void 0 : _this$config$wasm7.errorEvent, hasThreads, wasiTarget.platformArchABI, asyncRuntime) + `export default __napiModule.exports\n` + idents.map((ident) => `export const ${ident} = __napiModule.exports.${ident}`).join("\n") + "\n", "utf8");
++		await writeFileAtomic(browserBindingPath, createWasiBrowserBinding(name, initialMemory, maximumMemory, (_this$config$wasm4 = this.config.wasm) === null || _this$config$wasm4 === void 0 || (_this$config$wasm4 = _this$config$wasm4.browser) === null || _this$config$wasm4 === void 0 ? void 0 : _this$config$wasm4.fs, (_this$config$wasm5 = this.config.wasm) === null || _this$config$wasm5 === void 0 || (_this$config$wasm5 = _this$config$wasm5.browser) === null || _this$config$wasm5 === void 0 ? void 0 : _this$config$wasm5.asyncInit, (_this$config$wasm6 = this.config.wasm) === null || _this$config$wasm6 === void 0 || (_this$config$wasm6 = _this$config$wasm6.browser) === null || _this$config$wasm6 === void 0 ? void 0 : _this$config$wasm6.buffer, (_this$config$wasm7 = this.config.wasm) === null || _this$config$wasm7 === void 0 || (_this$config$wasm7 = _this$config$wasm7.browser) === null || _this$config$wasm7 === void 0 ? void 0 : _this$config$wasm7.errorEvent, hasThreads, wasiTarget.platformArchABI, asyncRuntime, this.config.wasm?.browser?.workerPoolSize) + `export default __napiModule.exports\n` + idents.map((ident) => `export const ${ident} = __napiModule.exports.${ident}`).join("\n") + "\n", "utf8");
  		let bindingTypeDef = metadata.bindingTypeDef;
  		if (bindingTypeDef === void 0) {
- 			var _this$config$wasm6;
+ 			var _this$config$wasm8;
 diff --git a/src/api/build.ts b/src/api/build.ts
-index 8fe5cdf..fdd5bc0 100644
+index d0571f7..67a2099 100644
 --- a/src/api/build.ts
 +++ b/src/api/build.ts
-@@ -3100,6 +3100,7 @@ class Builder {
+@@ -4189,6 +4189,7 @@ class Builder {
          hasThreads,
          wasiTarget.platformArchABI,
          asyncRuntime,
@@ -174,10 +174,10 @@ index 3426044..63fbb57 100644
  `
      : ''
 diff --git a/src/utils/config.ts b/src/utils/config.ts
-index fd51af3..537ca07 100644
+index 0f907b0..d82300e 100644
 --- a/src/utils/config.ts
 +++ b/src/utils/config.ts
-@@ -196,6 +196,8 @@ export interface UserNapiConfig {
+@@ -219,6 +219,8 @@ export interface UserNapiConfig {
       * Browser wasm binding configuration
       */
      browser?: {

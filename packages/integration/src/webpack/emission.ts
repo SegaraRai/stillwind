@@ -97,19 +97,8 @@ export interface EmissionCompilation<Module extends EmissionModule = EmissionMod
      */
     add(id: string): unknown;
   };
-  /** Compilation lifecycle operations used to wait for the completed producer graph. */
-  hooks: {
-    /** Runs after ordinary module builds, before document carriers are rebuilt. */
-    finishModules: {
-      /**
-       * Registers asynchronous CSS reconstruction for the completed modules.
-       *
-       * @param name - Plugin registration name.
-       * @param callback - Operation receiving cached and newly built modules. Rejections fail compilation.
-       */
-      tapPromise(name: string, callback: (modules: Iterable<Module>) => Promise<void>): void;
-    };
-  };
+  /** Cached and newly built modules. The graph is complete when `finishMake` runs. */
+  modules: Iterable<Module>;
   /** Files whose changes invalidate reconstructed CSS. */
   fileDependencies: {
     /**
@@ -175,26 +164,25 @@ export interface EmissionContext<
 }
 
 /**
- * Registers CSS reconstruction after all modules in the compilation have finished.
+ * Registers CSS reconstruction for a compilation, which `reconstructDocumentCss` later runs.
  *
- * Registration is idempotent for a compilation. The hook collects cached and newly built producers,
- * stores document CSS, and rebuilds each carrier through the host CSS pipeline.
+ * Registration is idempotent for a compilation. Reconstruction collects cached and newly built
+ * producers, stores document CSS, and rebuilds each carrier through the host CSS pipeline.
  *
  * @param context - Context with a compilation, filesystem, and resolver. Register it before
  * producer loaders run.
- * @throws If the context has no compilation with a `finishModules` hook.
+ * @throws If the context has no compilation with a module graph.
  */
 export function installEmission<Module extends EmissionModule>(
   context: EmissionContext<Module>,
 ): void {
   const compilation = requireCompilation(context);
-  if (installed.has(compilation)) {
+  if (reconstructions.has(compilation)) {
     return;
   }
-  installed.add(compilation);
   const io = createCompilationHost(context);
-  compilation.hooks.finishModules.tapPromise("StillwindEmission", async (modules) => {
-    const completed = [...modules];
+  reconstructions.set(compilation, async () => {
+    const completed = [...compilation.modules];
     const producers = completed
       .map((module) => module.buildInfo?.stillwind)
       .filter((input): input is ProducerInput => Boolean(input));
@@ -243,10 +231,25 @@ export function installEmission<Module extends EmissionModule>(
 }
 
 /**
- * Compilations whose emission hooks have been registered. Membership is required before automatic
+ * Rebuilds the document CSS carriers of a compilation registered by `installEmission`.
+ *
+ * Call it from the compiler's `finishMake` hook. Rspack rejects `rebuildModule()` in
+ * `finishModules` and later hooks.
+ *
+ * @param compilation - Compilation whose module graph is complete. Unregistered compilations,
+ * such as child compilations, are ignored.
+ * @returns Completion after every carrier has been rebuilt.
+ * @throws If configuration, CSS reconstruction, or a carrier rebuild fails.
+ */
+export async function reconstructDocumentCss(compilation: object): Promise<void> {
+  await reconstructions.get(compilation)?.();
+}
+
+/**
+ * Reconstruction operations of registered compilations. Membership is required before automatic
  * loaders record producers.
  */
-const installed = new WeakSet<object>();
+const reconstructions = new WeakMap<object, () => Promise<void>>();
 
 const incompleteGraphMessage =
   "Automatic Stillwind CSS requires new StillwindPlugin(config) before compilation begins";
@@ -254,7 +257,7 @@ const incompleteGraphMessage =
 /**
  * Obtains the compilation operations needed to reconstruct document CSS.
  *
- * @param context - Bundler context that must expose a `finishModules` compilation hook.
+ * @param context - Bundler context that must expose a compilation module graph.
  * @returns The compilation attached to the context.
  * @throws If the context cannot supply a completed compilation graph.
  */
@@ -262,7 +265,7 @@ function requireCompilation<Module extends EmissionModule>(
   context: EmissionContext<Module>,
 ): EmissionCompilation<Module> {
   const compilation = context._compilation;
-  if (!compilation?.hooks?.finishModules) {
+  if (!compilation?.modules) {
     throw new Error(incompleteGraphMessage);
   }
   return compilation;
@@ -279,7 +282,7 @@ export function requireEmission<Module extends EmissionModule>(
   context: EmissionContext<Module>,
 ): EmissionCompilation<Module> {
   let compilation = requireCompilation(context);
-  while (!installed.has(compilation)) {
+  while (!reconstructions.has(compilation)) {
     const parent = compilation.compiler?.parentCompilation;
     if (!parent) {
       throw new Error(incompleteGraphMessage);

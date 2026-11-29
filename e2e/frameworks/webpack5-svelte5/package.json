@@ -5,7 +5,7 @@
   "type": "module",
   "dependencies": {
     "stillwind": "workspace:*",
-    "svelte": "5.57.3"
+    "svelte": "5.59.2"
   },
   "devDependencies": {
     "@stillwind-internal/e2e-harness": "workspace:*",
@@ -17,7 +17,7 @@
     "swc-loader": "0.2.7",
     "typescript": "catalog:",
     "vite-plus": "catalog:",
-    "webpack": "5.112.2",
+    "webpack": "5.113.0",
     "webpack-dev-server": "6.1.0"
   }
 }

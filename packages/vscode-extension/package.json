@@ -46,14 +46,14 @@
     "@stillwind/language-server": "workspace:*",
     "@stillwind/native": "workspace:*",
     "pathe": "catalog:",
-    "vscode-languageclient": "^11.0.0",
-    "vscode-languageserver": "^11.0.0"
+    "vscode-languageclient": "^12.0.0",
+    "vscode-languageserver": "^11.0.2"
   },
   "devDependencies": {
     "@stillwind-internal/tools-workspace": "workspace:*",
     "@types/node": "catalog:",
     "@types/vscode": "latest",
-    "@vscode/vsce": "^4.1.0",
+    "@vscode/vsce": "^4.1.1",
     "ovsx": "^1.4.0",
     "playwright": "catalog:",
     "rolldown": "catalog:",

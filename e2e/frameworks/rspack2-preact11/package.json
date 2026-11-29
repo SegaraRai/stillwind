@@ -8,8 +8,8 @@
     "stillwind": "workspace:*"
   },
   "devDependencies": {
-    "@rspack/core": "2.3.1",
-    "@rspack/dev-server": "2.2.2",
+    "@rspack/core": "2.3.4",
+    "@rspack/dev-server": "2.2.3",
     "@stillwind-internal/e2e-harness": "workspace:*",
     "@stillwind/integration": "workspace:*",
     "@swc/core": "1.16.22",

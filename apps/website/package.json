@@ -6,17 +6,17 @@
   "license": "MIT",
   "type": "module",
   "dependencies": {
-    "@cloudflare/nimbus-docs": "^0.19.4",
+    "@cloudflare/nimbus-docs": "^0.20.2",
     "@fontsource/instrument-sans": "^5.3.0",
     "astro": "catalog:",
     "stillwind": "workspace:*",
-    "sugar-high": "^2.6.4"
+    "sugar-high": "^2.7.0"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@emnapi/runtime": "^1.11.3",
-    "@iconify-json/lucide": "^1.2.153",
-    "@iconify-json/simple-icons": "^1.2.102",
+    "@iconify-json/lucide": "^1.2.161",
+    "@iconify-json/simple-icons": "^1.2.104",
     "@stillwind-internal/tools-builtin-css": "workspace:*",
     "@stillwind-internal/tools-site-html": "workspace:*",
     "@stillwind-internal/tools-workspace": "workspace:*",

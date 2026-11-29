@@ -46,7 +46,7 @@ export default defineFixture({
       css: {
         paddingTop: "20px",
       },
-      document: "reload",
+      document: "preserve",
       state: "reset",
     },
     shared: {

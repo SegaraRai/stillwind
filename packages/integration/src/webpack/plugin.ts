@@ -3,7 +3,12 @@ import process from "node:process";
 import type { InlineConfig } from "@stillwind/config";
 import { resolveIntegrationConfig, type ResolvedIntegrationConfig } from "@stillwind/config/node";
 
-import { installEmission, type EmissionCompilation, type EmissionModule } from "./emission.ts";
+import {
+  installEmission,
+  reconstructDocumentCss,
+  type EmissionCompilation,
+  type EmissionModule,
+} from "./emission.ts";
 import type { ResolveCallback, ResolverHost, ResolveSettings } from "./host.ts";
 import type { ProjectCompiler } from "./project.ts";
 import { stillwindRules } from "./rules.ts";
@@ -90,6 +95,7 @@ export class StillwindPlugin {
         },
       });
     });
+    compiler.hooks.finishMake.tapPromise("StillwindEmission", reconstructDocumentCss);
   }
 }
 
@@ -119,6 +125,19 @@ interface EmissionCompiler<Module extends EmissionModule> extends ProjectCompile
        * @param callback - Configuration initializer whose rejection fails the run.
        */
       tapPromise(name: string, callback: () => Promise<void>): void;
+    };
+    /** Hook that runs after the module graph of a compilation is complete. */
+    finishMake: {
+      /**
+       * Registers asynchronous work that may rebuild modules of the completed graph.
+       *
+       * @param name - Plugin registration name.
+       * @param callback - Operation receiving the compilation. Rejections fail compilation.
+       */
+      tapPromise(
+        name: string,
+        callback: (compilation: EmissionCompilation<Module>) => Promise<void>,
+      ): void;
     };
     /** Hook that exposes each new compilation after run configuration has been initialized. */
     thisCompilation: {

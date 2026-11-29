@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "solid-js": "1.9.18",
+    "solid-js": "1.9.20",
     "stillwind": "workspace:*"
   },
   "devDependencies": {
@@ -13,7 +13,7 @@
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
-    "vite-plugin-solid": "2.11.15",
+    "vite-plugin-solid": "2.11.17",
     "vite-plus": "catalog:"
   }
 }
