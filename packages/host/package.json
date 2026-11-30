@@ -55,7 +55,7 @@
     "oxc-resolver": "^11.24.2",
     "pathe": "catalog:",
     "tinyglobby": "^0.2.17",
-    "tsrs": "7.1.0-beta.tsrs5",
+    "tsrs": "7.1.0-beta.tsrs6",
     "typescript-6": "npm:typescript@^6.0.3"
   },
   "devDependencies": {
