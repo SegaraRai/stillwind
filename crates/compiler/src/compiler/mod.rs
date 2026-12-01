@@ -21,6 +21,8 @@
 //!   previews.
 //! - [`emission`] lowers style inputs.
 //! - [`expression_render`] serializes lowered class trees in a class-value context.
+//! - [`finding_hints`] adds suggestions from the design system to findings of other
+//!   passes.
 //! - [`fragment`] folds ordered contributions and materializes framework props.
 //! - [`lexer`] tokenizes utilities and reports span failures as diagnostics.
 //! - [`literal`] resolves utility text.
@@ -48,6 +50,7 @@ mod dynamic;
 mod editor;
 mod emission;
 mod expression_render;
+mod finding_hints;
 mod fragment;
 mod lexer;
 mod literal;

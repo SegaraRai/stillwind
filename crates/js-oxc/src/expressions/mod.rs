@@ -16,10 +16,12 @@
 //! - [`input`] dispatches style arguments and checker probes.
 //! - [`nested`] omits inputs that would keep another macro call in JavaScript.
 //! - [`table`] lowers lookups in array and object literals.
+//! - [`unsupported`] classifies arguments that no input form accepts.
 //! - [`variant`] validates the inputs allowed beneath CSS variants.
 
 mod class;
 mod input;
 mod nested;
 mod table;
+mod unsupported;
 mod variant;

@@ -124,7 +124,9 @@ impl<'a> MacroExtractor<'a> {
                 self.report_resolution_failure(
                     expression,
                     failure,
-                    LintDiagnostic::InvalidStyleInput,
+                    LintDiagnostic::InvalidStyleInput {
+                        form: self.style_input_error(expression),
+                    },
                     CompileDiagnostic::CheckerFactsRequired {
                         subject: CheckerFactsSubject::StyleInput,
                     },
@@ -191,7 +193,9 @@ impl<'a> MacroExtractor<'a> {
                 self.report_resolution_failure(
                     expression,
                     failure,
-                    LintDiagnostic::InvalidStyleInput,
+                    LintDiagnostic::InvalidStyleInput {
+                        form: self.style_input_error(expression),
+                    },
                     CompileDiagnostic::CheckerFactsRequired {
                         subject: CheckerFactsSubject::StyleInput,
                     },
@@ -266,9 +270,18 @@ impl<'a> MacroExtractor<'a> {
             }
             let Some(name) = name else {
                 self.omit_input(property.span);
+                let key = property.key.span();
                 self.lint_findings.push(LintFinding::new(
-                    LintDiagnostic::InvalidStyleKey,
-                    self.source_span(property.key.span()),
+                    LintDiagnostic::InvalidStyleKey {
+                        key: self
+                            .source
+                            .text()
+                            .get(key.start as usize..key.end as usize)
+                            .unwrap_or_default()
+                            .into(),
+                        suggestion: None,
+                    },
+                    self.source_span(key),
                 ));
                 continue;
             };
@@ -288,8 +301,13 @@ impl<'a> MacroExtractor<'a> {
             }
             if !name.value.ends_with(':') {
                 self.omit_input(property.span);
-                self.lint_findings
-                    .push(LintFinding::new(LintDiagnostic::InvalidStyleKey, name.span));
+                self.lint_findings.push(LintFinding::new(
+                    LintDiagnostic::InvalidStyleKey {
+                        key: name.value,
+                        suggestion: None,
+                    },
+                    name.span,
+                ));
                 continue;
             }
             if let Some(entry) = self.rule_entry(Some(StyleVariant::Prefix(name)), &property.value)
@@ -323,8 +341,16 @@ impl<'a> MacroExtractor<'a> {
             }
             Some(StoredVariantUse::NotStored) | None => {
                 self.omit_input(property.span);
+                let diagnostic = match key.map(Expression::get_inner_expression) {
+                    Some(Expression::Identifier(identifier)) if self.is_local_ref(identifier) => {
+                        LintDiagnostic::UncalledRefKey {
+                            name: identifier.name.as_str().into(),
+                        }
+                    }
+                    _ => LintDiagnostic::InvalidComputedStyleKey,
+                };
                 self.lint_findings.push(LintFinding::new(
-                    LintDiagnostic::InvalidComputedStyleKey,
+                    diagnostic,
                     self.source_span(property.key.span()),
                 ));
                 return None;

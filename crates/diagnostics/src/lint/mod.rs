@@ -27,7 +27,9 @@ pub use config::{
     RestrictedThemeTokensOverride, RestrictedUtilitiesConfig, RestrictedUtilitiesOverride,
     RestrictedUtilityRule, VariantDirectiveConfig, VariantDirectiveOverride,
 };
-pub use diagnostic::{LintDiagnostic, MarkerUseErrorKind, RuleGroupInputErrorKind};
+pub use diagnostic::{
+    LintDiagnostic, MarkerUseErrorKind, RuleGroupInputErrorKind, StyleInputErrorKind,
+};
 pub use finding::LintFinding;
 pub use suppression::{
     LintDirective, LintDirectiveKind, LintDirectiveRules, filter_lint_findings,

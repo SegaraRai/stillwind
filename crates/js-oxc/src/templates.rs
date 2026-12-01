@@ -10,11 +10,13 @@
 //! a stored variant, the text after it must begin with `:`, and any text before it must
 //! already be a complete `variant:` prefix; anything else fails with
 //! [`LintDiagnostic::InvalidUtilityTemplate`] instead of guessing how the author meant
-//! to splice a string. `style.when()` reads its template argument with the same
-//! [`TemplateToken`] rules, without a final utility.
+//! to splice a string. A substitution that is neither a ref nor a stored variant reports
+//! [`LintDiagnostic::RuntimeUtilityName`], because it builds utility text.
+//! `style.when()` reads its template argument with the same [`TemplateToken`] rules,
+//! without a final utility.
 
 use lean_string::{LeanStr, ToLeanStr};
-use oxc::ast::ast::TemplateLiteral;
+use oxc::ast::ast::{Expression, TemplateLiteral};
 
 use stillwind_diagnostics::{LintDiagnostic, LintFinding};
 use stillwind_ir::{ClassExpression, RuleExpression, StyleVariant};
@@ -78,8 +80,18 @@ impl<'a> MacroExtractor<'a> {
                     }
                     StoredVariantUse::NotStored => {
                         self.probe_remaining_substitutions(template, index + 1);
-                        self.lint_findings
-                            .push(template_error(self.source_span(template.span)));
+                        // A ref without a variant is a misplaced ref; any other value
+                        // builds utility text at runtime.
+                        let diagnostic = match expression.get_inner_expression() {
+                            Expression::Identifier(identifier) if self.is_local_ref(identifier) => {
+                                LintDiagnostic::InvalidUtilityTemplate
+                            }
+                            _ => LintDiagnostic::RuntimeUtilityName,
+                        };
+                        self.lint_findings.push(LintFinding::new(
+                            diagnostic,
+                            self.source_span(template.span),
+                        ));
                         self.omit_input(template.span);
                         return None;
                     }

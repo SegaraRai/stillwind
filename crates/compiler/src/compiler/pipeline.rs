@@ -35,6 +35,7 @@ use super::dynamic::{dynamic_candidates, module_candidates};
 use super::emission::{
     CLASS_KEY, CallEmitter, CallEmitterInputs, KEYFRAMES_KEY, VIEW_TRANSITION_CLASS_KEY,
 };
+use super::finding_hints::add_finding_hints;
 use super::fragment::{render_recipe_value, render_style_call};
 use super::media::media_query;
 use super::output::CompileResult;
@@ -173,6 +174,7 @@ impl Compiler {
             .extend(validate_composition(&[parsed], source.full_span(), false));
 
         if !result.diagnostics.is_empty() {
+            add_finding_hints(&mut result.lint_findings, &query, theme);
             finish_lint_findings(
                 source,
                 LintSurface::Script,
@@ -609,6 +611,7 @@ impl Compiler {
             symbol.name = options.rewrite_generated(&symbol.name);
         }
 
+        add_finding_hints(&mut result.lint_findings, &query, theme);
         result
             .source_lint_findings
             .clone_from(&result.lint_findings);

@@ -68,8 +68,8 @@ pub use lint::{
     RestrictedLengthUnitRule, RestrictedLengthUnitsConfig, RestrictedLengthUnitsOverride,
     RestrictedThemeTokensConfig, RestrictedThemeTokensOverride, RestrictedUtilitiesConfig,
     RestrictedUtilitiesOverride, RestrictedUtilityRule, RuleGroupInputErrorKind,
-    VariantDirectiveConfig, VariantDirectiveOverride, filter_lint_findings, finish_lint_findings,
-    lint_directives_in_comments,
+    StyleInputErrorKind, VariantDirectiveConfig, VariantDirectiveOverride, filter_lint_findings,
+    finish_lint_findings, lint_directives_in_comments,
 };
 pub use report::{
     AggregateError, DiagnosticBatch, DiagnosticCause, DiagnosticSeverity, LocatedDiagnostic,

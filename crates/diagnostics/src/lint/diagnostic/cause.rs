@@ -11,9 +11,10 @@ use super::super::LintKind;
 use super::candidate::{
     DidYouMean, DocumentScopedMessage, PropertyValueMessage, UtilityValueMessage,
 };
+use super::style_input::StyleKeyMessage;
 use super::variables::VariableTypeMessage;
 use super::variants::{RedundantVariantMessage, UnsatisfiableMessage, VariantDirectiveMessage};
-use super::{MarkerUseErrorKind, RuleGroupInputErrorKind};
+use super::{MarkerUseErrorKind, RuleGroupInputErrorKind, StyleInputErrorKind};
 
 /// Concrete values and message templates for a detected lint.
 ///
@@ -58,10 +59,11 @@ pub enum LintDiagnostic {
     #[error("style() array spreads require a literal array")]
     StyleArraySpread,
     /// An expression is outside the supported static style-input forms.
-    #[error(
-        "style() accepts literal utility strings, arrays, `condition && \"…\"` branches, and variant wrappers"
-    )]
-    InvalidStyleInput,
+    #[error("{form}")]
+    InvalidStyleInput {
+        /// Written form of the expression, which selects the recovery in the message.
+        form: StyleInputErrorKind,
+    },
     /// A recipe configuration cannot be enumerated statically or contains invalid
     /// choices.
     #[error("invalid style.recipe() configuration: {reason}")]
@@ -95,14 +97,31 @@ pub enum LintDiagnostic {
     /// A computed style key cannot be resolved as a literal name or ref variant.
     #[error("computed style() keys must be literal strings or ref variants")]
     InvalidComputedStyleKey,
-    /// An object key is neither a class entry, a custom property, nor a variant prefix.
+    /// A computed style key is a ref declaration that the key does not call with a
+    /// variant.
     #[error(
-        "style() object keys must be `class`, `--*` custom properties, `\"\"`, or variant prefixes ending in `:`"
+        "call the ref `{name}` with a variant to use it as a key, such as `[{name}(\"hover:\")]`"
     )]
-    InvalidStyleKey,
+    UncalledRefKey {
+        /// Ref binding as written.
+        name: LeanStr,
+    },
+    /// An object key is neither a class entry, a custom property, nor a variant prefix.
+    #[error("{}", StyleKeyMessage { key, suggestion: suggestion.as_deref() })]
+    InvalidStyleKey {
+        /// Key text as written, without quotes.
+        key: LeanStr,
+        /// The key with a final `:` when that spelling names a variant.
+        suggestion: Option<LeanStr>,
+    },
     /// An interpolation cannot be lowered as a complete ref-qualified utility segment.
     #[error("utility templates require direct ref variants in complete `variant:utility` segments")]
     InvalidUtilityTemplate,
+    /// A template substitution builds utility text at runtime.
+    #[error(
+        "utility names cannot be built at runtime; write complete names and choose one with a condition, such as `tone === \"red\" ? \"bg-red-600\" : \"bg-blue-600\"`"
+    )]
+    RuntimeUtilityName,
     /// A style call contains a spread argument whose elements cannot be resolved.
     #[error("style() argument spreads require a literal array")]
     StyleArgumentSpread,
@@ -202,10 +221,14 @@ pub enum LintDiagnostic {
     },
     /// A composition base is a style result whose declaration is unknown. Its class is
     /// merged at runtime, but its CSS has no ordering dependency on the derived call.
-    #[error("the style base cannot be identified, so its CSS may follow this call's CSS")]
+    #[error(
+        "the style base cannot be identified, so its CSS may follow this call's CSS; import the base from the module that calls style(), and keep the type that TypeScript infers for it"
+    )]
     UnverifiedStyleBase,
     /// A composition base carries inline style. The base contributes only its class.
-    #[error("a style base contributes only its class; its inline style is ignored")]
+    #[error(
+        "a style base contributes only its class, so its inline style is ignored; set custom properties in the style() call that receives the base"
+    )]
     StyleBaseWithInlineStyle,
     /// A keyframe utility contains a variant forbidden in animation frames.
     #[error("animation keyframes cannot contain variants")]
@@ -303,7 +326,7 @@ pub enum LintDiagnostic {
         option: LeanStr,
     },
     /// A rule group is omitted because it contains an unsupported input.
-    #[error("style() rule groups cannot contain {reason}")]
+    #[error("style() rule groups cannot contain {reason}; {}", reason.recovery())]
     InvalidRuleGroupInput {
         /// First incompatible input in source order.
         reason: RuleGroupInputErrorKind,
@@ -902,14 +925,16 @@ impl LintDiagnostic {
             Self::NestedStyleCall
             | Self::NestedMacroCall { .. }
             | Self::StyleArraySpread
-            | Self::InvalidStyleInput
+            | Self::InvalidStyleInput { .. }
             | Self::StyleObjectSpread
             | Self::InvalidStyleTable
             | Self::InvalidStyleTableEntry
             | Self::InvalidStyleProperty
             | Self::InvalidComputedStyleKey
-            | Self::InvalidStyleKey
+            | Self::UncalledRefKey { .. }
+            | Self::InvalidStyleKey { .. }
             | Self::InvalidUtilityTemplate
+            | Self::RuntimeUtilityName
             | Self::StyleArgumentSpread => LintKind::InvalidStyleInput,
             Self::InvalidRecipeConfig { .. } => LintKind::InvalidRecipeConfig,
             Self::InvalidRecipeInput => LintKind::InvalidRecipeInput,

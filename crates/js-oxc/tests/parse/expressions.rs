@@ -1,6 +1,6 @@
 //! Checks class, object, array, and variant expression lowering.
 
-use stillwind_diagnostics::{LintDiagnostic, RuleGroupInputErrorKind};
+use stillwind_diagnostics::{LintDiagnostic, RuleGroupInputErrorKind, StyleInputErrorKind};
 
 use super::*;
 
@@ -139,7 +139,10 @@ fn invalid_object_entries_report_errors_or_omit_variant_values_with_lints() {
             assert_eq!(parsed.lint_findings.len(), 1);
             assert_eq!(
                 parsed.lint_findings[0].diagnostic,
-                LintDiagnostic::InvalidStyleKey
+                LintDiagnostic::InvalidStyleKey {
+                    key: "&:hover".into(),
+                    suggestion: None,
+                }
             );
         }
     }
@@ -444,5 +447,129 @@ style(a || b ? "p-1" : null, /[)(]/.test(c) ? "p-2" : null, (d ?? e) && "p-3", (
                 "((j || k) && (l || m))"
             ],
         ]
+    );
+}
+
+/// The finding for an unreadable argument names the written form, so its message can
+/// name a supported way to write the same styles.
+#[test]
+fn unreadable_style_arguments_report_their_written_form() {
+    for (argument, form) in [
+        (
+            "text",
+            StyleInputErrorKind::LocalVariable {
+                name: "text".into(),
+            },
+        ),
+        (
+            "shared",
+            StyleInputErrorKind::ImportedValue {
+                name: "shared".into(),
+            },
+        ),
+        (
+            "className",
+            StyleInputErrorKind::ExternalValue {
+                expression: "className".into(),
+            },
+        ),
+        (
+            "props.className",
+            StyleInputErrorKind::ExternalValue {
+                expression: "props.className".into(),
+            },
+        ),
+        ("tones[tone]", StyleInputErrorKind::StoredTableLookup),
+        (r#""flex " + "p-4""#, StyleInputErrorKind::Concatenation),
+        (
+            "fade",
+            StyleInputErrorKind::KeyframesDeclaration {
+                name: "fade".into(),
+            },
+        ),
+        ("42", StyleInputErrorKind::Other),
+    ] {
+        let source = SourceFile::new(
+            FileId(1),
+            None,
+            None,
+            format!(
+                r#"import {{ style }} from "stillwind/react";
+import {{ shared }} from "./shared";
+declare const tone: "a" | "b";
+const text = "flex";
+const tones = {{ a: "p-1", b: "p-2" }};
+const fade = style.keyframes({{ to: "opacity-100" }});
+export function C({{ className, props }}: {{ className: string; props: {{ className: string }} }}) {{
+  return style({argument});
+}}"#
+            ),
+        )
+        .unwrap();
+        // The checker reports that the argument holds no style value.
+        let start = source.text().rfind(argument).unwrap();
+        let facts = [TypeFact {
+            start: u32::try_from(start).unwrap(),
+            end: u32::try_from(start + argument.len()).unwrap(),
+            value: CheckedValue::NonAsset,
+        }];
+        let parsed = parse(
+            &source,
+            &ModuleId::from("test.tsx"),
+            &facts,
+            &BTreeMap::default(),
+            ScriptLanguage::Tsx,
+            ScriptModuleKind::Unambiguous,
+        );
+        let forms = parsed
+            .lint_findings
+            .iter()
+            .filter_map(|finding| match &finding.diagnostic {
+                LintDiagnostic::InvalidStyleInput { form } => Some(form.clone()),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(forms, [form], "{argument}: {:?}", parsed.diagnostics);
+    }
+}
+
+/// A computed key that names a ref without a variant reports the uncalled ref, and a
+/// template substitution that is not a ref builds utility text at runtime.
+#[test]
+fn uncalled_ref_keys_and_runtime_utility_names_report_their_cause() {
+    let source = SourceFile::new(
+        FileId(1),
+        None,
+        None,
+        r#"import { style } from "stillwind/react";
+declare const tone: string;
+const card = style.ref("card");
+const key = style({ [card]: "underline" });
+const text = style(`bg-${tone}-600`);"#,
+    )
+    .unwrap();
+    let parsed = parse(
+        &source,
+        &ModuleId::from("test.tsx"),
+        &[],
+        &BTreeMap::default(),
+        ScriptLanguage::Tsx,
+        ScriptModuleKind::Unambiguous,
+    );
+    let diagnostics = parsed
+        .lint_findings
+        .iter()
+        .map(|finding| finding.diagnostic.clone())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        diagnostics,
+        [
+            LintDiagnostic::UncalledRefKey {
+                name: "card".into()
+            },
+            LintDiagnostic::RuntimeUtilityName,
+        ],
+        "{:?}",
+        parsed.diagnostics
     );
 }

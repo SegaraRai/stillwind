@@ -25,3 +25,20 @@ pub enum RuleGroupInputErrorKind {
     #[error("forwarded props")]
     Forward,
 }
+
+impl RuleGroupInputErrorKind {
+    /// Returns where the input can be written instead, as a clause for a message.
+    pub const fn recovery(self) -> &'static str {
+        match self {
+            Self::CustomProperty => {
+                "set custom properties as direct `--*` keys of the style() object, and read them in the utilities of the group"
+            }
+            Self::ExternalClass => "write the `class` field as a direct key of the style() object",
+            Self::Composition => "pass the base as a separate style() argument",
+            Self::RefAttachment | Self::DynamicRefAttachment => {
+                "pass the ref as a separate style() argument"
+            }
+            Self::Forward => "pass style.forward() as a separate style() argument",
+        }
+    }
+}

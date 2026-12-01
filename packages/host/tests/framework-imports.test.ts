@@ -319,12 +319,12 @@ export const reactInline = react(inline);`;
   ).toEqual([
     [
       "invalid-style-composition",
-      "a style base contributes only its class; its inline style is ignored",
+      "a style base contributes only its class, so its inline style is ignored; set custom properties in the style() call that receives the base",
       "inline",
     ],
     [
       "invalid-style-composition",
-      "a style base contributes only its class; its inline style is ignored",
+      "a style base contributes only its class, so its inline style is ignored; set custom properties in the style() call that receives the base",
       "inline",
     ],
   ]);

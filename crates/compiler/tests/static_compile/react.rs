@@ -518,8 +518,64 @@ const props = style({ "legacy-loading": loading });"#,
         result
             .lint_findings
             .iter()
-            .any(|item| item.diagnostic == LintDiagnostic::InvalidStyleKey),
+            .any(|item| matches!(item.diagnostic, LintDiagnostic::InvalidStyleKey { .. })),
         "{:#?}",
         result.diagnostics
+    );
+}
+
+/// A key that names a variant without its `:` and an unknown utility with a canonical
+/// spelling get suggestions from the design system.
+#[test]
+fn style_keys_and_unknown_utilities_suggest_spellings_from_the_design_system() {
+    let component = SourceFile::new(
+        FileId(1),
+        None,
+        None,
+        r#"import { style } from "stillwind/react";
+const props = style({ hover: "underline", unknownkey: "block" }, "hover:overflow-ellipsis");"#,
+    )
+    .unwrap();
+    let theme = css_source(FileId(2), "@import 'stillwind';").unwrap();
+    let result = Compiler::compile_source(
+        &OxcSourceAnalyzer,
+        &component,
+        &ModuleId::from("test.tsx"),
+        ScriptLanguage::Tsx,
+        ScriptModuleKind::Unambiguous,
+        &theme,
+        &CssSourceName::from("stillwind.css"),
+        &CompilerOptions::default(),
+    );
+    let suggestions = result
+        .lint_findings
+        .iter()
+        .filter_map(|finding| match &finding.diagnostic {
+            LintDiagnostic::InvalidStyleKey { key, suggestion } => {
+                Some((key.to_string(), suggestion.as_deref().map(str::to_owned)))
+            }
+            LintDiagnostic::UnknownUtility {
+                utility,
+                suggestion,
+                ..
+            } => Some((
+                utility.to_string(),
+                suggestion.as_deref().map(str::to_owned),
+            )),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        suggestions,
+        [
+            ("hover".to_owned(), Some("hover:".to_owned())),
+            ("unknownkey".to_owned(), None),
+            (
+                "hover:overflow-ellipsis".to_owned(),
+                Some("hover:text-ellipsis".to_owned())
+            ),
+        ],
+        "{:#?}",
+        result.lint_findings
     );
 }

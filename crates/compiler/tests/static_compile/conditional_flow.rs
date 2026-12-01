@@ -221,7 +221,7 @@ fn unsupported_forms_are_omitted_only_when_resolution_is_complete() {
         ("const props = style(a ?? \"p-2\");", None),
         (
             "const props = style(`${a ? \"hover\" : \"focus\"}:p-2`);",
-            Some(LintDiagnostic::InvalidUtilityTemplate),
+            Some(LintDiagnostic::RuntimeUtilityName),
         ),
     ] {
         let component = SourceFile::new(

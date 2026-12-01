@@ -22,7 +22,7 @@ use stillwind_ir::{
     ScriptModuleKind, StyleCall, StyleInput, StyleVariant,
 };
 use stillwind_js_oxc::parse;
-use stillwind_semantic::{AssetKind, ExportedValue, ImportBinding};
+use stillwind_semantic::{AssetKind, CheckedValue, ExportedValue, ImportBinding, TypeFact};
 use stillwind_source::{FileId, ModuleId, SourceFile, Span};
 
 mod assets;

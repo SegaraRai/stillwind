@@ -33,6 +33,18 @@ style("w-[42px]");
   utility, such as `w-(--width)`.
 - Store a `style()` result in a variable before you pass it to another call.
 
+The message depends on how the argument is written:
+
+| Argument                                     | Fix                                                                                        |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| A variable that holds utility text           | Store a `style()` result instead, as in `const base = style("flex")`, and pass `base`      |
+| A prop or an import of another stylesheet    | Pass it in a `class` field, such as `{ class: className }`, or use `style.forward()`       |
+| A lookup in a table stored in a variable     | Write the table in the call, as in `{ small: "p-2", large: "p-4" }[size]`                  |
+| Text joined with `+` or built in a template  | Write complete utility names, and choose one with a condition or a lookup table            |
+| A `style.keyframes()` declaration            | Pass a use, such as `fade("duration-300")`                                                 |
+| A key without its final `:`, such as `hover` | Write the variant prefix, such as `"hover:"`. The message suggests it when it is a variant |
+| A computed key with a ref                    | Call the ref with a variant, such as `[card("hover:")]`                                    |
+
 [`style()`](/docs/macros/style#inputs) lists the accepted inputs.
 
 ## Rule settings
