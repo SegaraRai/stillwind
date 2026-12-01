@@ -1,5 +1,26 @@
 # stillwind
 
+## 0.14.0
+
+### Minor Changes
+
+- Two modules that build styles on bases from each other now compile when the styles themselves do not form a cycle. Previously this failed the build with SW11002, which is removed. Stillwind keeps one of the module orders, as it already did for files that import components from each other.
+
+  `cyclic-style-order` now reports a cycle only when the files on it set the same property under the same CSS variants. A cycle between files that set different properties, such as mutually recursive `Tree` and `TreeItem` components, is no longer reported, because the order does not change any value. The finding now names the competing properties.
+
+### Patch Changes
+
+- `interfering-imported-style-base`, `ambiguous-style-base-order`, and `conflicting-provider-properties` no longer report a style that overrides a property of a style that it is built on. For example, `style(base, "p-4")` with an imported `base` that sets padding, and `style(base, "@container")` with a `base` that calls `asContainer()`, are no longer reported. Two bases are also no longer reported when one of them sets the property on top of a style that the other base is built on. These rules still report bases whose order the code does not decide.
+
+- Stillwind now uses the CSS property data of `@webref/css` 8.8.0 instead of 8.7.8. Stillwind reads this data to know which CSS properties exist and which longhands a shorthand sets, so it decides with this data which declarations compete when styles are combined.
+
+  The update adds these properties: `environment`, `environment-intensity`, `environment-map`, `environment-rotate`, `front-limit`, `inset-back`, `inset-bottom`, `inset-front`, `inset-left`, `inset-right`, `inset-top`, `overscroll-container-type`, `portal-action`, `portal-stage`, `portal-transform`, `position-context`, `spatial`, `text-autospace-size`, `z-align-items`, and `z-align-self`. For example, `inset-top` now competes with `top`.
+
+- Updated dependencies:
+  - @stillwind/config@0.14.0
+  - @stillwind/native@0.14.0
+  - @stillwind/projection@0.14.0
+
 ## 0.13.0
 
 ### Minor Changes

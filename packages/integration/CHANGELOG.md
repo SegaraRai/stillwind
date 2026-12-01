@@ -1,5 +1,17 @@
 # @stillwind/integration
 
+## 0.14.0
+
+### Patch Changes
+
+- `StillwindPlugin` from `@stillwind/integration/rspack` now works with Rspack 2.3.4 and later. These Rspack versions failed the build with a `compilation.rebuildModule()` error when the plugin wrote document CSS.
+
+- Updated dependencies:
+  - @stillwind/config@0.14.0
+  - @stillwind/host@0.14.0
+  - @stillwind/native@0.14.0
+  - stillwind@0.14.0
+
 ## 0.13.0
 
 ### Patch Changes
