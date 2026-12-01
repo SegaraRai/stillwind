@@ -573,20 +573,30 @@ export class SourceIndex {
    *
    * @param source - Prepared source whose checker AST contains `call`.
    * @param call - Call whose callee is the `recipe` method of a Stillwind style import.
-   * Keys are read from the base input, from each value of `slots`, from each option of
+   * Keys are read from the base input, which is the first argument or, when a configuration is
+   * the only argument, its `base` field, from each value of `slots`, from each option of
    * `variants`, and from the `class` and `className` inputs of `compoundVariants` and
    * `compoundSlots`. With `slots`, an object whose keys all name slots is read slot by slot.
    * Other syntax adds nothing.
    */
   #recipe(source: PreparedSource, call: ts.CallExpression): void {
-    const [base, config] = call.arguments;
-    this.#recipeInput(source, base, "");
+    let [base, config] = call.arguments;
+    if (call.arguments.length === 1 && base && isRecipeDefinition(base)) {
+      config = base;
+      base = undefined;
+    }
     if (!config || !ts.isObjectLiteralExpression(config)) {
+      this.#recipeInput(source, base, "");
       return;
     }
     const entries = config.properties.filter(
       (property): property is ts.PropertyAssignment =>
         ts.isPropertyAssignment(property) && !ts.isComputedPropertyName(property.name),
+    );
+    this.#recipeInput(
+      source,
+      base ?? entries.find((property) => propertyName(property) === "base")?.initializer,
+      "",
     );
     const slots = new Set<string>();
     for (const property of entries) {
@@ -775,6 +785,38 @@ export class SourceIndex {
  */
 function propertyName(property: ts.PropertyAssignment): string {
   return ts.isStringLiteralLike(property.name) ? property.name.text : property.name.getText();
+}
+
+/** Fields of a `style.recipe()` configuration object. */
+const recipeConfigFields = new Set([
+  "base",
+  "slots",
+  "variants",
+  "defaultVariants",
+  "compoundVariants",
+  "compoundSlots",
+]);
+
+/**
+ * Recognizes a configuration object passed as the only argument of `style.recipe()`. A base
+ * input object has only the keys `""`, `--*`, and keys that end with `:`, so one static key that
+ * names a configuration field selects the configuration form.
+ *
+ * @param node - The only argument of a `style.recipe()` call.
+ * @returns Whether the compiler reads the argument as the configuration rather than the base.
+ */
+function isRecipeDefinition(node: ts.Node): node is ts.ObjectLiteralExpression {
+  return (
+    ts.isObjectLiteralExpression(node) &&
+    node.properties.some(
+      (property) =>
+        !ts.isSpreadAssignment(property) &&
+        !ts.isComputedPropertyName(property.name) &&
+        recipeConfigFields.has(
+          ts.isStringLiteralLike(property.name) ? property.name.text : property.name.getText(),
+        ),
+    )
+  );
 }
 
 /**

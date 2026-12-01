@@ -207,6 +207,38 @@ test("Recipe ignores inherited options and supports base-only and empty factorie
   });
 });
 
+test("Recipe reads the base of a configuration passed as the only argument", () => {
+  for (const { recipe, recipeChecked, classKey, classProperty } of outputs) {
+    for (const create of [recipe, recipeChecked]) {
+      const choose = create({
+        base: "base",
+        variants: {
+          size: {
+            small: "small",
+          },
+        },
+        defaultVariants: {
+          size: "small",
+        },
+      });
+      expect(choose()).toEqual({ [classProperty]: "base small" });
+      const parts = create({
+        base: "base",
+        slots: {
+          icon: "icon",
+        },
+      }) as unknown as () => Record<string, () => unknown>;
+      expect(parts().base!()).toEqual({ [classProperty]: "base" });
+      expect(parts().icon!()).toEqual({ [classProperty]: "icon" });
+      expect(
+        create({
+          [classKey]: "fragment",
+        })(),
+      ).toEqual({ [classProperty]: "fragment" });
+    }
+  }
+});
+
 test("checked recipe factories share production channels and validate selected inputs", () => {
   for (const { recipe, recipeChecked, classKey, customPropertiesKey } of outputs) {
     const base = {

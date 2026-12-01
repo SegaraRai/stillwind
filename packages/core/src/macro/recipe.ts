@@ -87,14 +87,27 @@ export type RecipeCompound<Variants extends RecipeVariants> = RecipeConditions<V
   readonly className?: RecipeInput;
 };
 
-/** Static configuration for a recipe factory. The class prop names cannot be variant axes. */
-export type RecipeConfig<Variants extends RecipeVariants> = {
+type RecipeOptions<Variants extends RecipeVariants> = {
   readonly variants?: Variants & {
     readonly class?: never;
     readonly className?: never;
   };
   readonly defaultVariants?: RecipeSelection<Variants>;
   readonly compoundVariants?: readonly RecipeCompound<Variants>[];
+};
+
+/**
+ * Static configuration for a recipe factory, passed after a separate base input. The class prop
+ * names cannot be variant axes. The base input belongs in the first argument, so `base` is not a
+ * field.
+ */
+export type RecipeConfig<Variants extends RecipeVariants> = RecipeOptions<Variants> & {
+  readonly base?: never;
+};
+
+/** Static configuration passed as the only argument of a recipe factory, with the base in `base`. */
+export type RecipeDefinition<Variants extends RecipeVariants> = RecipeOptions<Variants> & {
+  readonly base?: RecipeInput;
 };
 
 /** Framework props for an element; recipe results cannot be composed through style(). */
@@ -110,16 +123,34 @@ export type VariantProps<Factory extends (...args: never[]) => unknown> = Omit<
 >;
 
 /**
- * Static configuration for a recipe factory with slots. Option values and compound class inputs
- * may select inputs by slot. `compoundSlots` entries add their class inputs to every listed slot
- * when all conditions match.
+ * Static configuration for a recipe factory with slots, passed after a separate input for the
+ * `base` slot. Option values and compound class inputs may select inputs by slot.
+ * `compoundSlots` entries add their class inputs to every listed slot when all conditions match.
  */
 export type RecipeSlotConfig<
   Slots extends RecipeSlots,
   Variants extends RecipeSlotVariantsOf<Slots>,
-> = {
+> = RecipeSlotOptions<Slots, Variants> & {
+  readonly base?: never;
+};
+
+/**
+ * Static configuration with slots passed as the only argument of a recipe factory. `base` adds
+ * styles to the `base` slot.
+ */
+export type RecipeSlotDefinition<
+  Slots extends RecipeSlots,
+  Variants extends RecipeSlotVariantsOf<Slots>,
+> = RecipeSlotOptions<Slots, Variants> & {
+  readonly base?: RecipeInput;
+};
+
+type RecipeSlotOptions<Slots extends RecipeSlots, Variants extends RecipeSlotVariantsOf<Slots>> = {
   readonly slots: Slots;
-  readonly variants?: Variants & { readonly class?: never; readonly className?: never };
+  readonly variants?: Variants & {
+    readonly class?: never;
+    readonly className?: never;
+  };
   readonly defaultVariants?: RecipeSelection<Variants>;
   readonly compoundVariants?: readonly (RecipeConditions<Variants> & {
     readonly class?: RecipeSlotInput<Slots>;

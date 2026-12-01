@@ -11,6 +11,11 @@ export type RecipeValue = string | boolean | null | undefined | object;
  */
 export interface CompiledRecipeConfig {
   /**
+   * Base value of a configuration that is the only factory argument. A configuration passed
+   * after a separate base argument has no `base`.
+   */
+  readonly base?: RecipeValue;
+  /**
    * Values of named element parts. With slots, a variant option, compound `class`, or compound
    * `className` value may be an object whose string keys name slots. Any other value applies to
    * the `base` slot. Compiled values have no string keys, so they are never read as slot maps.
@@ -42,6 +47,15 @@ function isSlotMap(value: unknown): value is Readonly<Record<string, RecipeValue
   );
 }
 
+/**
+ * Whether a lone factory argument is a configuration. Compiled values are strings, booleans,
+ * nullish values, arrays, or fragments without string keys, and a configuration always has a
+ * string key.
+ */
+function isDefinition(value: RecipeValue): value is CompiledRecipeConfig {
+  return isSlotMap(value);
+}
+
 function compound(entry: Readonly<Record<string, unknown>>, reserved: readonly string[]) {
   return {
     conditions: Object.entries(entry).filter(([key]) => !reserved.includes(key)),
@@ -67,7 +81,9 @@ function compound(entry: Readonly<Record<string, unknown>>, reserved: readonly s
  * and the matching compound slots that list it.
  *
  * @param options - Framework conventions and the keys used by compiled fragments.
- * @param base - Compiled styles included in every selection, or in the `base` slot.
+ * @param base - Compiled styles included in every selection, or in the `base` slot. When
+ * `config` is undefined, a configuration in this position supplies the base through its `base`
+ * field.
  * @param config - Immutable compiled slots, option maps, defaults, and compound conditions.
  * @param classes - Concatenates external class inputs. Development calls supply validation.
  * @param merge - Materializes selected fragments. Development calls supply validation.
@@ -77,10 +93,18 @@ function compound(entry: Readonly<Record<string, unknown>>, reserved: readonly s
 export function createRecipe(
   options: FragmentRuntimeOptions,
   base: RecipeValue,
-  config: CompiledRecipeConfig = {},
+  config: CompiledRecipeConfig | undefined,
   classes: typeof stillwindClsx = stillwindClsx,
   merge: typeof mergeFragments = mergeFragments,
 ): RecipeSelector {
+  if (config === undefined) {
+    if (isDefinition(base)) {
+      config = base;
+      base = base.base;
+    } else {
+      config = {};
+    }
+  }
   const axes = Object.keys(config.variants ?? {});
   const compounds = (config.compoundVariants ?? []).map((entry) =>
     compound(entry, ["class", "className"]),

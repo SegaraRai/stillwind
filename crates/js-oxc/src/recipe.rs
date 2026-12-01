@@ -6,6 +6,9 @@
 //! remain ordinary JavaScript literals. Recipe values reuse the style-input parser after
 //! syntax validation.
 //!
+//! A factory takes an optional base input and an optional configuration object, or a
+//! configuration object alone whose `base` field supplies the base input.
+//!
 //! A configuration with `slots` names element parts. Option values and compound
 //! `class` and `className` values may then be objects whose keys all name slots,
 //! and `compoundSlots` entries add classes to several slots. The values inside such
@@ -94,28 +97,28 @@ impl<'a> MacroExtractor<'a> {
         let mut has_slots = false;
         let mut default_variants = Vec::new();
         let mut preview_scopes = Vec::new();
-        if let Some(base) = call
-            .arguments
-            .first()
-            .and_then(|argument| argument.as_expression())
-        {
-            self.recipe_value(
+        let argument = |index: usize| {
+            call.arguments
+                .get(index)
+                .and_then(|argument| argument.as_expression())
+        };
+        let (base, config, definition) = match argument(0) {
+            Some(only) if call.arguments.len() == 1 && self.is_recipe_definition(only) => {
+                (None, Some(only), true)
+            }
+            base => (
                 base,
-                output,
-                &mut values,
-                &[LeanStr::from("base")],
+                argument(1).filter(|config| !is_undefined(config)),
                 false,
-                &[],
-            );
+            ),
+        };
+        if let Some(base) = base {
+            self.recipe_base(base, output, &mut values);
         }
-        if let Some(config) = call
-            .arguments
-            .get(1)
-            .and_then(|argument| argument.as_expression())
-            && !is_undefined(config)
-        {
+        if let Some(config) = config {
             has_slots = self.recipe_config(
                 config,
+                definition,
                 output,
                 &mut values,
                 &mut default_variants,
@@ -136,9 +139,68 @@ impl<'a> MacroExtractor<'a> {
         });
     }
 
+    /// Whether the only argument of a factory is a configuration object instead of a
+    /// base input. A base input object has only the keys `""`, `--*`, and keys that end
+    /// with `:`, so a static key that names a configuration field selects the
+    /// configuration form.
+    fn is_recipe_definition(&mut self, expression: &Expression<'a>) -> bool {
+        let Expression::ObjectExpression(object) = expression.get_inner_expression() else {
+            return false;
+        };
+        object.properties.iter().any(|entry| {
+            matches!(entry, ObjectPropertyKind::ObjectProperty(property)
+            if !property.computed
+                && self.static_property_name(&property.key).is_some_and(|name| {
+                    RECIPE_CONFIG_FIELDS.contains(&name.value.as_str())
+                }))
+        })
+    }
+
+    /// Extracts the base input, which applies to every selection or to the `base` slot.
+    fn recipe_base(
+        &mut self,
+        expression: &Expression<'a>,
+        output: OutputFormat,
+        values: &mut Vec<StyleCall>,
+    ) {
+        self.recipe_value(
+            expression,
+            output,
+            values,
+            &[LeanStr::from("base")],
+            false,
+            &[],
+        );
+    }
+
+    /// Extracts the `base` field of a configuration as the base input when
+    /// `definition` is true. Otherwise the factory already has a base argument, so the
+    /// field is reported and omitted.
+    fn recipe_base_field(
+        &mut self,
+        property: &ObjectProperty<'a>,
+        definition: bool,
+        output: OutputFormat,
+        values: &mut Vec<StyleCall>,
+    ) {
+        if !definition {
+            self.recipe_error(
+                &property.value,
+                "base is accepted only when the configuration is the only argument",
+            );
+            self.recipe_omit_property(property);
+        } else if !is_undefined(&property.value) {
+            self.recipe_base(&property.value, output, values);
+        }
+    }
+
+    /// Extracts the values of a configuration object and returns whether it declares
+    /// slots. `definition` is true when the object is the only argument of the factory;
+    /// only then may its `base` field supply the base input.
     fn recipe_config(
         &mut self,
         expression: &Expression<'a>,
+        definition: bool,
         output: OutputFormat,
         values: &mut Vec<StyleCall>,
         default_variants: &mut Vec<RecipeDefaultVariant>,
@@ -147,6 +209,9 @@ impl<'a> MacroExtractor<'a> {
         let Some(properties) = self.recipe_properties(expression) else {
             return false;
         };
+        if let Some((_, property)) = properties.iter().find(|(name, _)| name == "base") {
+            self.recipe_base_field(property, definition, output, values);
+        }
         let slots = properties
             .iter()
             .find(|(name, property)| name == "slots" && !is_undefined(&property.value))
@@ -155,10 +220,10 @@ impl<'a> MacroExtractor<'a> {
             });
         let mut axes = BTreeMap::new();
         for (name, property) in &properties {
-            if !matches!(
-                name.as_str(),
-                "slots" | "variants" | "defaultVariants" | "compoundVariants" | "compoundSlots"
-            ) {
+            if name == "base" {
+                continue;
+            }
+            if !RECIPE_CONFIG_FIELDS.contains(&name.as_str()) {
                 self.recipe_error(&property.value, "unknown configuration property");
                 self.recipe_omit_property(property);
                 continue;
@@ -831,6 +896,17 @@ impl<'a> MacroExtractor<'a> {
         ));
     }
 }
+
+/// Fields of a recipe configuration object, including `base`, which only the
+/// configuration form without a separate base argument accepts.
+const RECIPE_CONFIG_FIELDS: [&str; 6] = [
+    "base",
+    "slots",
+    "variants",
+    "defaultVariants",
+    "compoundVariants",
+    "compoundSlots",
+];
 
 /// Whether `name` can name a slot without being read as a utility input key or as
 /// a class prop.

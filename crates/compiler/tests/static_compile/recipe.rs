@@ -330,3 +330,68 @@ fn recipe_slots_report_unknown_and_invalid_slots() {
     assert!(!output.contains("gap-1"), "{output}");
     assert!(!result.module_css.contains("gap"), "{}", result.module_css);
 }
+
+#[test]
+fn recipe_definition_reads_the_base_field_of_a_lone_configuration() {
+    let (source, result) = compile(
+        r"
+        import { style } from 'stillwind/react';
+        export const button = style.recipe({
+            base: 'rounded',
+            variants: { size: { small: 'p-2' } },
+            defaultVariants: { size: 'small' },
+        });
+        export const card = style.recipe({
+            base: 'flex',
+            slots: { icon: 'size-4' },
+            variants: { size: { small: { base: 'gap-1', icon: 'size-3' } } },
+        });
+        export const plain = style.recipe({ 'hover:': 'underline' });
+    ",
+    );
+    assert!(
+        result.lint_findings.is_empty(),
+        "{:?}",
+        result.lint_findings
+    );
+    let output = render_transforms(&source, &result.transforms).unwrap().code;
+    assert!(output.contains("base: \"sw_"), "{output}");
+    assert!(!output.contains("'rounded'"), "{output}");
+    for declaration in ["border-radius", "display:flex", "width", "gap", ":hover"] {
+        assert!(
+            result.module_css.contains(declaration),
+            "{declaration}: {}",
+            result.module_css
+        );
+    }
+}
+
+#[test]
+fn recipe_rejects_the_base_field_after_a_base_argument() {
+    let (source, result) = compile(
+        r"
+        import { style } from 'stillwind/react';
+        export const button = style.recipe('rounded', { base: 'p-2' });
+    ",
+    );
+    let reasons = result
+        .lint_findings
+        .iter()
+        .filter_map(|finding| match &finding.diagnostic {
+            LintDiagnostic::InvalidRecipeConfig { reason } => Some(reason.to_string()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        reasons,
+        ["base is accepted only when the configuration is the only argument"],
+        "{reasons:?}"
+    );
+    let output = render_transforms(&source, &result.transforms).unwrap().code;
+    assert!(!output.contains("p-2"), "{output}");
+    assert!(
+        !result.module_css.contains("padding"),
+        "{}",
+        result.module_css
+    );
+}

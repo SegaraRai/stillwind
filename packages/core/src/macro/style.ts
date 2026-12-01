@@ -9,10 +9,12 @@ import type { StyleRefProjection } from "./projection.ts";
 import type {
   RecipeClassProps,
   RecipeConfig,
+  RecipeDefinition,
   RecipeInput,
   RecipeResult,
   RecipeSelection,
   RecipeSlotConfig,
+  RecipeSlotDefinition,
   RecipeSlotName,
   RecipeSlots,
   RecipeSlotVariantsOf,
@@ -306,6 +308,31 @@ export type StyleMacroWithoutForward<Props = object> = {
   css(...inputs: [...StyleCssInput[], StyleCssOptions]): string;
 
   /**
+   * Compiles a recipe definition with slots from a configuration object alone, as in
+   * tailwind-variants. `base` adds styles to the `base` slot. The factory and slot functions
+   * behave as with a separate base argument. A separate base argument cannot be combined with
+   * `base` in the configuration.
+   *
+   * @param definition - Static base, slots, variants, defaults, compound variants, and compound
+   * slots.
+   * @returns A reusable factory returning an object of slot functions.
+   */
+  recipe<
+    Slots extends RecipeSlots,
+    Variants extends RecipeSlotVariantsOf<Slots> = Record<never, never>,
+  >(
+    definition: RecipeSlotDefinition<Slots, Variants>,
+  ): (
+    props?: RecipeSelection<Variants> & RecipeClassProps,
+    forwarded?: StyleForward,
+  ) => {
+    readonly [Slot in RecipeSlotName<Slots>]: (
+      props?: RecipeSelection<Variants> & RecipeClassProps,
+      forwarded?: StyleForward,
+    ) => RecipeResult<Props>;
+  };
+
+  /**
    * Compiles a recipe definition with slots and returns a function that selects props for each
    * slot. The first argument adds styles to the `base` slot. Calling the factory returns one
    * function for each slot in `slots` and for `base`. The classes and the `style.forward()`
@@ -332,6 +359,21 @@ export type StyleMacroWithoutForward<Props = object> = {
       forwarded?: StyleForward,
     ) => RecipeResult<Props>;
   };
+
+  /**
+   * Compiles a recipe definition from a configuration object alone, as in tailwind-variants.
+   * `base` holds the styles included in every selection. The factory behaves as with a separate
+   * base argument. A separate base argument cannot be combined with `base` in the configuration.
+   *
+   * @param definition - Static base, variants, defaults, and compound conditions.
+   * @returns A reusable factory returning fresh framework class and style props.
+   */
+  recipe<Variants extends RecipeVariants = Record<never, never>>(
+    definition: RecipeDefinition<Variants>,
+  ): (
+    props?: RecipeSelection<Variants> & RecipeClassProps,
+    forwarded?: StyleForward,
+  ) => RecipeResult<Props>;
 
   /**
    * Compiles a recipe definition and returns a function that selects element props.

@@ -149,15 +149,15 @@ react.recipe({
   // @ts-expect-error recipe inputs require recognized rule keys.
   unknown: "ready",
 });
+// @ts-expect-error Custom properties cannot occur under CSS variants.
 react.recipe({
   "hover:": {
-    // @ts-expect-error Custom properties cannot occur under CSS variants.
     "--tone": "red",
   },
 });
+// @ts-expect-error Empty rule groups also exclude custom properties.
 react.recipe({
   "": {
-    // @ts-expect-error Empty rule groups also exclude custom properties.
     "--tone": "red",
   },
 });
@@ -244,4 +244,44 @@ react.recipe(null, {
       class: "gap-1",
     },
   ],
+});
+
+const badge = react.recipe({
+  base: "rounded",
+  variants: {
+    tone: {
+      info: "bg-sky-50",
+      error: "bg-red-50",
+    },
+  },
+  defaultVariants: {
+    tone: "info",
+  },
+});
+
+export type InferredDefinitionSelection = Assert<
+  Equal<
+    VariantProps<typeof badge>,
+    {
+      readonly tone?: "info" | "error" | null | undefined;
+    }
+  >
+>;
+
+const field = react.recipe({
+  base: "grid",
+  slots: {
+    label: "text-sm",
+  },
+  variants: {
+    size: {
+      small: { label: "text-xs" },
+    },
+  },
+});
+void [badge({ tone: "error" }), field().base(), field({ size: "small" }).label()];
+
+react.recipe("rounded", {
+  // @ts-expect-error A separate base argument excludes `base` in the configuration.
+  base: "p-2",
 });

@@ -596,6 +596,20 @@ console.log(styled, primaryCall, largeCall, card);`;
   }
 });
 
+test("a recipe configuration passed alone completes variant keys in its base field", async () => {
+  const source = `import {style} from "stillwind/react";
+const badge = style.recipe({ base: { "focus:": "block" }, variants: { tone: { info: "inline" } } });
+console.log(badge);`;
+  const current = await project(source);
+  try {
+    const keys = await complete(current, source, "focus:");
+    expect(keys.length).toBeGreaterThan(0);
+    expect(keys.every((item) => item.label.endsWith(":"))).toBe(true);
+  } finally {
+    await current.close();
+  }
+});
+
 test("conditional preview comments simplify negations and invert top-level comparisons", async () => {
   const source = `import {style} from "stillwind/react";
 declare const a: boolean;

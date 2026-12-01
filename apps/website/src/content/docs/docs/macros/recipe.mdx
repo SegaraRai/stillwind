@@ -5,11 +5,12 @@ slug: docs/macros/recipe
 ---
 
 `style.recipe(base?, config?)` creates a factory with the configuration format
-of `cva` from [Class Variance Authority](https://cva.style/). With `slots`, it
-also accepts the slot configuration of
-[tailwind-variants](https://www.tailwind-variants.org/). The compiler generates
-the CSS for every option at build time. Calling the factory selects the
-compiled classes for the chosen options and returns props for an element.
+of `cva` from [Class Variance Authority](https://cva.style/). It also accepts
+`style.recipe(config)` with a `base` field, and with `slots`, the slot
+configuration of [tailwind-variants](https://www.tailwind-variants.org/).
+The compiler generates the CSS for every option at build time. Calling the
+factory selects the compiled classes for the chosen options and returns props
+for an element.
 
 `style.recipe()` exists mainly to migrate existing CVA and tailwind-variants
 components. For new
@@ -56,6 +57,30 @@ Write the configuration as an object literal in the call:
 | `compoundVariants` | Entries that add `class` when every listed option matches                          |
 | `slots`            | Each slot name maps to the style of that element part                              |
 | `compoundSlots`    | Entries that add `class` to every slot in `slots` when every listed option matches |
+
+### Base in the configuration
+
+Instead of the first argument, the base can be the `base` field of a
+configuration that you pass as the only argument, as in tailwind-variants:
+
+```tsx
+export const button = style.recipe({
+  base: "inline-flex rounded-md",
+  variants: {
+    size: {
+      small: "px-2 py-1",
+      large: "px-4 py-2",
+    },
+  },
+});
+```
+
+The compiler reads a lone object argument as the configuration when one of its
+keys is `base` or another field in the table above. Otherwise, the object is
+the base, such as `{ "hover:": "underline" }`. When you pass the base as the
+first argument, the configuration cannot also have `base`.
+[invalid-recipe-config](/docs/lints/invalid-recipe-config) reports this case,
+and TypeScript rejects it.
 
 `class` and `className` cannot be option names, because the factory uses them
 for classes from other stylesheets. An option with the values `true` and
@@ -112,7 +137,8 @@ The props that the factory returns cannot be passed to `style()` as a base.
 
 A component often styles several elements, such as a root, an icon, and a label.
 `slots` names these parts. Each recipe with slots also has a `base` slot, which
-receives the first argument of `style.recipe()`:
+receives the first argument of `style.recipe()` or the `base` field of a lone
+configuration:
 
 ```tsx
 import { style } from "stillwind/react";
@@ -168,7 +194,8 @@ those keys have other meanings in a style value.
 Calling the factory returns one function for each slot. Each slot function
 returns props for its element. A slot receives, in order:
 
-1. For the `base` slot, the first argument of `style.recipe()`.
+1. For the `base` slot, the first argument of `style.recipe()` or the `base`
+   field.
 2. Its value in `slots`.
 3. Its part of each selected option value.
 4. Its part of each matching compound variant.
