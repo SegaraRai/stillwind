@@ -317,7 +317,7 @@ export function registerCompilationContract(bindingSpecifier: string): void {
     const middleCode =
       "import {style} from 'stillwind/react'; import {base} from './base'; export const middle=style(base);";
     const appCode =
-      "import {style} from 'stillwind/react'; import {middle} from './middle'; export const x=style(middle,'alt');";
+      "import {style} from 'stillwind/react'; import {middle} from './middle'; const other=style('alt'); export const x=style(middle,other);";
     const exported = (code: string, module: string, name: string) => {
       const entry = summarizeSource(code, module, "tsx", "unambiguous").exports.find(
         (entry: import("../../binding.js").NativeExport) => entry.name === name,

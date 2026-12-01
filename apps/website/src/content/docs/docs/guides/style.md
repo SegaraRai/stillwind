@@ -147,10 +147,7 @@ export function DeleteButton() {
 In this example, `dangerButton` has a red background because both background
 rules use equally specific selectors. The order of the class names does not
 affect the result. You can export a stored style and use it in other modules.
-When another module adds utilities that set the same property as the imported
-style, [interfering-imported-style-base](/docs/lints/interfering-imported-style-base)
-reports the call. Define the overriding style in the module that defines the
-base, and import that style instead.
+Utilities that another module adds to the imported style win in the same way.
 
 The order of the arguments does not affect the result either.
 `style("bg-red-600", button)` also produces a red background, and

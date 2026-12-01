@@ -34,7 +34,9 @@ export const props = style(second);
   utilities always win.
 - Or remove the property from one of the bases.
 
-Bases that set different properties do not need this.
+Bases that set different properties do not need this. The rule also does not
+report a property that one base sets on top of a style that the other base is
+built on, because that base wins.
 
 ## Rule settings
 

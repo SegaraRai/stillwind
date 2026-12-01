@@ -376,7 +376,7 @@ test("imported bases retain overlap diagnostics across output formats", async ()
   await expect(
     compile({
       "entry.ts":
-        'import { style } from "stillwind/react";\nimport { base } from "./base";\nconst props = style(base, \n"blue");\n',
+        'import { style } from "stillwind/react";\nimport { base } from "./base";\nconst other = style("blue");\nconst props = style(base, \nother);\n',
       "base.ts": 'import { style } from "stillwind/solid";\nexport const base = style("red");\n',
     }),
   ).resolves.toMatchObject({

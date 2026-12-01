@@ -475,18 +475,18 @@ Sources: [component conversion](../packages/projection/src/frameworks/index.ts),
 Open work for `style.forward()` and for the CSS order of files that import
 values from each other:
 
-- Lint. Extend `interfering-imported-style-base` with an option such as
-  `componentOverrides: "allow" | "report"` and `overridableProperties` (for
-  example margins, widths, and placement) for flows that `style.forward()`
-  makes visible. Report at the caller's `style()` and point to the receiver's
-  utility. Do not judge flows that cannot be tracked, such as receivers without
-  `style.forward()`, dynamic components, or context. Narrow `style.recipe()`
-  variants with literal props and `defaultVariants`, and otherwise check all
-  variants. Add a `partial` value only if it is cheap to implement: it reports
-  an override that loses under a receiver's variant condition that the caller
-  does not cover, such as `bg-blue-600` against `hover:bg-primary/80`.
-  `prefer-style-forward` may suggest `style.forward()` for receivers that pass
-  `{ class: className }`. Report props spread after a `style.forward(props)`
+- Lint. Report an override that loses under a variant condition of the
+  overridden style that the overriding style does not cover, such as
+  `bg-blue-600` against `hover:bg-primary/80`. The variant adds selector
+  specificity, so the overridden value wins while the condition matches,
+  although its CSS comes first. Check overrides of a base, as in
+  `style(base, "bg-blue-600")`, and the receiver's utilities for flows that
+  `style.forward()` makes visible. Do not judge flows that cannot be tracked,
+  such as receivers without `style.forward()`, dynamic components, or context.
+  Narrow `style.recipe()` variants with literal props and `defaultVariants`,
+  and otherwise check all variants.
+- Lint. `prefer-style-forward` may suggest `style.forward()` for receivers that
+  pass `{ class: className }`. Report props spread after a `style.forward(props)`
   result that can replace its class or style.
 - Lit, Alpine, and vanilla. Decide whether `style.forward()` reads forwarded
   values from element attributes in these entrypoints.

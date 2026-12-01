@@ -45,9 +45,10 @@ pub(super) fn check(style: &ResolvedStyle<'_>) -> Vec<LintFinding> {
 }
 
 /// Compares coexisting declarations after excluding repeated original supplies.
-/// Provider conflicts require target declarations and compatible marker gates.
-/// Base-order checks require identical expanded CSS contexts. Both comparisons
-/// use Webref property relationships and report the first overlap for each source pair.
+/// Provider conflicts require target declarations, compatible marker gates, and
+/// owners without a base order. Base-order checks require identical expanded CSS
+/// contexts. Both comparisons use Webref property relationships and report the
+/// first overlap for each source pair.
 fn check_interference(style: &ResolvedStyle<'_>) -> Vec<LintFinding> {
     if !style.supplies.iter().any(|s| {
         s.base.is_some()
@@ -91,6 +92,7 @@ fn check_interference(style: &ResolvedStyle<'_>) -> Vec<LintFinding> {
             let properties = describe_properties(a, b);
             if (*ap || *bp)
                 && current.supply.site != previous.supply.site
+                && !ordered_owners(style, previous, current)
                 && ac.subject == RuleSubject::Target
                 && bc.subject == RuleSubject::Target
                 && !exclusive_markers(style, ag.as_ref(), bg.as_ref())
@@ -189,6 +191,20 @@ fn provider_finding(
     finding
 }
 
+/// Returns whether the CSS order of the two original calls decides the overlap.
+/// A call's CSS follows the CSS of every base that it consumes, directly or
+/// transitively, so the consuming call wins. Supplies of one call return `false`,
+/// because their order depends on the utilities rather than on composition.
+fn ordered_owners(
+    style: &ResolvedStyle<'_>,
+    previous: &ResolvedSupply<'_>,
+    current: &ResolvedSupply<'_>,
+) -> bool {
+    previous.owner != current.owner
+        && (style.reaches(&current.owner, &previous.owner)
+            || style.reaches(&previous.owner, &current.owner))
+}
+
 /// Returns the producer module for an overlap involving an imported supply.
 /// At least one owner must differ from the root's module. When both are imported,
 /// the current supply's owner identifies the diagnostic's producer.
@@ -232,24 +248,16 @@ const ARGUMENT_ORDER_NOTE: &str =
 
 /// Returns the order diagnostic for an already verified declaration overlap.
 /// Callers must first verify source coexistence, property overlap, and equal CSS
-/// contexts. Direct declarations only warn against an imported base. Two distinct
-/// direct bases warn unless one transitively consumes the other.
+/// contexts. Only supplies of two different calls without a base order between
+/// them produce a finding. A direct declaration of the root follows all of its
+/// bases, and `conflicting-utilities` covers supplies of one call.
 fn base_interference(
     style: &ResolvedStyle<'_>,
     previous: &ResolvedSupply<'_>,
     current: &ResolvedSupply<'_>,
     properties: LeanString,
 ) -> Option<LintDiagnostic> {
-    let (Some(left), Some(right)) = (&previous.base, &current.base) else {
-        return [&previous, &current]
-            .iter()
-            .any(|s| s.base.is_some() && s.owner.module_id() != style.root.identity.module_id())
-            .then(|| LintDiagnostic::InterferingImportedStyleBase {
-                module: imported_module(style, previous, current),
-                properties: (properties).into(),
-            });
-    };
-    if left == right || style.reaches(left, right) || style.reaches(right, left) {
+    if previous.owner == current.owner || ordered_owners(style, previous, current) {
         return None;
     }
     Some(if imported_interference(style, previous, current) {
@@ -387,32 +395,73 @@ mod tests {
 
     #[test]
     fn provider_conflicts_use_property_relationships_and_original_related_labels() {
-        let base = f::effects("base", f::supply("base", 5, provider("margin", None)));
         let root = f::effects(
             "root",
             StyleEffect::All(vec![
-                StyleEffect::Base(base.identity.clone()),
-                f::supply("root", 2, f::declaration("margin-top", f::context("&"))),
+                f::supply("root", 2, provider("margin", None)),
+                f::supply("root", 5, f::declaration("margin-top", f::context("&"))),
             ]),
         );
-        let mut resolver = StyleResolver::new([&base, &root]);
-        let style = resolver.resolve(root.identity()).unwrap();
-        let findings = check_interference(&style);
+        let mut resolver = StyleResolver::new([&root]);
+        let findings = check_interference(&resolver.resolve(root.identity()).unwrap());
         assert_eq!(
             findings.iter().map(LintFinding::kind).collect::<Vec<_>>(),
-            vec![
-                LintKind::ConflictingProviderProperties,
-                LintKind::InterferingImportedStyleBase
-            ]
+            vec![LintKind::ConflictingProviderProperties]
         );
-        let provider = &findings[0];
-        assert_eq!(provider.info.labels[0].span, f::site("root", 2).span);
+        let labels = &findings[0].info.labels;
+        assert_eq!(labels[0].span, f::site("root", 5).span);
         assert!(
-            provider
-                .info
-                .labels
+            labels
                 .iter()
-                .any(|label| label.span == f::site("base", 5).span)
+                .any(|label| label.span == f::site("root", 2).span)
+        );
+    }
+
+    #[test]
+    fn consuming_calls_override_base_declarations_without_findings() {
+        let base = f::effects("base", f::supply("base", 5, provider("margin", None)));
+        let wrapper = local_style(10, StyleEffect::Base(base.identity.clone()));
+        for consumed in [&base, &wrapper] {
+            let root = local_style(
+                50,
+                StyleEffect::All(vec![
+                    StyleEffect::Base(consumed.identity.clone()),
+                    f::supply("root", 51, f::declaration("margin-top", f::context("&"))),
+                ]),
+            );
+            let mut resolver = StyleResolver::new([&base, &wrapper, &root]);
+            assert_eq!(
+                check_interference(&resolver.resolve(root.identity()).unwrap()),
+                [] as [LintFinding; 0]
+            );
+        }
+    }
+
+    #[test]
+    fn bases_built_on_the_other_side_of_an_overlap_are_ordered() {
+        let shared = f::effects(
+            "imported",
+            f::supply("imported", 1, f::declaration("padding", f::context("&"))),
+        );
+        let first = local_style(10, StyleEffect::Base(shared.identity.clone()));
+        let second = local_style(
+            30,
+            StyleEffect::All(vec![
+                StyleEffect::Base(shared.identity.clone()),
+                f::supply("root", 31, f::declaration("padding", f::context("&"))),
+            ]),
+        );
+        let root = local_style(
+            50,
+            StyleEffect::All(vec![
+                StyleEffect::Base(first.identity.clone()),
+                StyleEffect::Base(second.identity.clone()),
+            ]),
+        );
+        let mut resolver = StyleResolver::new([&shared, &first, &second, &root]);
+        assert_eq!(
+            check_interference(&resolver.resolve(root.identity()).unwrap()),
+            [] as [LintFinding; 0]
         );
     }
 
