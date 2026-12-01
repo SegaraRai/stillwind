@@ -2,7 +2,7 @@
 //! does. For example, `calc(100%_-_1rem)` in `w-[calc(100%_-_1rem)]` becomes
 //! `calc(100% - 1rem)`.
 //!
-//! The rules follow Tailwind CSS 4.3.3 (`utils/decode-arbitrary-value.ts`,
+//! The rules follow Tailwind CSS 4.3.5 (`utils/decode-arbitrary-value.ts`,
 //! `value-parser.ts`, and `utils/math-operators.ts`). Keep them aligned with Tailwind,
 //! because a candidate written for Tailwind must give the same CSS.
 //!

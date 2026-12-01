@@ -13,6 +13,17 @@
 - Use `@stillwind-internal/apps-*`, `@stillwind-internal/e2e-*`, and `@stillwind-internal/tools-*` for private packages under `apps/`, `e2e/`, and `tools/`, respectively.
 - Name the repository root `@stillwind-internal/root` and the benchmark package `@stillwind-internal/benchmarks`.
 
+## Dependency Updates
+
+When a dependency update changes one of the following inputs, update the listed files in the same change, and review the output of each `generate:*` task.
+
+- Tailwind CSS version: update `tools/tailwind/upstream-source.json`, the Tailwind CSS version in `THIRD_PARTY_NOTICES.md`, and the `tailwindcss` version in `benchmarks/package.json`, which does not use the catalog. Run `vp run generate:tailwind-order`, `vp run generate:fixtures:tailwind`, `vp run @stillwind-internal/tools-tailwind#generate:fixtures:tailwind-order`, and `vp run @stillwind-internal/tools-tailwind#generate:tailwind-banner`.
+- Tailwind CSS version, for the code that is ported from Tailwind CSS or follows its sources: compare the upstream files that `THIRD_PARTY_NOTICES.md` names between the previous and new versions, and apply their changes to the ported code. Then update the Tailwind CSS version in the comments of that code and in `docs/TODO.md`. The ported code includes `packages/host/src/css/plugins/tailwind/segment.ts`, `data-type.ts`, and `theme.ts`, and `crates/syntax/src/arbitrary/`.
+- `@webref/css` version: update the version in `THIRD_PARTY_NOTICES.md`, and run `vp run generate:webref`.
+- License text of Tailwind CSS or Webref: update `TAILWINDCSS-MIT-LICENSE` or `WEBREF-MIT-LICENSE`, and run `vp run @stillwind-internal/tools-workspace#generate:license-copies`.
+- Rust crates in `Cargo.lock`: run `vp run @stillwind/native#generate:rust-licenses`.
+- Third-party material that the published packages or the website include, such as bundled code, generated data, or fonts: add, change, or remove its section in `THIRD_PARTY_NOTICES.md`.
+
 ## Change Intents
 
 - Record a change intent for each new feature and each other user-visible package change. Run `vp exec pnpm change`, and commit the intent file with the change.

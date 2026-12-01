@@ -18,7 +18,8 @@
   "files": [
     "dist",
     "README.md",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "TAILWINDCSS-MIT-LICENSE"
   ],
   "type": "module",
   "types": "./dist/index.d.ts",

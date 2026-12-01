@@ -7,8 +7,8 @@ packages. Stillwind itself is licensed under the [MIT License](LICENSE).
 
 Tailwind CSS is licensed under the MIT License. Its license text is in
 [TAILWINDCSS-MIT-LICENSE](TAILWINDCSS-MIT-LICENSE). The packages that contain
-material from Tailwind CSS include that file: `stillwind`, the platform packages
-of `@stillwind/native`, and the VS Code extension.
+material from Tailwind CSS include that file: `stillwind`, `@stillwind/host`, the
+platform packages of `@stillwind/native`, and the VS Code extension.
 
 The `stillwind` package contains these files:
 
@@ -19,12 +19,24 @@ The `stillwind` package contains these files:
   define the utilities and variants of Tailwind CSS as Stillwind CSS definitions.
   They follow `src/utilities.ts` and `src/variants.ts` of Tailwind CSS v4.3.5.
 
+The `@stillwind/host` package contains this code, which runs Tailwind CSS plugins:
+
+- `packages/host/src/css/plugins/tailwind/segment.ts` is ported from
+  `src/utils/segment.ts` and `src/utils/is-valid-arbitrary.ts`.
+- `packages/host/src/css/plugins/tailwind/data-type.ts` is ported from
+  `src/utils/infer-data-type.ts` and `src/utils/is-color.ts`.
+- The tables and the theme functions in `packages/host/src/css/plugins/tailwind/theme.ts`
+  follow `src/compat/apply-config-to-theme.ts` and `src/compat/plugin-functions.ts`.
+
 The native binaries contain this code and data:
 
 - `crates/design-system/src/evaluation/utilities/tailwind_property_order.rs`
   contains the property names of `src/property-order.ts`, in source order.
   `tools/tailwind/utility-order.ts` generates it. The adjacent `order.rs`
   implements the comparisons of `src/compile.ts` and `src/utils/compare.ts`.
+- `crates/syntax/src/arbitrary/` converts arbitrary values with the rules of
+  `src/utils/decode-arbitrary-value.ts`, `src/value-parser.ts`, and
+  `src/utils/math-operators.ts`.
 - `crates/compiler/src/banner/tailwind.rs` contains the license notice of Tailwind
   CSS. `tools/tailwind/banner.ts` generates it from the Tailwind compiler. Stillwind
   adds the notice to the stylesheets that it publishes.
@@ -44,11 +56,11 @@ The repository also contains test data that the packages do not include:
 `tools/tailwind/upstream-source.json` records the Tailwind CSS version and revision
 that the generated files and fixtures use.
 
-## @webref/css 8.7.8
+## @webref/css 8.8.0
 
 `crates/css/assets/webref-properties.rs` contains the property names, value
 syntaxes, and specification links of `css.json` in
-[@webref/css](https://github.com/w3c/webref) 8.7.8. `tools/webref/webref.ts`
+[@webref/css](https://github.com/w3c/webref) 8.8.0. `tools/webref/webref.ts`
 generates it. The native binaries contain this data.
 
 Webref is licensed under the MIT License. Its license text is in

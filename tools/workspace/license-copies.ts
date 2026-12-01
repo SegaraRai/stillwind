@@ -25,7 +25,7 @@ const binaries = [
 /** Destination directories for each license file, relative to the repository root. */
 const copies: Record<string, string[]> = {
   LICENSE: ["packages/vscode-extension"],
-  "TAILWINDCSS-MIT-LICENSE": ["packages/core", ...binaries],
+  "TAILWINDCSS-MIT-LICENSE": ["packages/core", "packages/host", ...binaries],
   "WEBREF-MIT-LICENSE": binaries,
 };
 
