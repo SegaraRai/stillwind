@@ -582,15 +582,18 @@ pub enum LintDiagnostic {
         properties: LeanStr,
     },
     /// Components or imported style values order this module's CSS after a module
-    /// whose CSS is, through other modules, ordered after this module's CSS.
+    /// whose CSS is, through other modules, ordered after this module's CSS, and both
+    /// modules set competing declarations.
     #[error(
-        "the CSS of `{module}` must precede this module's CSS, but it follows this module through {path}; the stylesheet keeps one of these orders"
+        "the CSS of `{module}` must precede this module's CSS, but it follows this module through {path}; the stylesheet keeps one of these orders, and both modules set `{properties}`"
     )]
     CyclicStyleOrder {
         /// Host identity of the module that this use orders first.
         module: ModuleId,
         /// The modules that close the cycle, in order, joined with ` -> `.
         path: LeanStr,
+        /// The competing declarations, as `property` or `property and property`.
+        properties: LeanStr,
     },
     /// A `style()` call has more than one `style.forward()` argument.
     #[error(

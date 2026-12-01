@@ -9,8 +9,9 @@ use std::sync::{Arc, OnceLock};
 
 use stillwind_compiler::{
     CompiledModule, CompilerOptions, DesignSystemQuery, GeneratedSymbol, Identifiers,
-    ModuleArtifactKey, ModuleCompiler, RenderedStylesheet, StyleResolver, StylesheetRenderError,
-    StylesheetRenderer, check_style, stylesheet_banners,
+    ModuleArtifactKey, ModuleCompiler, RenderedStylesheet, StyleEffects, StyleResolver,
+    StylesheetRenderError, StylesheetRenderer, check_style, overlapping_properties,
+    stylesheet_banners,
 };
 use stillwind_design_system::{DesignSystemLoadError, DesignSystemSnapshot};
 use stillwind_diagnostics::{
@@ -398,9 +399,7 @@ impl ProjectSession {
         let renderer = StylesheetRenderer::new(&self.current, &self.options, &self.identifiers);
         let mut stylesheet = self.stylesheet.clone();
         let mut modules = self.artifacts.keys().cloned().collect();
-        let order = self
-            .stylesheet_order(&mut modules)
-            .map_err(|_| StylesheetRenderError::from(CompileDiagnostic::MissingRule))?;
+        let order = self.stylesheet_order(&mut modules);
         if modules
             .iter()
             .any(|module| !self.artifacts.contains_key(module))
@@ -604,42 +603,78 @@ impl ProjectSession {
         }
     }
 
-    /// Returns `cyclic-style-order` findings for the ordering uses of `analysis` whose
-    /// declaring module is ordered, through other modules, after the analyzed module.
+    /// Returns `cyclic-style-order` findings for the order dependencies of `analysis`
+    /// whose declaring module is ordered, through other modules, after the analyzed
+    /// module, when the two modules set competing declarations.
     ///
-    /// Only the first cycle that [`Self::ordering_cycle`] finds is reported, at every
-    /// use that orders the module that closes it.
+    /// The stylesheet may break any edge of a cycle, so every such dependency is
+    /// checked. A finding marks each ordering use that names the dependency. A
+    /// dependency without an ordering use, such as a composition base that the host
+    /// did not resolve to a module, is marked at the calls that build on it.
     fn ordering_cycle_findings(&self, analysis: &ModuleAnalysis) -> Vec<LintFinding> {
-        let Some((module, path)) = self.ordering_cycle(&analysis.module_id) else {
+        let module = &analysis.module_id;
+        let Some(artifact) = self.current_artifact(module) else {
             return Vec::new();
         };
-        let path = path
-            .iter()
-            .chain(std::iter::once(&analysis.module_id))
-            .map(ModuleId::as_str)
-            .collect::<Vec<_>>()
-            .join(" -> ");
-        analysis
-            .ir
-            .ordering_uses
-            .iter()
-            .filter(|use_| {
-                analysis.input.ordering_modules.iter().any(|ordering| {
-                    ordering.module_id == module
-                        && ordering.source == use_.source
-                        && ordering.imported == use_.imported
+        let mut findings = Vec::new();
+        for dependency in self.order_dependencies(module) {
+            let Some(path) = self.ordering_path(dependency, module) else {
+                continue;
+            };
+            let Some(properties) = overlapping_properties(
+                &artifact.style_effects,
+                self.current_artifact(dependency)
+                    .into_iter()
+                    .flat_map(|dependency| &dependency.style_effects),
+            ) else {
+                continue;
+            };
+            let diagnostic = LintDiagnostic::CyclicStyleOrder {
+                module: dependency.clone(),
+                path: path
+                    .iter()
+                    .chain(std::iter::once(module))
+                    .map(ModuleId::as_str)
+                    .collect::<Vec<_>>()
+                    .join(" -> ")
+                    .into(),
+                properties: properties.as_str().into(),
+            };
+            let mut spans: Vec<_> = analysis
+                .ir
+                .ordering_uses
+                .iter()
+                .filter(|use_| {
+                    analysis.input.ordering_modules.iter().any(|ordering| {
+                        &ordering.module_id == dependency
+                            && ordering.source == use_.source
+                            && ordering.imported == use_.imported
+                    })
                 })
-            })
-            .map(|use_| {
-                LintFinding::new(
-                    LintDiagnostic::CyclicStyleOrder {
-                        module: module.clone(),
-                        path: path.as_str().into(),
-                    },
-                    use_.span,
-                )
-            })
-            .collect()
+                .map(|use_| use_.span)
+                .collect();
+            if spans.is_empty() {
+                spans = artifact
+                    .composition
+                    .iter()
+                    .filter(|edge| edge.base.module_id() == dependency)
+                    .filter_map(|edge| {
+                        artifact
+                            .style_effects
+                            .iter()
+                            .find(|effects| effects.identity() == &edge.derived)
+                    })
+                    .map(StyleEffects::span)
+                    .collect();
+                spans.dedup();
+            }
+            findings.extend(
+                spans
+                    .into_iter()
+                    .map(|span| LintFinding::new(diagnostic.clone(), span)),
+            );
+        }
+        findings
     }
 
     /// Returns published modules that directly or indirectly depend on `module`.

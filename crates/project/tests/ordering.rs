@@ -130,3 +130,36 @@ export function Button(props) {
     let message = findings[0].diagnostic.to_string();
     assert!(message.contains("z/ui/button.tsx"), "{message}");
 }
+
+fn cycle_findings(session: &ProjectSession, module: &str) -> Vec<String> {
+    session
+        .artifacts()
+        .get(&ModuleId::from(module))
+        .expect("published")
+        .lint_findings
+        .iter()
+        .filter(|finding| finding.code() == "cyclic-style-order")
+        .map(|finding| finding.diagnostic.to_string())
+        .collect()
+}
+
+/// Modules on a cycle that set different properties keep one order without a finding,
+/// because neither order changes a value.
+#[test]
+fn an_ordering_cycle_without_competing_declarations_is_not_reported() {
+    let button = r"import { style } from 'stillwind/react';
+import { Icon } from '../../a/app';
+export function Button(props) {
+    return <Icon {...style('m-10', style.forward(props))} />;
+}
+";
+    let mut session = session();
+    session.update_module(ordered("z/ui/button.tsx", button, "a/app.tsx"));
+    session.update_module(ordered("a/app.tsx", APP, "z/ui/button.tsx"));
+    assert!(session.css().is_ok());
+    assert_eq!(cycle_findings(&session, "a/app.tsx"), [] as [String; 0]);
+    assert_eq!(
+        cycle_findings(&session, "z/ui/button.tsx"),
+        [] as [String; 0]
+    );
+}

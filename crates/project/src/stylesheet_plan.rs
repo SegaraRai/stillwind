@@ -41,9 +41,6 @@ pub enum StylesheetPlanError {
     /// current plan.
     #[error("The latest design-system load failed; retained CSS is not a current output plan")]
     FailedDesignSystemLoad,
-    /// Producer dependencies contain a cycle.
-    #[error("Cyclic stylesheet producer dependencies: {0:?}")]
-    CyclicModules(BTreeSet<ModuleId>),
     /// Rendering failed, retaining generator rejection records collected before the failure.
     #[error("{0}")]
     Stylesheet(#[from] StylesheetRenderError),
@@ -212,7 +209,7 @@ impl ProjectSession {
         {
             return Err(StylesheetPlanError::MissingCoverageIdentity);
         }
-        let order = self.stylesheet_order(&mut selection.modules)?;
+        let order = self.stylesheet_order(&mut selection.modules);
         self.validate_producers(&selection.modules)?;
         let declaring = self.declaring_modules(&order, &selection.modules);
         self.validate_producers(&declaring)?;
@@ -520,18 +517,13 @@ impl ProjectSession {
     /// their dependency order, breaking ties between ready producers by module identity.
     ///
     /// Ordering modules of each analysis also order `modules`, but only when they are
-    /// already in the set: they never add producers. When ordering modules form a cycle,
+    /// already in the set: they never add producers. When the modules form a cycle,
     /// the smallest waiting module whose composition bases are all placed is placed
-    /// first, so the cycle does not fail the plan. [`ProjectSession::ordering_cycle`]
-    /// reports such cycles.
-    ///
-    /// # Errors
-    ///
-    /// Rejects a cyclic composition graph. Missing producers are validated by planning.
-    pub fn stylesheet_order(
-        &self,
-        modules: &mut BTreeSet<ModuleId>,
-    ) -> Result<Vec<ModuleId>, StylesheetPlanError> {
+    /// first. If every waiting module still waits for a composition base, the smallest
+    /// waiting module is placed first. A cycle therefore never fails the order, and
+    /// [`ProjectSession::ordering_path`] lets the lints report the cycles that can
+    /// change the cascade. Missing producers are validated by planning.
+    pub fn stylesheet_order(&self, modules: &mut BTreeSet<ModuleId>) -> Vec<ModuleId> {
         let mut pending: Vec<_> = modules.iter().cloned().collect();
         while let Some(module) = pending.pop() {
             if let Some(artifact) = self.artifacts().get(&module) {
@@ -580,11 +572,13 @@ impl ProjectSession {
         loop {
             let module = match ready.pop_first() {
                 Some(module) => module,
-                // Every waiting module waits for an ordering module in a cycle or for a
-                // composition base. Place the smallest one that waits only for ordering.
+                // Every waiting module waits for a module on a cycle. Break an ordering
+                // edge before a composition edge, because a composition edge orders a base
+                // before the call that builds on it.
                 None => match waiting
                     .iter()
-                    .find(|(module, count)| count.0 == 0 && !placed.contains(**module))
+                    .filter(|(module, _)| !placed.contains(**module))
+                    .min_by_key(|(_, count)| count.0 != 0)
                 {
                     Some((module, _)) => *module,
                     None => break,
@@ -610,17 +604,7 @@ impl ProjectSession {
                 }
             }
         }
-        if order.len() < modules.len() {
-            let ordered: BTreeSet<&ModuleId> = order.iter().collect();
-            return Err(StylesheetPlanError::CyclicModules(
-                modules
-                    .iter()
-                    .filter(|module| !ordered.contains(module))
-                    .cloned()
-                    .collect(),
-            ));
-        }
-        Ok(order)
+        order
     }
 
     /// Returns the ordering modules that the latest analysis of `module` names.
@@ -632,47 +616,48 @@ impl ProjectSession {
             .map(|ordering| &ordering.module_id)
     }
 
-    /// Returns the modules on an ordering cycle through `module`, starting with the
-    /// ordering module of `module` that closes the cycle, or `None` when `module` is on
-    /// no cycle.
+    /// Returns the modules whose CSS must precede the CSS of `module`: the ordering
+    /// modules of its latest analysis and the base modules of its published
+    /// composition edges. The result excludes `module` and lists each module once.
+    pub fn order_dependencies(&self, module: &ModuleId) -> BTreeSet<&ModuleId> {
+        self.ordering_modules(module)
+            .chain(
+                self.artifacts()
+                    .get(module)
+                    .into_iter()
+                    .flat_map(|artifact| &artifact.composition)
+                    .map(|edge| edge.base.module_id()),
+            )
+            .filter(|dependency| *dependency != module)
+            .collect()
+    }
+
+    /// Returns a path of order dependencies from `start` to `module`, or `None` when
+    /// `start` does not depend on `module`, directly or transitively.
     ///
-    /// The search follows ordering modules and composition bases of the latest
-    /// analyses and published artifacts. Only cycles that include at least one
-    /// ordering module are reported, because a composition cycle fails compilation.
-    pub fn ordering_cycle(&self, module: &ModuleId) -> Option<(ModuleId, Vec<ModuleId>)> {
-        for start in self.ordering_modules(module) {
-            if start == module {
-                continue;
-            }
-            let mut parents: BTreeMap<&ModuleId, &ModuleId> = BTreeMap::new();
-            let mut pending = vec![start];
-            let mut visited = BTreeSet::from([start]);
-            while let Some(current) = pending.pop() {
-                let bases = self
-                    .ordering_modules(current)
-                    .chain(
-                        self.artifacts()
-                            .get(current)
-                            .into_iter()
-                            .flat_map(|artifact| &artifact.composition)
-                            .map(|edge| edge.base.module_id()),
-                    )
-                    .collect::<Vec<_>>();
-                for base in bases {
-                    if base == module {
-                        let mut path = vec![current.clone()];
-                        let mut cursor = current;
-                        while let Some(parent) = parents.get(cursor) {
-                            path.push((*parent).clone());
-                            cursor = parent;
-                        }
-                        path.reverse();
-                        return Some((start.clone(), path));
+    /// The path starts with `start` and ends with the module that depends directly on
+    /// `module`; it excludes `module`. When `module` itself depends on `start`, the
+    /// path and that dependency form a cycle, so the stylesheet keeps only one of the
+    /// orders.
+    pub fn ordering_path(&self, start: &ModuleId, module: &ModuleId) -> Option<Vec<ModuleId>> {
+        let mut parents: BTreeMap<&ModuleId, &ModuleId> = BTreeMap::new();
+        let mut pending = vec![start];
+        let mut visited = BTreeSet::from([start]);
+        while let Some(current) = pending.pop() {
+            for dependency in self.order_dependencies(current) {
+                if dependency == module {
+                    let mut path = vec![current.clone()];
+                    let mut cursor = current;
+                    while let Some(parent) = parents.get(cursor) {
+                        path.push((*parent).clone());
+                        cursor = parent;
                     }
-                    if visited.insert(base) {
-                        parents.insert(base, current);
-                        pending.push(base);
-                    }
+                    path.reverse();
+                    return Some(path);
+                }
+                if visited.insert(dependency) {
+                    parents.insert(dependency, current);
+                    pending.push(dependency);
                 }
             }
         }

@@ -34,5 +34,7 @@ const second = style(base);
 - If only one style extends the other, keep that dependency and remove the one
   in the opposite direction.
 
-A cycle between whole modules is reported as [SW11002](/docs/errors/SW11002)
-instead.
+Two modules that build styles on each other's bases compile when the styles
+themselves do not form a cycle.
+[cyclic-style-order](/docs/lints/cyclic-style-order) reports such modules when
+they set the same property.

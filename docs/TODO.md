@@ -490,11 +490,6 @@ values from each other:
   result that can replace its class or style.
 - Lit, Alpine, and vanilla. Decide whether `style.forward()` reads forwarded
   values from element attributes in these entrypoints.
-- Import cycles. The order follows every value import, so mutually recursive
-  components such as `Tree` and `TreeItem` form a cycle. `cyclic-style-order`
-  reports every cycle. Report a cycle only when the modules on it set the same
-  property, which needs the property supplies of each module in the project
-  session.
 - Import traversal cost in watch mode. A build with a fixed project shares the
   resolved targets between graphs until a file changes. A Vite development
   server and a watch build have no project, so each graph repeats the traversal

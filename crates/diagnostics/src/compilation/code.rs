@@ -123,7 +123,6 @@ define_compile_codes! {
         UnavailableStyleForward { .. } => "SW10006",
         // 11: style composition
         CompositionCycle => "SW11001",
-        CompositionModuleCycle => "SW11002",
         UnavailableStyleBase => "SW11003",
         // 12: declaration identities checked by TypeScript
         IdentityAssignment { .. } => "SW12001",

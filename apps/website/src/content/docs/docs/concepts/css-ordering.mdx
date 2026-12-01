@@ -104,8 +104,9 @@ It does not add the component's CSS to a stylesheet that does not include the
 component.
 
 When two files import values from each other, directly or through other
-files, both orders cannot hold. Stillwind keeps one of them and reports
-[cyclic-style-order](/docs/lints/cyclic-style-order).
+files, both orders cannot hold. Stillwind keeps one of them. When the files
+set the same property, [cyclic-style-order](/docs/lints/cyclic-style-order)
+reports the cycle.
 
 ### Within one call, conditional rules come last
 

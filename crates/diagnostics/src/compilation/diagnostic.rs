@@ -99,9 +99,6 @@ pub enum CompileDiagnostic {
     /// Style producers form a cycle within the composition graph.
     #[error("style composition contains a circular dependency")]
     CompositionCycle,
-    /// Composition dependencies require a cycle in CSS module ordering.
-    #[error("style composition requires cyclic CSS module ordering")]
-    CompositionModuleCycle,
     /// A composition dependency has no available producer artifact.
     #[error("composed style base is unavailable")]
     UnavailableStyleBase,

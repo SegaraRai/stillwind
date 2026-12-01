@@ -338,7 +338,7 @@ fn compose_external(module: &mut ModuleAnalysis, base: IdentityId) {
 }
 
 #[test]
-fn graph_cycles_remain_fatal_across_output_formats() {
+fn module_cycles_without_call_cycles_compile_across_output_formats() {
     for framework in ["react", "svelte", "vue"] {
         let mut first = analyzed("first.ts", "react");
         let mut second = analyzed("second.ts", framework);
@@ -346,13 +346,7 @@ fn graph_cycles_remain_fatal_across_output_formats() {
         compose_external(&mut second, base_identity(&first));
         let lowered = ModuleAnalysis::validate_composition_batch(&[first, second]);
         for module in &lowered {
-            assert!(
-                module
-                    .diagnostics
-                    .iter()
-                    .any(|error| error.diagnostic == CompileDiagnostic::CompositionModuleCycle),
-                "{module:#?}"
-            );
+            assert_eq!(module.diagnostics, [] as [CompileError; 0], "{module:#?}");
             assert_eq!(composition_dependencies(module).len(), 2);
             assert_eq!(module.ir.style_calls.len(), 3);
         }

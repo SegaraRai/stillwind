@@ -233,7 +233,7 @@ fn imported_interference(
 
 /// Returns one property name for equal inputs or an ordered pair for an overlap.
 /// Inputs are decoded property names; lexicographic order stabilizes diagnostics.
-fn describe_properties(a: &str, b: &str) -> LeanString {
+pub(super) fn describe_properties(a: &str, b: &str) -> LeanString {
     match a.cmp(b) {
         std::cmp::Ordering::Equal => a.into(),
         std::cmp::Ordering::Less => format_args!("{a} and {b}").to_lean_string(),

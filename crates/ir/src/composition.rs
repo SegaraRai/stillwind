@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use stillwind_diagnostics::{CompileDiagnostic, CompileError, LintDiagnostic, LintFinding};
 use stillwind_semantic::{AssetKind, IdentityId};
-use stillwind_source::{ModuleId, Span};
+use stillwind_source::Span;
 
 use crate::{
     ClassExpression, GroupEntry, ModuleAnalysis, RuleExpression, StyleCall, StyleInput,
@@ -64,8 +64,12 @@ fn identity(module: &ModuleAnalysis, call: &StyleCall) -> IdentityId {
     )
 }
 
-/// Reports cycles between calls or modules. Also reports missing producers when
-/// `modules` contains the complete composition graph.
+/// Reports cycles between calls. Also reports missing producers when `modules`
+/// contains the complete composition graph.
+///
+/// Modules whose calls depend on each other without a cycle between the calls are
+/// accepted. The stylesheet keeps only some of their orders, and the
+/// `cyclic-style-order` lint reports the cycles that can change the cascade.
 ///
 /// Local compilation passes `require_complete: false` because imported producers may
 /// arrive later.
@@ -77,12 +81,6 @@ pub fn validate_composition(
     let graph = CompositionGraph::new(modules);
     if ordered(graph.edges.keys(), &graph.edges).is_none() {
         return vec![CompileError::new(CompileDiagnostic::CompositionCycle, at)];
-    }
-    if ordered(graph.modules.keys(), &graph.modules).is_none() {
-        return vec![CompileError::new(
-            CompileDiagnostic::CompositionModuleCycle,
-            at,
-        )];
     }
     if !require_complete {
         return Vec::new();
@@ -200,8 +198,6 @@ struct CompositionGraph {
     edges: BTreeMap<IdentityId, BTreeSet<IdentityId>>,
     /// Calls whose payload carries inline style.
     inline_styles: BTreeSet<IdentityId>,
-    /// Modules that each module depends on through cross-module composition edges.
-    modules: BTreeMap<ModuleId, BTreeSet<ModuleId>>,
 }
 
 impl CompositionGraph {
@@ -211,7 +207,6 @@ impl CompositionGraph {
         let mut graph = Self {
             edges: BTreeMap::new(),
             inline_styles: BTreeSet::new(),
-            modules: BTreeMap::new(),
         };
         for module in modules {
             for call in &module.ir.style_calls {
@@ -219,16 +214,6 @@ impl CompositionGraph {
                 let mut dependencies = BTreeSet::new();
                 if inputs(&call.inputs, &mut dependencies) {
                     graph.inline_styles.insert(derived.clone());
-                }
-                for base in &dependencies {
-                    if base.module_id() != derived.module_id() {
-                        graph
-                            .modules
-                            .entry(derived.module_id().clone())
-                            .or_default()
-                            .insert(base.module_id().clone());
-                        graph.modules.entry(base.module_id().clone()).or_default();
-                    }
                 }
                 graph.edges.insert(derived, dependencies);
             }

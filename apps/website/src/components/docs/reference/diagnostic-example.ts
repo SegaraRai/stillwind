@@ -347,7 +347,7 @@ async function errorDiagnostics(
           unresolved: true,
         },
       ]);
-    } else if (["SW11002", "SW12001", "SW12002", "SW10002"].includes(code)) {
+    } else if (["SW12001", "SW12002", "SW10002"].includes(code)) {
       const entry = first.title ?? (code === "SW10002" ? "Reference.vue" : "Reference.tsx");
       const prepared = code === "SW10002" ? { code: first.code, prefix: 0 } : script(first);
       const files = Object.fromEntries(blocks.slice(1).map((block) => [block.title!, block.code]));

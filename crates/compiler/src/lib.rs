@@ -106,6 +106,7 @@ pub use renderer::{
 };
 pub use style_analysis::{
     ResolvedStyle, StyleEffects, StyleResolver, check_style, is_style_analysis_lint,
+    overlapping_properties,
 };
 pub use stylesheet_map::{MappedStylesheet, StylesheetMapping};
 pub use transforms::{

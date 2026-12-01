@@ -6,13 +6,18 @@ slug: docs/lints/cyclic-style-order
 
 This rule reports a file whose CSS must come after another file's CSS, while
 that file's CSS must also come after this file, directly or through other
-files. A file must come after another file when it imports and uses a value,
-such as a component or a base style, that the other file declares. See
+files, and both files set the same property. A file must come after another
+file when it imports and uses a value, such as a component or a base style,
+that the other file declares. See
 [CSS ordering](/docs/concepts/css-ordering#files-that-pass-styles-to-components).
 
 When the order forms a cycle, Stillwind keeps one of the orders, and the build
-continues. The utilities that a caller passes to a component can then lose to
-the component's own utilities.
+continues. The utilities that a caller passes to a component, or that a style
+adds to its base, can then lose to the utilities of the other file.
+
+The rule does not report a cycle between files that set different properties,
+such as mutually recursive `Tree` and `TreeItem` components that set different
+properties. The order between such files does not change any value.
 
 ## Reported
 
@@ -38,12 +43,14 @@ export function Button(props: ButtonProps) {
 }
 ```
 
-`card.tsx` imports `Button`, and `button.tsx` imports `Card`.
+`card.tsx` imports `Button`, and `button.tsx` imports `Card`. Both files set
+`padding`.
 
 ## How to fix
 
 - Move the shared parts to a file that neither file imports from, so that the
   imports go in one direction.
+- Or remove the property from the styles of one file.
 - Or remove the import in one direction, for example by passing the component
   as a prop or a slot.
 

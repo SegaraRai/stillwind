@@ -199,8 +199,11 @@ A composition operand passes its value to the runtime, which reads either `class
 CSS ordering dependency regardless of its output format. A base with inline style keeps
 its class and loses its inline style. The compiler reports `invalid-style-composition`
 at the operand if any candidate base carries inline style.
-Style dependency cycles produce `SW11001`; cycles in CSS module placement produce
-`SW11002`. Neither cycle can be suppressed because it prevents a valid output order.
+Style dependency cycles produce `SW11001`, which cannot be suppressed because it
+prevents a valid output order. A cycle between modules whose calls do not form a cycle
+compiles. The stylesheet keeps only some of the module orders, and
+`cyclic-style-order` reports the cycles in which the modules set competing
+declarations.
 
 ### Checker facts
 

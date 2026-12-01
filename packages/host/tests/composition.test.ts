@@ -137,7 +137,7 @@ const props = style(selected, "blue");
   });
 });
 
-test("rejects cyclic module placement when style dependencies are acyclic", async () => {
+test("accepts cyclic module placement when style dependencies are acyclic", async () => {
   await expect(
     compile({
       "entry.ts": `
@@ -154,7 +154,7 @@ import { base } from "./entry";
 export const middle = style(base, "green");
 `,
     }),
-  ).rejects.toThrow(/SW11002/);
+  ).resolves.toMatchObject({ diagnostics: [] });
 });
 
 test("retains mutable candidates through exports and factories", async () => {

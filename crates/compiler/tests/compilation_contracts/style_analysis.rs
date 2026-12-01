@@ -58,10 +58,16 @@ fn attachments_are_resolved_from_bases_instead_of_assumed() {
 }
 
 #[test]
-fn inherited_provider_writes_conflict_with_direct_properties() {
+fn direct_properties_override_inherited_provider_writes() {
     assert_eq!(
         findings(
             "const r=style.ref(); const a=style(r,r.asContainer('size')); const b=style(a); const x=style(b,'[container-type:normal]');"
+        ),
+        [] as [LintKind; 0]
+    );
+    assert_eq!(
+        findings(
+            "const r=style.ref(); const x=style(r,r.asContainer('size'),'[container-type:normal]');"
         ),
         vec![LintKind::ConflictingProviderProperties]
     );

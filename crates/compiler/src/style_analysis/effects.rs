@@ -35,6 +35,11 @@ impl StyleEffects {
     pub fn identity(&self) -> &IdentityId {
         &self.identity
     }
+
+    /// Returns the span of the original style call in the producer source.
+    pub fn span(&self) -> Span {
+        self.span
+    }
 }
 
 /// A direct contribution or a source selection between contributions.
