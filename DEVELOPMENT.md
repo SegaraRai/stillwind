@@ -210,7 +210,7 @@ token do not start another workflow.
 
 The applications declare their Worker settings in `cloudflare.config.ts`.
 Vite+ builds the static sites and `tools/sites` writes Cloudflare Build Output
-under `.deploy/<app>/.cloudflare/output/v0/`. The build excludes source maps and
+under `.deploy/<app>/.cloudflare/output/v1/`. The build excludes source maps and
 internal build files, checks asset limits, and preserves WASM isolation headers.
 Both applications register `siteHtml()` from `tools/site-html` in `astro.config.ts`.
 After `astro build`, it minifies the inline scripts of the rendered pages and appends a

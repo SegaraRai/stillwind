@@ -187,8 +187,8 @@ jobs:
         with:
           name: sites-${{ github.sha }}
           path: |
-            .deploy/website/.cloudflare/output/v0/
-            .deploy/play/.cloudflare/output/v0/
+            .deploy/website/.cloudflare/output/v1/
+            .deploy/play/.cloudflare/output/v1/
           overwrite: true
           include-hidden-files: true
           if-no-files-found: error

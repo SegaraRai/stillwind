@@ -38,14 +38,14 @@ export async function writeInitialBuild(source: string, destination: string): Pr
   await cp(path.join(source, ".cloudflare"), path.join(destination, ".cloudflare"), {
     recursive: true,
   });
-  await writeRootConfig(
-    destination,
-    {
-      accountId: output.rootConfig.accountId,
-      complianceRegion: output.rootConfig.complianceRegion,
+  await writeRootConfig({
+    root: destination,
+    settings: output.rootConfig.settings,
+    buildContext: {
+      mode: output.rootConfig.buildContext.mode,
+      isPreview: false,
     },
-    { mode: output.rootConfig.buildContext.mode, isPreview: false },
-  );
+  });
 }
 
 /**
@@ -83,14 +83,14 @@ export async function writeSiteBuild(
     root: output,
     config: worker,
   });
-  await writeRootConfig(
-    output,
-    {
+  await writeRootConfig({
+    root: output,
+    settings: {
       accountId,
       complianceRegion,
     },
-    context,
-  );
+    buildContext: context,
+  });
   await readBuildOutput(output);
 }
 
@@ -107,7 +107,7 @@ export async function writePullRequestBuild(
   site: Site,
   artifact: string,
 ): Promise<void> {
-  const assets = path.join(artifact, ".cloudflare/output/v0/workers/default/assets");
+  const assets = path.join(artifact, ".cloudflare/output/v1/workers/default/assets");
   const expected = path.join(await realpath(artifact), path.relative(artifact, assets));
   if ((await realpath(assets)) !== expected) {
     throw new Error(`Static assets must not be reached through a symlink: ${assets}`);

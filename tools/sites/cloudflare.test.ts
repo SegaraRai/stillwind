@@ -28,13 +28,13 @@ async function pullRequestArtifact(): Promise<{
     } });`,
   );
   const artifact = path.join(root, "artifact");
-  const output = path.join(artifact, ".cloudflare/output/v0");
+  const output = path.join(artifact, ".cloudflare/output/v1");
   const assets = path.join(output, "workers/default/assets");
   await mkdir(assets, { recursive: true });
   await writeFile(path.join(assets, "index.html"), "<title>Pull request</title>");
   await writeFile(path.join(assets, "_headers"), "/*\n  X-Robots-Tag: all\n");
   await writeFile(
-    path.join(output, "workers/default/config.json"),
+    path.join(output, "workers/default/worker.config.json"),
     '{"name":"stillwind-website","domains":["stillwind.dev"]}',
   );
   await writeFile(path.join(output, "config.json"), '{"buildContext":{"isPreview":false}}');

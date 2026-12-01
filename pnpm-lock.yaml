@@ -3349,11 +3349,11 @@ importers:
   tools/sites:
     devDependencies:
       '@cloudflare/build-output-utils':
-        specifier: ^0.9.14
-        version: 0.9.14
+        specifier: ^1.0.0-rc.4
+        version: 1.0.0-rc.4
       '@cloudflare/config':
-        specifier: ^0.32.1
-        version: 0.32.1
+        specifier: ^1.0.0-rc.4
+        version: 1.0.0-rc.4
       '@stillwind-internal/tools-workspace':
         specifier: workspace:*
         version: link:../workspace
@@ -4624,14 +4624,8 @@ packages:
     resolution: {integrity: sha512-tEj8X2No2A1c9NDnZECxiiJ8TP3vmFlN9tLlLeSaMqVW4tUmVG2R4qpv/eP4zymWxnymYLkLcIYVV0VcWj3RCQ==}
     engines: {node: '>= 20.12.0'}
 
-  '@cloudflare/build-output-utils@0.9.14':
-    resolution: {integrity: sha512-rr28N/PxViQ/g3lKmmh4hFbSCD+e+gu5fDzo8Mve9/mO8+JCB9z2TFggTtpWn52qPRxBvyplT0rsXNdkNXPAGQ==}
-
   '@cloudflare/build-output-utils@1.0.0-rc.4':
     resolution: {integrity: sha512-r9hIXGl5df0T46gwCZB+IOj3cviIIPivBtAGoy+7xa2JhEXR2BiknPWx6eLG/SWs6SeYUK4EMUcFDHPqtTiuDg==}
-
-  '@cloudflare/config@0.32.1':
-    resolution: {integrity: sha512-ksIV3OtDJi6CbCWzQjmutFpMGKeALkueX21TyyQOs8NxS2v+DlBYoiYEKVeZOJ4eTDsTLoWyXcyJzOySgImTtg==}
 
   '@cloudflare/config@1.0.0-rc.4':
     resolution: {integrity: sha512-/XMjR78UkEGL3ffbevmH6GTVrL5YtuX23ZHBm5t61CU1eAYUBj8MV4a/jSOPwQJTTSRm2WSNNSBOAxgE+H5R7A==}
@@ -19858,17 +19852,9 @@ snapshots:
       fast-wrap-ansi: 0.2.2
       sisteransi: 2.0.0
 
-  '@cloudflare/build-output-utils@0.9.14':
-    dependencies:
-      '@cloudflare/config': 0.32.1
-
   '@cloudflare/build-output-utils@1.0.0-rc.4':
     dependencies:
       '@cloudflare/config': 1.0.0-rc.4
-
-  '@cloudflare/config@0.32.1':
-    dependencies:
-      zod: 4.6.6
 
   '@cloudflare/config@1.0.0-rc.4':
     dependencies:
