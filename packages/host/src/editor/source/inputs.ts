@@ -580,7 +580,8 @@ export class SourceIndex {
    * Other syntax adds nothing.
    */
   #recipe(source: PreparedSource, call: ts.CallExpression): void {
-    let [base, config] = call.arguments;
+    let base: ts.Expression | undefined = call.arguments[0];
+    let config: ts.Expression | undefined = call.arguments[1];
     if (call.arguments.length === 1 && base && isRecipeDefinition(base)) {
       config = base;
       base = undefined;
