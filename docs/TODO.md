@@ -407,10 +407,13 @@ development server can keep stale results until the consumer compiles again:
 
 A changed file that is not itself a producer always compiles its consumers again.
 Vite environments share one checker, but each environment has its own native session
-and compiles every module again. In a build the checker installs the discovered
-sources once and keeps one snapshot. Its time goes to opening that snapshot,
-registering producer types, reading the semantic diagnostics of each queried file,
-and reading facts.
+and compiles every module again. In a build the checker installs the files that the
+project lists before the first query. A source outside that list, such as a module
+with a query suffix, changes the checker's file set, and the checker then rebuilds its
+program. A Vite environment loads the sources of all producers that wait for
+compilation together, so one rebuild covers them. The remaining checker time goes to
+opening each snapshot, registering producer types, reading the semantic diagnostics of
+each queried file, and reading facts.
 
 Planned direction:
 

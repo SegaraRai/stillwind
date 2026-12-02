@@ -182,6 +182,10 @@ export class IntegrationSession {
    * @param id - Full adapter resolver identity, including any query suffix.
    * @param host - Module descriptors, resolution, reads, and dependency tracking operations.
    * @param transport - Diagnostics, checker inputs, and generated imports for this compilation.
+   * @param upcoming - Full resolver IDs of other modules that the caller will compile with this
+   * session and the same resolver. When the session keeps a project, their sources join the
+   * project before this compilation queries the checker. Their own compilations still report
+   * their load and scan failures.
    * @returns The entry output, or undefined when compilation produces no entry code.
    * @throws If module identities conflict or host, checker, or compiler operations fail.
    */
@@ -190,9 +194,16 @@ export class IntegrationSession {
     id: string,
     host: CompilerHost,
     transport: ModuleCompileOptions = {},
+    upcoming: Iterable<string> = [],
   ) {
     try {
-      return await this.#compile(code, id, { ...host, resolverDomain: this.#domain }, transport);
+      return await this.#compile(
+        code,
+        id,
+        { ...host, resolverDomain: this.#domain },
+        transport,
+        upcoming,
+      );
     } catch (error) {
       if (!(error instanceof ResolutionMismatchError) || !this.#shared) {
         throw error;
@@ -203,7 +214,7 @@ export class IntegrationSession {
       this.#project = new CompilationProject(true);
       this.#preparation = undefined;
       this.#preparing = false;
-      return this.#compile(code, id, host, transport);
+      return this.#compile(code, id, host, transport, upcoming);
     }
   }
 
@@ -214,11 +225,18 @@ export class IntegrationSession {
    * @param id - Full adapter resolver identity, including any query suffix.
    * @param host - Host whose resolver domain matches the current project.
    * @param transport - Diagnostics, checker inputs, and generated imports for this compilation.
+   * @param upcoming - Full resolver IDs of modules to load into the project with `id`.
    * @returns The entry output, or undefined when compilation produces no entry code.
    * @throws If module identities conflict, the shared project receives a different import answer,
    * or host, checker, or compiler operations fail.
    */
-  async #compile(code: string, id: string, host: CompilerHost, transport: ModuleCompileOptions) {
+  async #compile(
+    code: string,
+    id: string,
+    host: CompilerHost,
+    transport: ModuleCompileOptions,
+    upcoming: Iterable<string>,
+  ) {
     // Loading every file that the entries reach lets later compilations share one checker
     // project. Adding files after a checker query would replace the checker snapshot, so
     // compilations that start while the entries load wait for them before they query the checker.
@@ -248,7 +266,11 @@ export class IntegrationSession {
     } else {
       await waiting?.catch(() => {});
     }
-    await project?.prepare([id], host, this.native);
+    // A new source changes the checker's file set, and the checker then rebuilds its program. If
+    // each compilation loaded only its own source, a build with 200 query-suffixed route modules
+    // would rebuild the program 200 times. Loading the upcoming modules now lets one rebuild cover
+    // them.
+    await project?.prepare([id, ...upcoming], host, this.native);
     const pending = new Map<string, string>();
     const pendingByResolverId = new Map<string, string>();
     const output = await compileModule(

@@ -28,6 +28,8 @@ export class ViteEnvironment {
   readonly #designSystem: DesignSystem;
   /** Producer inputs keyed by their full Vite identities, including query suffixes. */
   readonly #inputs = new Map<string, ProducerInput>();
+  /** Full Vite identities of producers whose compilation waits for earlier environment work. */
+  readonly #waiting = new Set<string>();
   /**
    * Compiler module identities whose JavaScript changed after a CSS reload, pending consumption by
    * hot-update handling.
@@ -235,7 +237,9 @@ export class ViteEnvironment {
    * @returns A promise for the transformed module, or `undefined` if no code was produced.
    */
   #compile(code: string, id: string, context: CompileContext, projection: boolean) {
+    this.#waiting.add(id);
     return this.#inTurn(async () => {
+      this.#waiting.delete(id);
       await this.#refresh(context);
       const output = await compileProducer(
         this.#designSystem.compiler,
@@ -246,6 +250,7 @@ export class ViteEnvironment {
         id,
         context,
         this.#inputs.get(id),
+        [...this.#waiting],
       );
       if (!output) {
         return;

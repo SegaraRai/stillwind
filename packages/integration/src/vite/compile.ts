@@ -136,6 +136,8 @@ export interface ProducerTransform {
  * @param context - Resolver, watcher, warning handler, and optional upstream-map reader.
  * @param previous - Previously recorded input whose projection flag and upstream map may be
  * retained.
+ * @param upcoming - Full Vite identities of other producers that wait for compilation in the same
+ * environment. The session loads their sources together with this producer.
  * @returns A promise for the recorded input and Vite transform result, or `undefined` when the
  * compiler produces no code.
  * @throws If dependency loading, compilation, or upstream-map reading fails.
@@ -149,6 +151,7 @@ export async function compileProducer(
   id: string,
   context: CompileContext,
   previous?: Readonly<ProducerInput>,
+  upcoming: readonly string[] = [],
 ): Promise<ProducerCompilation | undefined> {
   /**
    * Selects the automatic stylesheet import of a producer.
@@ -245,6 +248,7 @@ export async function compileProducer(
       stylesheetImports: stylesheetImports(id),
       moduleCssImport: registry.source("value", id),
     },
+    upcoming,
   );
   if (!output?.code) {
     return;
