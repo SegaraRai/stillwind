@@ -90,11 +90,13 @@ Primary combinations receive priority for ordinary CSS rendering, updates and SS
 
 ## Expected failures
 
-Each declaration keeps its original assertion. An unexpected pass fails the test. Production declarations run in both cold and warm builds. A row for all contracts names platforms that run one build case instead of the fixture contracts.
+Each declaration keeps its original assertion. An unexpected pass fails the test. Production declarations run in both cold and warm builds, except split route declarations, which run in cold builds. A row for all contracts names platforms that run one build case instead of the fixture contracts.
 
-| Fixture               | Profile    | Contract                 | Target                                            | Reason                                                                                                                      |
-| --------------------- | ---------- | ------------------------ | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| fresh2-vite7-preact10 | default    | all contracts            | linux, darwin                                     | Deno pipe handles do not expose descriptors for the TypeScript checker                                                      |
-| rsbuild2-vue3         | default    | sourceMaps (development) | src/App.vue: style('p-[7px]')                     | Vue script map composition remounts components on template edits; the bridge preserves HMR and leaves script maps unchanged |
-| rsbuild2-vue3         | unminified | sourceMaps (development) | src/App.vue: style('p-[7px]')                     | Vue script map composition remounts components on template edits; the bridge preserves HMR and leaves script maps unchanged |
-| webpack5-vue3         | default    | sourceMaps (production)  | src/App.vue: style(shared, 'text-probe p-[12px]') | webpack CSS minification loses selector mappings                                                                            |
+| Fixture                | Profile    | Contract                      | Target                                            | Reason                                                                                                                      |
+| ---------------------- | ---------- | ----------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| astro7-plain           | split      | serverRendering (split route) | /split                                            | The Astro integration renders links for every split occurrence on every page                                                |
+| fresh2-vite7-preact10  | default    | all contracts                 | linux, darwin                                     | Deno pipe handles do not expose descriptors for the TypeScript checker                                                      |
+| rsbuild2-vue3          | default    | sourceMaps (development)      | src/App.vue: style('p-[7px]')                     | Vue script map composition remounts components on template edits; the bridge preserves HMR and leaves script maps unchanged |
+| rsbuild2-vue3          | unminified | sourceMaps (development)      | src/App.vue: style('p-[7px]')                     | Vue script map composition remounts components on template edits; the bridge preserves HMR and leaves script maps unchanged |
+| tanstackstart1-react19 | split      | serverRendering (split route) | /split                                            | Route code splitting compiles the route module twice, and every route loads the rules of the unused unsplit copy            |
+| webpack5-vue3          | default    | sourceMaps (production)       | src/App.vue: style(shared, 'text-probe p-[12px]') | webpack CSS minification loses selector mappings                                                                            |

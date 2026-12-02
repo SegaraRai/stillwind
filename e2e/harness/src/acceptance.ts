@@ -13,6 +13,7 @@ import {
 } from "./fixture.ts";
 import { type CasePolicy, type ContractId } from "./policy.ts";
 import { shadowDomContracts } from "./shadow-dom.ts";
+import { splitContracts } from "./split.ts";
 import { fullCaseName } from "./suite.ts";
 
 /**
@@ -169,6 +170,20 @@ export function registerFixture(input: Fixture, packageUrl: URL): void {
             beforeAll(() => app.build(temperature));
             afterAll(() => app.stop());
             renderingCases();
+            if (temperature === "cold" && fixture.splitRoute?.profiles.includes(profile)) {
+              const split = splitContracts(app, fixture.splitRoute);
+              declareCase(
+                "serverRendering",
+                "omits split CSS of other routes from server HTML",
+                split.serverSelection,
+                { expectedFailure: fixture.splitRoute.selection?.expectedFailure },
+              );
+              declareCase(
+                "navigation",
+                "keeps one ordered link per split occurrence during navigation",
+                split.links,
+              );
+            }
             if (temperature === "warm" && fixture.cachedProducer) {
               declareCase(
                 "buildInvalidation",

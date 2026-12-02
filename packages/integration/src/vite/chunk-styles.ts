@@ -32,6 +32,70 @@ const persistAcrossSwaps = `const key = Symbol.for("stillwind.persistLinks");
   }`;
 
 /**
+ * Browser code that keeps one stylesheet link per registered split occurrence, in manifest order.
+ *
+ * It expects `state.parts` to map occurrence IDs to their manifest order and absolute URL. Hosts
+ * insert their own links for the CSS in chunk metadata, such as SSR links, Vite preloads, and
+ * route links. Their order follows chunk loading instead of the manifest: a route part can follow
+ * the trailing common part. The sync therefore adopts an untagged link with the URL of an
+ * occurrence instead of adding a second sheet, and moves it between the tagged occurrences around
+ * it. When a host link appears for an occurrence that a loader link already serves, the host link
+ * takes that position and the loader link is removed, so only links that the loader created are
+ * ever removed. A head observer repeats the sync because hosts add or remove their links after the
+ * chunk has run; a sync that finds every occurrence in place changes nothing, which ends the
+ * observer cycle. Links tagged with IDs of another build are ignored for placement.
+ */
+const splitLinkSync = `state.sync ??= () => {
+    const head = document.head;
+    const links = () => [...head.querySelectorAll('link[rel="stylesheet"]')];
+    const order = (l) => Number(l.dataset.stillwindOrder);
+    for (const [id, p] of [...state.parts].sort((a, b) => a[1].order - b[1].order)) {
+      const current = links();
+      let link = current.find((l) => l.dataset.stillwindPart === id);
+      const host = current.find((l) => l.dataset.stillwindPart === undefined && l.href === p.href);
+      if (host && (!link || link.dataset.stillwindLoader !== undefined)) {
+        host.dataset.stillwindPart = id;
+        host.dataset.stillwindOrder = String(p.order);
+        if (link) {
+          link.parentNode.insertBefore(host, link);
+          link.remove();
+          continue;
+        }
+        link = host;
+      } else if (link) {
+        continue;
+      } else {
+        link = document.createElement("link");
+        link.rel = "stylesheet";
+        link.href = p.href;
+        link.dataset.stillwindPart = id;
+        link.dataset.stillwindOrder = String(p.order);
+        link.dataset.stillwindLoader = "";
+      }
+      const all = links();
+      const tagged = all.filter((l) => l !== link && state.parts.has(l.dataset.stillwindPart));
+      const next = tagged.find((l) => order(l) > p.order);
+      const previous = tagged.findLast((l) => order(l) < p.order);
+      const at = all.indexOf(link);
+      if (at >= 0 && (!previous || all.indexOf(previous) < at) && (!next || at < all.indexOf(next))) {
+        continue;
+      }
+      if (next) {
+        next.parentNode.insertBefore(link, next);
+      } else if (previous) {
+        previous.parentNode.insertBefore(link, previous.nextSibling);
+      } else if (at < 0) {
+        head.append(link);
+      }
+    }
+  };
+  state.sync();
+  if (!state.observer && typeof MutationObserver === "function") {
+    state.observer = new MutationObserver(state.sync);
+    state.observer.observe(document.head, { childList: true });
+  }`;
+
+/**
  * Associates emitted CSS with a chunk and loads its stylesheets in the browser.
  *
  * Split parts retain manifest order and relative-base URLs resolve against the chunk. Hosts can
@@ -117,19 +181,14 @@ export function renderChunkStyles(
 
 /* Stillwind CSS Loader */
 if (typeof document !== "undefined") {
+  const state = (globalThis[Symbol.for(${JSON.stringify(`stillwind.split:${manifest.revision}`)})] ??= { parts: new Map() });
   for (const p of ${JSON.stringify(parts)}) {
-    const links = [...document.querySelectorAll("link[data-stillwind-part]")];
-    if (links.some((l) => l.dataset.stillwindPart === p.id)) {
-      continue;
-    }
-    const l = document.createElement("link");
-    l.rel = "stylesheet";
-    l.href = p.relative ? new URL(p.href, import.meta.url).href : p.href;
-    l.dataset.stillwindPart = p.id;
-    l.dataset.stillwindOrder = String(p.order);
-    l.dataset.stillwindLoader = "";
-    document.head.insertBefore(l, links.find((e) => Number(e.dataset.stillwindOrder) > p.order) ?? null);
+    state.parts.set(p.id, {
+      order: p.order,
+      href: new URL(p.href, p.relative ? import.meta.url : document.baseURI).href,
+    });
   }
+  ${splitLinkSync}
   ${persistAcrossSwaps}
 }
 `,

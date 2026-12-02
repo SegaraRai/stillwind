@@ -26,7 +26,7 @@ export const props = style('red');
     .filter((item) => item.type === "chunk")
     .map((chunk) => chunk.code)
     .join("\n");
-  expect(javascript).toContain("data-stillwind-part");
+  expect(javascript).toContain("/* Stillwind CSS Loader */");
   expect(cssAssets(output).length).toBeGreaterThan(0);
   for (const item of output) {
     const publicText = item.type === "chunk" ? item.code : String(item.source);

@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { style } from "stillwind/react";
 
@@ -42,6 +42,9 @@ function Home() {
       <button data-testid="main-toggle" onClick={() => setPhase((phase + 1) % 3)}>
         Condition
       </button>
+      <Link data-testid="split-link" to="/split">
+        Split route
+      </Link>
     </>
   );
 }

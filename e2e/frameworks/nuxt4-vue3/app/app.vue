@@ -31,4 +31,6 @@ onMounted(() => {
     Active
   </div>
   <button data-testid="main-toggle" @click="phase = (phase + 1) % 3">Condition</button>
+  <NuxtLink data-testid="split-link" to="/split">Split route</NuxtLink>
+  <NuxtPage />
 </template>

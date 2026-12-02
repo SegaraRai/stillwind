@@ -110,8 +110,11 @@ graph reconstruction, and source modules are revalidated on cached builds.
 `emission: "split"` emits reusable CSS fragments and
 `stillwind-manifest.json`. The manifest lists occurrences in cascade order and
 maps producer identities to the occurrences they need, including common support.
-Browser loading inserts links at their manifest positions. Network completion
-order does not determine final cascade order. Shared payload files can be used
+Browser loading inserts links at their manifest positions. When the framework
+has already added a link with the URL of an occurrence, the loader uses that link
+and moves it to the manifest position instead of adding a second link. Network
+completion order does not determine final cascade order. Server HTML keeps the
+framework's link order until the loader runs. Shared payload files can be used
 at several occurrence positions.
 
 SSR uses the same manifest. `stylesheetLinks(manifest, modules)` from

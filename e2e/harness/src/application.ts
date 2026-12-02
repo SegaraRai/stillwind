@@ -198,7 +198,14 @@ export class FixtureApplication {
    * Navigates the supplied page to the fixture's initial route.
    */
   async navigateHome(page: Page): Promise<void> {
-    await page.goto(new URL(this.fixture.page.path, this.#url).href);
+    await this.navigate(page, this.fixture.page.path);
+  }
+
+  /**
+   * Navigates the supplied page to a path of the running application.
+   */
+  async navigate(page: Page, path: string): Promise<void> {
+    await page.goto(new URL(path, this.#url).href);
   }
 
   /**

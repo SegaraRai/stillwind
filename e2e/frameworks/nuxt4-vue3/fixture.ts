@@ -26,6 +26,16 @@ export default defineFixture({
       },
     ],
   },
+  splitRoute: {
+    profiles: ["split"],
+    path: "/split",
+    link: '[data-testid="split-link"]',
+    target: '[data-testid="split-route"]',
+    css: {
+      color: "rgb(170, 0, 0)",
+      marginTop: "31px",
+    },
+  },
   ssr: true,
   hydration: true,
   edits: {

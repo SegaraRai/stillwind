@@ -507,3 +507,39 @@ values from each other:
 
 Sources: [CSS ordering](../packages/core/docs/concepts/css-ordering.md),
 [component conversion](../packages/projection/src/frameworks/index.ts).
+
+## Split emission in frameworks
+
+`emission: "split"` selects stylesheets per route in SvelteKit, Nuxt, React Router,
+and SolidStart. These gaps remain:
+
+- Server HTML order. Frameworks render the links of each chunk's CSS in chunk
+  order, so a route stylesheet can follow the trailing common stylesheet. The
+  browser loader restores manifest order, but the first paint and documents
+  without JavaScript use the framework's order. Most pages of the tanstack.com
+  migration render links out of manifest order, yet computed styles do not
+  change. The conflicting producers happen to have the same order by path as by
+  chunk, and a different directory name could break this.
+- TanStack Start. Route code splitting compiles a route module and its
+  `?tsr-split=component` copy, which produce different class names. The entry
+  loads the rules of the unused copy on every route.
+- Astro. The integration renders links for every occurrence on every page.
+  Select the occurrences of each page's producers.
+- Manifests. The client and SSR environments emit manifests with different
+  revisions and common stylesheets, and some SSR URLs do not exist in the client
+  output. SvelteKit's client manifest uses `./` URLs. Nuxt and Astro do not
+  deploy a manifest. Module keys keep bundler queries such as
+  `?pick=default&pick=$css&lang.jsx`, so `stylesheetLinks` cannot select them
+  by source path. Define which manifest a custom SSR document reads.
+- Request count. Each stylesheet repeats the license banners, and a trailing
+  `@layer properties;` statement can take a request of its own. Measure the
+  request count and size of a real application before merging small stylesheets.
+- webpack, Rspack, Rsbuild, Next.js, and Gatsby emit one stylesheet. Decide
+  whether these hosts need split emission.
+- Coverage. The common split route contract runs in the SvelteKit 2, Nuxt,
+  TanStack Start React, and Astro plain fixtures. React Router and SolidStart
+  build with split emission but run production checks in their own suites.
+
+Sources: [chunk loader](../packages/integration/src/vite/chunk-styles.ts),
+[Astro integration](../packages/integration/src/astro/index.ts),
+[split route contract](../e2e/harness/src/split.ts).

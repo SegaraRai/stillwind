@@ -132,6 +132,22 @@ export interface Fixture extends FixtureManifest {
     back: string;
     document: "preserve" | "reload";
   };
+  /**
+   * A second route for split CSS delivery checks in production builds of the listed profiles,
+   * which must build with `emission: "split"`. `link` is a selector on the main page that opens
+   * the route by client navigation. `selection` declares an expected failure of the check that
+   * server HTML for the main page omits the route's generated rules.
+   */
+  splitRoute?: {
+    profiles: string[];
+    path: string;
+    link: string;
+    target: string;
+    css: Record<string, string>;
+    selection?: {
+      expectedFailure: ExpectedFailure;
+    };
+  };
   production?: boolean;
   platformFailure?: PlatformFailure;
   cachedProducer?: string;
@@ -214,6 +230,19 @@ export function defineFixture(fixture: Fixture): Fixture {
           failureReason(failure);
         }
       }
+    }
+  }
+  if (fixture.splitRoute) {
+    for (const profile of fixture.splitRoute.profiles) {
+      if (!fixture.profiles.includes(profile)) {
+        throw new Error(`Unknown split route profile ${profile}`);
+      }
+    }
+    if (!Object.keys(fixture.splitRoute.css).length) {
+      throw new Error("A split route requires a CSS expectation");
+    }
+    if (fixture.splitRoute.selection) {
+      failureReason(fixture.splitRoute.selection.expectedFailure);
     }
   }
   for (const profile of fixture.profiles) {
