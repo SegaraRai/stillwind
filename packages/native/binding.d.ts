@@ -2458,6 +2458,12 @@ export interface NativeStylesheetSelection {
   coverage: NativeCoverage
   /** Where the rendered CSS will be placed. */
   placement: NativeStylesheetPlacement
+  /**
+   * Whether the parts of a document plan receive their own cascade sublayers inside
+   * the layer of the utilities slot, so that their cascade does not depend on the
+   * order of their links. Defaults to false. Carrier plans ignore it.
+   */
+  partLayers?: boolean
 }
 
 /** Independent CSS sorting targets shared by editor queries and stylesheet lint. */

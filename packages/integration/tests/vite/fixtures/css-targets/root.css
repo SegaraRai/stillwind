@@ -32,4 +32,6 @@
   background-image: url("./icon.svg");
 }
 
-@stillwind-slot utilities;
+@layer utilities {
+  @stillwind-slot utilities;
+}

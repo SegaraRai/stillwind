@@ -113,6 +113,7 @@ fn plans_link_definitions_from_the_declaring_module() {
         session
             .plan_stylesheet(
                 StylesheetSelection {
+                    part_layers: false,
                     modules: [app.clone()].into(),
                     coverage: StylesheetCoverage::Observed,
                 },

@@ -83,7 +83,10 @@ pub use declarations::{
     DeclarationError, ParsedDeclaration, declaration_ranges, declaration_values,
     important_declarations, parse_declaration_list,
 };
-pub use emission::{CssRule, Declaration, optimize_rules, stylesheet_fragments};
+pub use emission::{
+    CssRule, Declaration, ImportanceSplit, StylesheetFragment, optimize_rules, split_importance,
+    stylesheet_fragments, wrap_rule,
+};
 pub use format::{
     CssFormatError, PREVIEW_COMMENT_RULE, PREVIEW_SLOT, PREVIEW_SLOT_RULE, format_css,
     preview_comment_at_rule,

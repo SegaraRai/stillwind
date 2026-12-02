@@ -141,6 +141,8 @@ define_compile_codes! {
         PropertyUsageParse { .. } => "SW14006",
         InvalidThemeReference { .. } => "SW14007",
         CircularUtilityApplication { .. } => "SW14008",
+        SplitUtilitiesLayer => "SW14009",
+        SplitNestedLayer { .. } => "SW14010",
         // 15: source size limits
         CssOffsetTooLarge { .. } => "SW15001",
         RenderedSourceTooLarge => "SW15002",

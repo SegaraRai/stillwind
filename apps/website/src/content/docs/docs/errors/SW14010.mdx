@@ -1,0 +1,44 @@
+---
+title: "SW14010: Layer nested in the split utilities layer"
+description: Split emission cannot order a layer that you declare inside the utilities layer.
+slug: docs/errors/SW14010
+---
+
+This error occurs when a Vite build with `emission: "split"` finds a cascade layer
+that your stylesheet declares inside the layer of `@stillwind-slot utilities;`.
+Split emission orders the utilities with sublayers of that layer, and it cannot
+keep the position of your own sublayer among them. The message names the
+utilities layer.
+
+## Reported
+
+```css
+@import "stillwind";
+
+@layer utilities {
+  @layer overrides {
+    .banner {
+      color: red;
+    }
+  }
+}
+```
+
+## Fixed
+
+```css
+@layer properties, theme, base, components, utilities, overrides;
+@import "stillwind";
+
+@layer overrides {
+  .banner {
+    color: red;
+  }
+}
+```
+
+## How to fix
+
+- Move the nested layer next to the utilities layer, and list it in the layer
+  order statement, as in the example.
+- Or write the rules directly in the utilities layer without a nested layer.

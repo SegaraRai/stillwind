@@ -1,0 +1,42 @@
+---
+title: "SW14009: Split utilities outside a named layer"
+description: Split emission needs the utilities slot inside one named cascade layer.
+slug: docs/errors/SW14009
+---
+
+This error occurs when a Vite build with `emission: "split"` cannot find one named
+cascade layer around `@stillwind-slot utilities;`. Split emission gives each
+stylesheet its own sublayers of that layer. The sublayers keep your styles in the
+same order, whatever order the framework uses to link the stylesheets.
+
+The error also occurs when the layer is inside another at-rule that the build
+keeps whole, such as `@scope`, or when the stylesheet repeats the slot in different
+layers.
+
+## Reported
+
+```css
+@import "stillwind/theme.css" layer(theme);
+@import "stillwind/preflight.css" layer(base);
+@import "stillwind/builtins.css";
+@stillwind-slot utilities;
+```
+
+## Fixed
+
+```css
+@import "stillwind/theme.css" layer(theme);
+@import "stillwind/preflight.css" layer(base);
+@import "stillwind/utilities.css" layer(utilities);
+@import "stillwind/builtins.css";
+```
+
+## How to fix
+
+- Import `stillwind/utilities.css` with `layer(utilities)`, as in the example, or
+  write the slot inside `@layer utilities { ... }`.
+- Use a layer that no other stylesheet writes rules into directly. Such rules win
+  over every split stylesheet.
+- If you do not need a custom selection, import `stillwind` instead.
+- If your application cannot use a layer for the utilities, use the default
+  `emission: "single"`.

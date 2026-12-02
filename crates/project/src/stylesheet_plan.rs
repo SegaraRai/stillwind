@@ -18,11 +18,12 @@ use stillwind_compiler::{
     StylesheetMapping, StylesheetPlacement, StylesheetRenderError, StylesheetRenderer,
     merge_rejected_names, stylesheet_banners,
 };
-use stillwind_css::{CssRule, optimize_rules, stylesheet_fragments};
+use stillwind_css::{CssOutputTemplate, CssRule, optimize_rules, stylesheet_fragments};
 use stillwind_design_system::DesignSystemSnapshot;
 use stillwind_diagnostics::CompileDiagnostic;
 use stillwind_source::{FileId, Fingerprint, ModuleId, SourceFile, Span};
 
+use crate::part_layers::{PlannedFragment, layer_fragments};
 use crate::{ProjectSession, ProjectStylesheet};
 
 /// Why a stylesheet plan could not be produced.
@@ -71,6 +72,11 @@ pub struct StylesheetSelection {
     pub modules: BTreeSet<ModuleId>,
     /// What the host knows about the completeness of `modules`.
     pub coverage: StylesheetCoverage,
+    /// Whether the parts of a document plan receive their own cascade sublayers inside
+    /// the layer of the utilities slot, so that their cascade does not depend on the
+    /// order of their links. Hosts that load parts as separate stylesheets set it.
+    /// Carrier plans ignore it.
+    pub part_layers: bool,
 }
 
 /// Contains rendered CSS, its placement, and source and producer information.
@@ -84,7 +90,8 @@ pub struct StylesheetPlan {
     pub mappings: Vec<StylesheetMapping>,
     /// Assets and resources the selected producers reference.
     pub resources: Vec<ModuleResourceReference>,
-    /// The rendered CSS text.
+    /// The rendered CSS text. With [`StylesheetSelection::part_layers`] on a document
+    /// plan, it joins the layered [`StylesheetPlan::parts`].
     pub css: String,
     /// Development fallbacks observed while rendering the reference and optimized outputs.
     pub rejected_names: Vec<RejectedIdentifier>,
@@ -158,6 +165,8 @@ pub(crate) struct RenderKey {
     placement: StylesheetPlacement,
     /// Whether the returned CSS comes from optimized rules.
     optimized: bool,
+    /// Whether the parts receive their own cascade sublayers.
+    part_layers: bool,
     /// Artifact key of each producer, in stylesheet order.
     producers: Vec<(ModuleId, ModuleArtifactKey)>,
     /// Owner that the session records for each source file of the producers. A
@@ -173,7 +182,8 @@ pub(crate) struct SelectionRender {
     parts: Vec<StylesheetPart>,
     /// Generated-to-original mappings of the returned CSS.
     mappings: Vec<StylesheetMapping>,
-    /// Returned CSS, optimized when the selection claims complete coverage.
+    /// Returned CSS, optimized when the selection claims complete coverage. With part
+    /// layers, the concatenation of the parts instead.
     css: String,
     /// Development fallbacks observed while rendering.
     rejected_names: Vec<RejectedIdentifier>,
@@ -242,16 +252,12 @@ impl ProjectSession {
             }
         }
         let snapshot = self.snapshot();
-        let source_modules: BTreeMap<FileId, ModuleId> = self
-            .analyses()
-            .values()
-            .map(|analysis| (analysis.source.id(), analysis.module_id.clone()))
-            .collect();
-        let optimized = matches!(selection.coverage, StylesheetCoverage::Complete { .. });
+        let source_modules = self.source_modules();
         let key = RenderKey {
             design_system: snapshot.fingerprints().content.clone(),
             placement,
-            optimized,
+            optimized: matches!(selection.coverage, StylesheetCoverage::Complete { .. }),
+            part_layers: selection.part_layers && placement == StylesheetPlacement::Document,
             producers: order
                 .iter()
                 .chain(&declaring)
@@ -277,7 +283,8 @@ impl ProjectSession {
                 &order,
                 &snapshot,
                 placement,
-                optimized,
+                key.optimized,
+                key.part_layers,
                 &producers,
                 &source_modules,
             )?);
@@ -312,18 +319,21 @@ impl ProjectSession {
     /// `order` must list validated producers in dependency order. `producers` and
     /// `source_modules` identify the owners of each part. When `optimized` is set, the
     /// returned CSS comes from optimized rules; parts always come from the reference
-    /// render.
+    /// render. When `part_layers` is set, the parts receive their own cascade sublayers,
+    /// as [`layer_fragments`] describes.
     ///
     /// # Errors
     ///
     /// Returns an error if the template, required support rules, or part boundaries are
-    /// invalid.
+    /// invalid, or if `part_layers` is set and the template cannot layer the parts.
+    #[allow(clippy::too_many_arguments)] // One borrow per render input.
     fn render_selection(
         &self,
         order: &[ModuleId],
         snapshot: &DesignSystemSnapshot,
         placement: StylesheetPlacement,
         optimized: bool,
+        part_layers: bool,
         producers: &BTreeMap<ModuleId, ModuleArtifactKey>,
         source_modules: &BTreeMap<FileId, ModuleId>,
     ) -> Result<SelectionRender, StylesheetRenderError> {
@@ -361,21 +371,51 @@ impl ProjectSession {
         } else {
             reference.clone()
         };
-        let parts =
-            stylesheet_parts(&reference, producers, source_modules).map_err(|diagnostic| {
-                StylesheetRenderError {
-                    diagnostic,
-                    rejected_names: rejected_names.clone(),
-                }
-            })?;
+        let parts = stylesheet_parts(
+            &reference,
+            producers,
+            source_modules,
+            part_layers.then(|| snapshot.theme().output_template()),
+        )
+        .map_err(|diagnostic| StylesheetRenderError {
+            diagnostic,
+            rejected_names: rejected_names.clone(),
+        })?;
+        let banners = stylesheet_banners(&mapped);
+        // With part layers, the complete CSS joins the layered parts, so that a host that
+        // delivers it, such as a development server, resolves the cascade of the parts.
+        let (css, mappings) = if part_layers {
+            let mut css = String::new();
+            let mut mappings = Vec::new();
+            for part in &parts {
+                let offset = css.len();
+                css.push_str(&part.css);
+                mappings.extend(part.mappings.iter().cloned().map(|mut mapping| {
+                    mapping.generated =
+                        offset + mapping.generated.start..offset + mapping.generated.end;
+                    mapping
+                }));
+            }
+            (css, mappings)
+        } else {
+            (mapped.css, mapped.mappings)
+        };
         Ok(SelectionRender {
-            banners: stylesheet_banners(&mapped),
+            banners,
             parts,
-            mappings: mapped.mappings,
-            css: mapped.css,
+            mappings,
+            css,
             rejected_names,
             detached_symbols: renderer.take_detached_symbols(),
         })
+    }
+
+    /// Returns the module of each analyzed source file.
+    fn source_modules(&self) -> BTreeMap<FileId, ModuleId> {
+        self.analyses()
+            .values()
+            .map(|analysis| (analysis.source.id(), analysis.module_id.clone()))
+            .collect()
     }
 
     fn validate_producers(&self, modules: &BTreeSet<ModuleId>) -> Result<(), StylesheetPlanError> {
@@ -696,10 +736,21 @@ fn optimize_stylesheet(
     Ok(optimized)
 }
 
+/// Splits `reference` into ordered parts with their owners, notices, and mappings.
+///
+/// `producers` and `source_modules` identify the owners of each part. With
+/// `layering`, the template of the reference render, the parts receive their own
+/// cascade sublayers.
+///
+/// # Errors
+///
+/// Returns an error if the reference CSS cannot be split, or if `layering` is given and
+/// [`layer_fragments`] rejects the template.
 fn stylesheet_parts(
     reference: &MappedStylesheet,
     producers: &BTreeMap<ModuleId, ModuleArtifactKey>,
     source_modules: &BTreeMap<FileId, ModuleId>,
+    layering: Option<&CssOutputTemplate>,
 ) -> Result<Vec<StylesheetPart>, CompileDiagnostic> {
     let mut sequences = BTreeMap::new();
     let mappings = IntervalIndex::new(
@@ -709,12 +760,13 @@ fn stylesheet_parts(
             .map(|mapping| mapping.generated.clone()),
     );
     let segments = IntervalIndex::new(reference.segments.iter().map(|(range, _)| range.clone()));
-    let parts = stylesheet_fragments(&reference.css)
+    let mut fragments: Vec<PlannedFragment> = stylesheet_fragments(&reference.css)
         .map_err(|offset| CompileDiagnostic::InvalidGeneratedCss { offset })?
         .into_iter()
-        .map(|(css, range)| {
-            let overlapping = mappings.overlapping(&range);
-            let owners: BTreeSet<_> = overlapping
+        .map(|fragment| {
+            let range = fragment.range;
+            let owners: BTreeSet<_> = mappings
+                .overlapping(&range)
                 .iter()
                 .map(|index| &reference.mappings[*index])
                 .filter_map(|mapping| source_modules.get(&mapping.source.id()).cloned())
@@ -726,26 +778,45 @@ fn stylesheet_parts(
                 .map(|index| reference.segments[index].1)
                 .min()
                 .unwrap_or_default();
+            PlannedFragment {
+                css: fragment.css,
+                rule: reference.css[range.clone()].into(),
+                range,
+                wrappers: fragment.wrappers,
+                slot,
+                owners,
+            }
+        })
+        .collect();
+    if let Some(template) = layering {
+        layer_fragments(&mut fragments, template)?;
+    }
+    let parts = fragments
+        .into_iter()
+        .map(|fragment| {
+            let PlannedFragment {
+                css,
+                range,
+                rule,
+                slot,
+                owners,
+                ..
+            } = fragment;
             let sequence = sequences.entry((slot, owners.clone())).or_insert(0);
-            let prefix = css.rfind(&reference.css[range.clone()]).unwrap_or_default();
-            let mappings = overlapping
-                .into_iter()
-                .map(|index| &reference.mappings[index])
-                .filter_map(|mapping| {
-                    let start = mapping.generated.start.max(range.start);
-                    let end = mapping.generated.end.min(range.end);
-                    if start >= end {
-                        return None;
-                    }
-                    let mut mapped = mapping.clone();
-                    if mapped.exact {
-                        mapped.original.start += start - mapping.generated.start;
-                        mapped.original.end = mapped.original.start + end - start;
-                    }
-                    mapped.generated = prefix + start - range.start..prefix + end - range.start;
-                    Some(mapped)
-                })
-                .collect();
+            // The statement that orders part layers has no source.
+            let overlapping = if range.is_empty() {
+                Vec::new()
+            } else {
+                mappings.overlapping(&range)
+            };
+            let mappings = fragment_mappings(
+                overlapping
+                    .into_iter()
+                    .map(|index| &reference.mappings[index]),
+                &range,
+                &css,
+                &rule,
+            );
             let banners = stylesheet_banners(&MappedStylesheet {
                 banners: reference
                     .banners
@@ -768,7 +839,7 @@ fn stylesheet_parts(
                 banners,
                 mappings,
                 key: Fingerprint::of(identity),
-                css: (css).into(),
+                css: css.into(),
                 producers: owners,
                 slot,
                 sequence: *sequence,
@@ -778,6 +849,42 @@ fn stylesheet_parts(
         })
         .collect();
     Ok(parts)
+}
+
+/// Returns `mappings` of the reference render clipped to the rule at `range` and moved
+/// to the position of the rule in the fragment `css`.
+///
+/// A layered rule with important declarations appears in `css` as two modified copies
+/// instead of its reference text `rule`. Its mappings then cover the whole fragment and
+/// are not exact.
+fn fragment_mappings<'a>(
+    mappings: impl Iterator<Item = &'a StylesheetMapping>,
+    range: &Range<usize>,
+    css: &str,
+    rule: &str,
+) -> Vec<StylesheetMapping> {
+    let prefix = css.rfind(rule);
+    mappings
+        .filter_map(|mapping| {
+            let start = mapping.generated.start.max(range.start);
+            let end = mapping.generated.end.min(range.end);
+            if start >= end {
+                return None;
+            }
+            let mut mapped = mapping.clone();
+            if let Some(prefix) = prefix {
+                if mapped.exact {
+                    mapped.original.start += start - mapping.generated.start;
+                    mapped.original.end = mapped.original.start + end - start;
+                }
+                mapped.generated = prefix + start - range.start..prefix + end - range.start;
+            } else {
+                mapped.exact = false;
+                mapped.generated = 0..css.len();
+            }
+            Some(mapped)
+        })
+        .collect()
 }
 
 /// Finds source mappings and owners for a CSS fragment.
@@ -892,7 +999,7 @@ mod tests {
             (0..4, CssBanner::new("/*! A */").unwrap()),
             (4..8, CssBanner::new("/*! B */").unwrap()),
         ];
-        let parts = stylesheet_parts(&reference, &BTreeMap::new(), &BTreeMap::new()).unwrap();
+        let parts = stylesheet_parts(&reference, &BTreeMap::new(), &BTreeMap::new(), None).unwrap();
         assert_eq!(parts.len(), 2);
         assert!(parts[0].banners.iter().any(|text| text == "/*! A */"));
         assert!(!parts[0].banners.iter().any(|text| text == "/*! B */"));
@@ -903,6 +1010,7 @@ mod tests {
     /// Selects the published producers of `session` without claiming the graph is complete.
     fn observed_selection(session: &ProjectSession) -> StylesheetSelection {
         StylesheetSelection {
+            part_layers: false,
             modules: session.artifacts().keys().cloned().collect(),
             coverage: StylesheetCoverage::Observed,
         }
@@ -1017,6 +1125,7 @@ mod tests {
         assert_eq!(observed.coverage, StylesheetCoverage::Observed);
         assert!(observed.css.contains("color:red") && observed.css.contains("color:blue"));
         let selection = StylesheetSelection {
+            part_layers: false,
             modules: [ModuleId::from("red.tsx")].into(),
             coverage: StylesheetCoverage::Complete {
                 target: ("route/index".to_owned()).into(),
@@ -1042,6 +1151,7 @@ mod tests {
         assert!(matches!(
             session.plan_stylesheet(
                 StylesheetSelection {
+                    part_layers: false,
                     modules: BTreeSet::new(),
                     coverage: StylesheetCoverage::Complete {
                         target: LeanStr::new(),

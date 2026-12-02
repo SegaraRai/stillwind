@@ -71,6 +71,8 @@ export interface ResolvedStylesheetPart {
  * @param context - Vite resolver and watch operations for referenced resources.
  * @param complete - Whether the caller has collected the complete application graph. False uses
  * observed coverage.
+ * @param partLayers - Whether each part receives its own cascade sublayers, so that the cascade of
+ * the parts does not depend on the order of their links. Split document emission sets it.
  * @returns A promise for resolved CSS, raw compiler parts, browser-ready parts, and resource
  * replacements.
  * @throws If the compiler is uninitialized, stylesheet planning fails, or a resource cannot be
@@ -84,6 +86,7 @@ export async function resolveStylesheet(
   modules: string[],
   context: CssContext,
   complete = false,
+  partLayers = false,
 ): Promise<StylesheetPlan> {
   const plan = tracePhase("stylesheet-plan", modules.length, () =>
     designSystem.compiler.native.planStylesheet(
@@ -99,6 +102,7 @@ export async function resolveStylesheet(
               kind: "observed",
             },
         placement: "document",
+        partLayers,
       },
       settings.watching ? settings.devSourceMaps : settings.sourceMaps,
     ),

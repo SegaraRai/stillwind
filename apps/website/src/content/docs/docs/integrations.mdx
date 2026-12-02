@@ -471,7 +471,11 @@ must be serializable.
 Vite and its wrappers emit one stylesheet by default. Set `emission: "split"` to
 emit reusable CSS partitions and a `stillwind-manifest.json` file; custom SSR
 documents can select ordered stylesheet links with `stylesheetLinks` from
-`stillwind/css`.
+`stillwind/css`. Split emission needs `@stillwind-slot utilities;` inside a named
+cascade layer, as `stillwind` places it in `utilities`. Each partition then gets
+its own sublayers of that layer, so the styles do not depend on the order in
+which the framework links the partitions. Rules that other stylesheets write
+directly in the same layer win over every partition.
 
 For advanced options, browser target inheritance, and host-specific contracts,
 see the [integration contract on GitHub](https://github.com/SegaraRai/stillwind/blob/main/docs/integrations.md).

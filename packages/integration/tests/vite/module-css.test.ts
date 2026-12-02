@@ -17,7 +17,7 @@ import { style } from 'stillwind/react';
 const secret = 'SERVER_SOURCE_SENTINEL';
 export const props = style('red');
 `,
-      "root.css": "@utility red { color: red; } @stillwind-slot utilities;",
+      "root.css": "@utility red { color: red; } @layer utilities { @stillwind-slot utilities; }",
     },
     { emission: "split", sourcemap: true },
   );

@@ -195,6 +195,10 @@ pub struct NativeStylesheetSelection {
     pub coverage: NativeCoverage,
     /// Where the rendered CSS will be placed.
     pub placement: NativeStylesheetPlacement,
+    /// Whether the parts of a document plan receive their own cascade sublayers inside
+    /// the layer of the utilities slot, so that their cascade does not depend on the
+    /// order of their links. Defaults to false. Carrier plans ignore it.
+    pub part_layers: Option<bool>,
 }
 
 /// Where a rendered stylesheet is meant to live.

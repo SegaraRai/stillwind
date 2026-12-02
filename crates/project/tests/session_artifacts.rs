@@ -97,6 +97,7 @@ fn codegen_reload_replaces_artifacts_without_reloading_definitions() {
     let plan = session
         .plan_stylesheet(
             StylesheetSelection {
+                part_layers: false,
                 modules: session.artifacts().keys().cloned().collect(),
                 coverage: StylesheetCoverage::Observed,
             },
@@ -401,6 +402,7 @@ fn plans_follow_each_session_clone_after_an_edit() {
         session
             .plan_stylesheet(
                 StylesheetSelection {
+                    part_layers: false,
                     modules: BTreeSet::from([ModuleId::from("a.tsx")]),
                     coverage: StylesheetCoverage::Observed,
                 },

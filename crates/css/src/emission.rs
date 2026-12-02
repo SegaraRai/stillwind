@@ -3,7 +3,8 @@
 //! Parsing preserves opaque syntax. Optimization crosses only declaration blocks
 //! whose property effects are understood. Conditional and registration rules remain
 //! barriers. [`CssRule::parse`] records source ranges, [`optimize_rules`] merges and
-//! schedules rules, and [`stylesheet_fragments`] splits transportable fragments.
+//! schedules rules, [`stylesheet_fragments`] splits transportable fragments, and
+//! [`split_importance`] separates normal and important declarations.
 
 use std::ops::Range;
 
@@ -245,6 +246,17 @@ fn optimize_nested(rules: &mut Vec<CssRule>, depth: usize) {
     }
 }
 
+/// One transportable rule of a stylesheet with its complete enclosing context.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StylesheetFragment {
+    /// The rule wrapped in every enclosing group, ready to load on its own.
+    pub css: LeanString,
+    /// Byte range of the rule in the original stylesheet, without its wrappers.
+    pub range: Range<usize>,
+    /// Headers of the enclosing groups, outermost first, such as `@layer utilities`.
+    pub wrappers: Vec<LeanString>,
+}
+
 /// Splits named conditional groups into complete, independently transportable rules.
 /// Anonymous layers and unknown constructs remain atomic because splitting them can
 /// change their identity or interpretation. Ranges address the original stylesheet.
@@ -252,13 +264,13 @@ fn optimize_nested(rules: &mut Vec<CssRule>, depth: usize) {
 /// # Errors
 ///
 /// Returns the start byte of the block contents if nested-block parsing fails.
-pub fn stylesheet_fragments(css: &str) -> Result<Vec<(LeanString, Range<usize>)>, usize> {
+pub fn stylesheet_fragments(css: &str) -> Result<Vec<StylesheetFragment>, usize> {
     fn visit(
         css: &str,
         offset: usize,
         wrappers: &[LeanString],
         depth: usize,
-        output: &mut Vec<(LeanString, Range<usize>)>,
+        output: &mut Vec<StylesheetFragment>,
     ) -> Result<(), usize> {
         for rule in CssRule::parse(css)? {
             let header = rule.prelude.trim_start();
@@ -280,14 +292,11 @@ pub fn stylesheet_fragments(css: &str) -> Result<Vec<(LeanString, Range<usize>)>
                     output,
                 )?;
             } else {
-                let mut text = rule.to_css();
-                for wrapper in wrappers.iter().rev() {
-                    text = format_args!("{wrapper}{{{text}}}").to_lean_str();
-                }
-                output.push((
-                    (text).into(),
-                    offset + rule.range.start..offset + rule.range.end,
-                ));
+                output.push(StylesheetFragment {
+                    css: wrap_rule(wrappers, &rule.to_css()),
+                    range: offset + rule.range.start..offset + rule.range.end,
+                    wrappers: wrappers.to_vec(),
+                });
             }
         }
         Ok(())
@@ -297,11 +306,140 @@ pub fn stylesheet_fragments(css: &str) -> Result<Vec<(LeanString, Range<usize>)>
     if CssRule::parse(css)?.iter().any(|rule| {
         matches!(Parser::new(&rule.prelude).next(), Ok(Token::AtKeyword(name)) if name.eq_ignore_ascii_case("namespace"))
     }) {
-        return Ok(vec![(css.into(), 0..css.len())]);
+        return Ok(vec![StylesheetFragment {
+            css: css.into(),
+            range: 0..css.len(),
+            wrappers: Vec::new(),
+        }]);
     }
     let mut output = Vec::new();
     visit(css, 0, &[], 0, &mut output)?;
     Ok(output)
+}
+
+/// Returns `rule` inside the group headers of `wrappers`, outermost first.
+pub fn wrap_rule(wrappers: &[impl AsRef<str>], rule: &str) -> LeanString {
+    let mut text = LeanString::from(rule);
+    for wrapper in wrappers.iter().rev() {
+        text = format_args!("{}{{{text}}}", wrapper.as_ref()).to_lean_string();
+    }
+    text
+}
+
+/// The rules of one fragment, separated by declaration importance.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ImportanceSplit {
+    /// The rules with their normal declarations, or `None` when nothing remains.
+    pub normal: Option<LeanString>,
+    /// The rules with their `!important` declarations, or `None` when there are none.
+    pub important: Option<LeanString>,
+}
+
+/// Separates the normal and important declarations of `css` into two copies of its
+/// rules.
+///
+/// Style rules and the groups `@media`, `@supports`, `@container`, `@layer`, `@scope`,
+/// and `@starting-style` are split at every nesting depth. Each copy keeps the order of
+/// its own declarations and nested rules, and omits a rule whose block becomes empty.
+/// Other at-rules, such as `@keyframes`, stay whole in the normal copy, because
+/// importance does not take part in their cascade. When no declaration is important,
+/// the normal copy is `css` unchanged.
+///
+/// # Errors
+///
+/// Returns the start byte of the block contents if nested-block parsing fails.
+pub fn split_importance(css: &str) -> Result<ImportanceSplit, usize> {
+    let unchanged = || ImportanceSplit {
+        normal: Some(css.into()),
+        important: None,
+    };
+    if !css.contains('!') {
+        return Ok(unchanged());
+    }
+    let (normal, important) = split_rules(css, false, 0)?;
+    if important.trim().is_empty() {
+        return Ok(unchanged());
+    }
+    Ok(ImportanceSplit {
+        normal: (!normal.trim().is_empty()).then_some(normal),
+        important: Some(important),
+    })
+}
+
+/// Returns the normal and important copies of the items in `css`. `declarations` is
+/// true inside a style rule, where items without a block are declarations.
+fn split_rules(
+    css: &str,
+    declarations: bool,
+    depth: usize,
+) -> Result<(LeanString, LeanString), usize> {
+    let mut normal = LeanString::new();
+    let mut important = LeanString::new();
+    let mut rules = CssRule::parse(css)?.into_iter().peekable();
+    while let Some(rule) = rules.next() {
+        let header = rule.prelude.trim_start();
+        // A custom property can hold a `{}` block, which the rule parser reads as a body
+        // and ends there. The rest of the declaration follows as the next item.
+        let custom_property = declarations
+            && header.starts_with("--")
+            && matches!(Parser::new(header).next(), Ok(Token::Ident(_)));
+        let Some(body) = rule.body.as_deref().filter(|_| !custom_property) else {
+            let mut text = rule.to_css().to_lean_string();
+            if custom_property && let Some(next) = rules.next_if(|next| next.body.is_none()) {
+                text.push_str(&next.prelude);
+            }
+            if declarations && is_important(&text) {
+                important.push_str(&text);
+            } else {
+                normal.push_str(&text);
+            }
+            continue;
+        };
+        let group = [
+            "@layer ",
+            "@media ",
+            "@supports ",
+            "@container ",
+            "@scope",
+            "@starting-style",
+        ]
+        .iter()
+        .any(|prefix| header.starts_with(prefix));
+        let style = !header.starts_with('@');
+        if depth >= 64 || !(group || style) {
+            normal.push_str(&rule.to_css());
+            continue;
+        }
+        let (inner_normal, inner_important) = split_rules(body, style || declarations, depth + 1)?;
+        for (output, inner) in [
+            (&mut normal, inner_normal),
+            (&mut important, inner_important),
+        ] {
+            if !inner.trim().is_empty() {
+                output.push_str(&rule.prelude);
+                output.push('{');
+                output.push_str(&inner);
+                output.push('}');
+            }
+        }
+    }
+    Ok((normal, important))
+}
+
+/// Whether a declaration, with or without its semicolon, ends with `!important`.
+fn is_important(declaration: &str) -> bool {
+    let mut parser = Parser::new(declaration);
+    let mut previous_bang = false;
+    let mut important = false;
+    while let Ok(token) = parser.next() {
+        if matches!(token, Token::Semicolon) {
+            continue;
+        }
+        important = previous_bang
+            && matches!(token, Token::Ident(name) if name.eq_ignore_ascii_case("important"));
+        previous_bang = matches!(token, Token::Delim('!'));
+    }
+    important
 }
 
 #[cfg(test)]
@@ -315,7 +453,43 @@ mod tests {
         let css = "/* scope */ @NAMESPACE svg url(http://www.w3.org/2000/svg); svg|a{fill:red}.x{color:blue}";
         assert_eq!(
             stylesheet_fragments(css).unwrap(),
-            vec![(css.into(), 0..css.len())]
+            vec![StylesheetFragment {
+                css: css.into(),
+                range: 0..css.len(),
+                wrappers: Vec::new(),
+            }]
+        );
+    }
+
+    #[test]
+    fn importance_split_keeps_each_copy_in_order_at_every_depth() {
+        let split = split_importance(
+            ".a{color:red!important;margin:0;&:hover{color:blue ! IMPORTANT}padding:1px}@media x{.b{--x:{a:1}!important;width:1px}}",
+        )
+        .unwrap();
+        assert_eq!(
+            split.normal.as_deref(),
+            Some(".a{margin:0;padding:1px}@media x{.b{width:1px}}")
+        );
+        assert_eq!(
+            split.important.as_deref(),
+            Some(
+                ".a{color:red!important;&:hover{color:blue ! IMPORTANT}}@media x{.b{--x:{a:1}!important;}}"
+            )
+        );
+        let keyframes = "@keyframes k{from{color:red!important}}";
+        assert_eq!(split_importance(keyframes).unwrap().important, None);
+        let unchanged = ".a{content:'!';color:red}";
+        assert_eq!(
+            split_importance(unchanged).unwrap(),
+            ImportanceSplit {
+                normal: Some(unchanged.into()),
+                important: None,
+            }
+        );
+        assert_eq!(
+            split_importance(".a{color:red!important}").unwrap().normal,
+            None
         );
     }
 
@@ -324,9 +498,10 @@ mod tests {
         let css = "@layer a,b;@layer a{@media screen{.a{color:red}.b{color:blue}}}@layer{.a{color:red}.b{color:blue}}";
         let parts = stylesheet_fragments(css).unwrap();
         assert_eq!(parts.len(), 4);
-        assert_eq!(parts[1].0, "@layer a{@media screen{.a{color:red}}}");
-        assert_eq!(parts[3].0, "@layer{.a{color:red}.b{color:blue}}");
-        assert_eq!(&css[parts[1].1.clone()], ".a{color:red}");
+        assert_eq!(parts[1].css, "@layer a{@media screen{.a{color:red}}}");
+        assert_eq!(parts[1].wrappers, ["@layer a", "@media screen"]);
+        assert_eq!(parts[3].css, "@layer{.a{color:red}.b{color:blue}}");
+        assert_eq!(&css[parts[1].range.clone()], ".a{color:red}");
     }
 
     #[test]

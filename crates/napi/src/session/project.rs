@@ -447,6 +447,7 @@ impl NativeProjectSession {
             .session
             .plan_stylesheet(
                 StylesheetSelection {
+                    part_layers: input.part_layers.unwrap_or(false),
                     modules: input.modules.into_iter().map(Into::into).collect(),
                     coverage,
                 },
@@ -495,6 +496,7 @@ impl NativeProjectSession {
         self.session
             .plan_stylesheet(
                 StylesheetSelection {
+                    part_layers: false,
                     modules: [module.into()].into(),
                     coverage: StylesheetCoverage::Observed,
                 },

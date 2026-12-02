@@ -197,6 +197,20 @@ pub enum CompileDiagnostic {
         /// Candidate repeated in the active application dependency path.
         utility: LeanStr,
     },
+    /// Split emission cannot give the parts their own cascade sublayers, because a
+    /// utilities slot is not inside a named cascade layer that the stylesheet can split,
+    /// or because repeated utilities slots are inside different layers.
+    #[error(
+        "split emission requires every `@stillwind-slot utilities;` inside one named cascade layer"
+    )]
+    SplitUtilitiesLayer,
+    /// Split emission cannot keep the order of a cascade layer that the stylesheet
+    /// declares inside the layer of the utilities slot.
+    #[error("split emission cannot order cascade layers nested in the utilities layer `{layer}`")]
+    SplitNestedLayer {
+        /// Dotted name of the layer that contains the utilities slot.
+        layer: LeanStr,
+    },
     /// A value cannot be resolved locally without host checker facts.
     #[error("{subject} require TypeScript checker facts")]
     CheckerFactsRequired {

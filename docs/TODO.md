@@ -513,13 +513,6 @@ Sources: [CSS ordering](../packages/core/docs/concepts/css-ordering.md),
 `emission: "split"` selects stylesheets per route in SvelteKit, Nuxt, React Router,
 and SolidStart. These gaps remain:
 
-- Server HTML order. Frameworks render the links of each chunk's CSS in chunk
-  order, so a route stylesheet can follow the trailing common stylesheet. The
-  browser loader restores manifest order, but the first paint and documents
-  without JavaScript use the framework's order. Most pages of the tanstack.com
-  migration render links out of manifest order, yet computed styles do not
-  change. The conflicting producers happen to have the same order by path as by
-  chunk, and a different directory name could break this.
 - TanStack Start. Route code splitting compiles a route module and its
   `?tsr-split=component` copy, which produce different class names. The entry
   loads the rules of the unused copy on every route.

@@ -114,8 +114,29 @@ Browser loading inserts links at their manifest positions. When the framework
 has already added a link with the URL of an occurrence, the loader uses that link
 and moves it to the manifest position instead of adding a second link. Network
 completion order does not determine final cascade order. Server HTML keeps the
-framework's link order until the loader runs. Shared payload files can be used
-at several occurrence positions.
+framework's link order until the loader runs. Occurrences with equal content
+outside the utilities layer can share one file.
+
+The cascade of the utilities layer does not depend on the order of the links.
+The utilities layer is the named cascade layer that encloses
+`@stillwind-slot utilities;`. Split emission moves every rule of that layer into
+sublayers, one pair for each occurrence: one sublayer for normal declarations and
+one for important declarations. The first occurrence with rules in the layer is
+common support and starts with one `@layer` statement. The statement orders the
+pairs in manifest order and lists the important sublayers in reverse, so a later
+occurrence wins for both kinds of declaration. Each chunk lists the common
+occurrences before its own, so a host that renders the links of each chunk in
+that order places the statement before every occurrence that uses the sublayers.
+A sublayer name comes from the content of its occurrence, so the file of an
+occurrence changes only when its content changes. Development output uses the
+same sublayers.
+
+A split build fails with `SW14009` when a utilities slot is not inside a named
+cascade layer, or when repeated utilities slots are inside different layers. It
+fails with `SW14010` when the stylesheet declares a layer inside the utilities
+layer. Rules that other stylesheets write directly
+in the utilities layer win over every occurrence, because they form the implicit
+last sublayer. Give Stillwind a layer that no other stylesheet writes to.
 
 SSR uses the same manifest. `stylesheetLinks(manifest, modules)` from
 `stillwind/css` returns ordered `{id, href, order}` descriptors. Render their links in

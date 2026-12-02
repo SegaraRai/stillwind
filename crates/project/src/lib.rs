@@ -24,6 +24,7 @@
 //! Modules:
 //!
 //! - [`dependencies`] indexes the consumers of each module.
+//! - [`part_layers`] orders split parts with cascade sublayers.
 //! - [`project_stylesheet`] tracks the ownership of shared rules.
 //! - [`reserved`] tracks authored names.
 //! - [`session`] publishes revisions.
@@ -42,6 +43,7 @@
 )]
 
 mod dependencies;
+mod part_layers;
 mod project_stylesheet;
 mod reserved;
 mod session;

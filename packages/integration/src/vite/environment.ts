@@ -371,7 +371,7 @@ export class ViteEnvironment {
   documentPlan(context: CssContext, complete = false, selection?: readonly string[]) {
     return this.#inTurn(async () => {
       await this.#refresh(context);
-      return this.#plan(this.#documentModules(selection), context, complete);
+      return this.#planDocument(this.#documentModules(selection), context, complete);
     });
   }
 
@@ -401,7 +401,7 @@ export class ViteEnvironment {
   snapshot(context: CssContext) {
     return this.#inTurn(async () => {
       await this.#refresh(context);
-      return this.#snapshot(await this.#plan(this.#documentModules(), context));
+      return this.#snapshot(await this.#planDocument(this.#documentModules(), context));
     });
   }
 
@@ -430,7 +430,7 @@ export class ViteEnvironment {
     return this.#inTurn(async () => {
       await this.#refresh(context);
       const revision = ++this.revision;
-      const plan = await this.#plan(this.#documentModules(), context);
+      const plan = await this.#planDocument(this.#documentModules(), context);
       if (revision === this.revision) {
         send(this.#snapshot(plan));
       }
@@ -492,14 +492,28 @@ export class ViteEnvironment {
   }
 
   /**
+   * Resolves a document stylesheet. Split emission gives each part its own cascade sublayers in
+   * development and builds alike, so that both resolve the same cascade.
+   *
+   * @param modules - Compiler module identities selected for the document.
+   * @param context - Resolver and watch operations for referenced resources.
+   * @param complete - Whether to claim complete application coverage for this selection.
+   * @returns A promise for resolved CSS and its ordered parts.
+   */
+  #planDocument(modules: string[], context: CssContext, complete = false) {
+    return this.#plan(modules, context, complete, this.config.emission === "split");
+  }
+
+  /**
    * Resolves a stylesheet using the initialized compiler and current environment revision.
    *
    * @param modules - Compiler module identities selected for the stylesheet.
    * @param context - Resolver and watch operations for referenced resources.
    * @param complete - Whether to claim complete application coverage for this selection.
+   * @param partLayers - Whether each part receives its own cascade sublayers.
    * @returns A promise for resolved CSS and its ordered parts.
    */
-  #plan(modules: string[], context: CssContext, complete = false) {
+  #plan(modules: string[], context: CssContext, complete = false, partLayers = false) {
     return resolveStylesheet(
       this.#designSystem,
       this.settings,
@@ -508,6 +522,7 @@ export class ViteEnvironment {
       modules,
       context,
       complete,
+      partLayers,
     );
   }
 

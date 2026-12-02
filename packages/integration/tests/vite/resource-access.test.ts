@@ -43,7 +43,9 @@ test.each([
       `
 .literal { content: ${JSON.stringify(literalFileUrl)}; }
 @utility red { color: red; background-image: url('./icon.svg'); }
-@stillwind-slot utilities;
+@layer utilities {
+  @stillwind-slot utilities;
+}
 `,
     );
     await writeFile(
