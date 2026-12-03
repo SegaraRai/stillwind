@@ -51,6 +51,12 @@ export class ViteEnvironment {
    * value.
    */
   buildOutput?: BuildOutput;
+  /**
+   * Full Vite identities of build modules whose producer import a later transform made unused,
+   * because no class name of the producer remains in their code. Chunk stylesheet selection skips
+   * these modules. Build start clears this set.
+   */
+  readonly detachedProducers = new Set<string>();
 
   /**
    * Creates isolated compilation state for a Vite environment.
@@ -172,6 +178,7 @@ export class ViteEnvironment {
       this.#inputs.clear();
       this.registry.clear();
       this.buildOutput = undefined;
+      this.detachedProducers.clear();
       await this.#designSystem.ensure(context, () => {
         this.revision++;
       });

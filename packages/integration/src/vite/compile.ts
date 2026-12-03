@@ -73,6 +73,13 @@ export interface ProducerInput {
   javascript: string;
   /** Compiler module identities referenced through style composition. */
   dependencies: string[];
+  /** Class names generated for the module's own `style()` calls. */
+  classes: string[];
+  /**
+   * Specifier of the automatic producer import that `javascript` ends with, or `undefined` when the
+   * output has no such import.
+   */
+  producerImport?: string;
   /**
    * Files without queries that the compilation read as dependencies, for example to collect type
    * facts. A development server compiles the producer again when one of them changes.
@@ -261,10 +268,11 @@ export async function compileProducer(
         prefix: "",
       }
     : finalizeModuleWithMap(output.code, false);
-  const suffix =
+  const producerImport =
     sfc || output.hasModuleCssImport || config.automatic === false
-      ? ""
-      : `\nimport ${JSON.stringify(registry.source("producer", id))};\n`;
+      ? undefined
+      : registry.source("producer", id);
+  const suffix = producerImport ? `\nimport ${JSON.stringify(producerImport)};\n` : "";
   const javascript = finalized.code + suffix;
   const sourceMap = moduleSourceMap(
     code,
@@ -292,6 +300,8 @@ export async function compileProducer(
     hasModuleCssImport: output.hasModuleCssImport,
     javascript,
     dependencies: output.compositionModules,
+    classes: output.classes.map(({ className }) => className),
+    producerImport,
     sourceDependencies,
   };
 

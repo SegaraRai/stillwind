@@ -148,6 +148,16 @@ last sublayer. Give Stillwind a layer that no other stylesheet writes to. The
 cascade compares `@scope` proximity after layer order, so scoped rules with equal
 specificity in two occurrences follow manifest order instead of proximity.
 
+Some frameworks load the unchanged text of a source file under a query and move
+code between the file and its copies in later transforms: TanStack Router
+(`tsr-split`, `tsr-shared`), React Router (`route-chunk`), SolidStart (`pick`),
+and Nuxt (`macro`). Stillwind compiles such a copy under the file's identity, so
+the file and its copies generate the same class names and share one manifest key.
+A query that also has another parameter, such as Vue's `type`, keeps its own
+identity. After all transforms, a module whose code contains none of its class
+names loses its automatic producer import, and the chunk of the copy that keeps
+the class names receives the rules.
+
 SSR uses the same manifest. `stylesheetLinks(manifest, modules)` from
 `stillwind/css` returns ordered `{id, href, order}` descriptors. Render their links in
 that order and include `data-stillwind-part` and `data-stillwind-order` when the

@@ -32,3 +32,39 @@ export function sourceModuleId(root: string, id: string): string {
   const file = cleanModuleId(id);
   return compilerModuleId(root, file) + id.slice(file.length);
 }
+
+/**
+ * Query parameters with which a framework loads the unchanged text of a source file and splits it
+ * in a later transform. Stillwind's pre transform runs before these transforms, so it receives the
+ * whole file under each of these queries.
+ *
+ * - `tsr-split` and `tsr-shared`: TanStack Router route code splitting.
+ * - `route-chunk`: React Router route module splitting.
+ * - `pick`: SolidStart route export selection.
+ * - `macro`: Nuxt page metadata extraction.
+ */
+const copyQueryParameters = new Set(["tsr-split", "tsr-shared", "route-chunk", "pick", "macro"]);
+
+/**
+ * Selects the source identity under which a framework's copy of a file is compiled.
+ *
+ * The server can render the whole file while the client renders a split copy, so the file and its
+ * copies must generate the same class names. A parameter that selects other text, such as Vue's
+ * `type`, keeps the full identity.
+ *
+ * @param id - Full Vite identity, including any query.
+ * @returns The identity without its query when the query contains at least one parameter of
+ * `copyQueryParameters` and otherwise only those parameters and `lang` hints such as `lang.tsx`.
+ * Any other identity is returned unchanged.
+ */
+export function copySourceId(id: string): string {
+  const file = cleanModuleId(id);
+  if (id[file.length] !== "?") {
+    return id;
+  }
+  const names = [...new URLSearchParams(id.slice(file.length + 1)).keys()];
+  return names.some((name) => copyQueryParameters.has(name)) &&
+    names.every((name) => copyQueryParameters.has(name) || /^lang(?:\.\w+)?$/.test(name))
+    ? file
+    : id;
+}

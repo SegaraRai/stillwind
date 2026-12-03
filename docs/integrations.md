@@ -75,7 +75,11 @@ Astro peer is required only when using this entrypoint.
 
 Stillwind's middleware inserts the styles into each HTML response before the first
 `</head>`. The development server inserts an inline `<style data-stillwind-ssr>`
-element, and production builds insert `<link rel="stylesheet">` elements. In both
+element, and production builds insert `<link rel="stylesheet">` elements. With
+`emission: "split"`, the links of a page cover only the producers that its route
+module imports statically or dynamically, such as content collection entries that
+`render()` loads. A page that `Astro.rewrite()` renders receives the links of the
+rewritten route. Pages that integrations inject receive every stylesheet. In both
 cases, the styles follow the stylesheets that Astro and other integrations place in
 `<head>`. Responses without `</head>` remain unchanged.
 

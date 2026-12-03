@@ -1,0 +1,5 @@
+---
+"@stillwind/integration": patch
+---
+
+With `emission: "split"`, Astro pages now link only the stylesheets of the producers that their route imports, instead of every stylesheet of the build. The selection includes modules that a page imports dynamically, such as content collection entries that `render()` loads. A page that `Astro.rewrite()` renders now receives the styles of the rewritten route once, instead of also receiving the styles of the original route. Pages that other integrations inject still receive every stylesheet. In TanStack Start, a route component that route code splitting moves to a separate chunk now generates the same class names on the server and the client, and its rules load with that chunk instead of with the entry on every route. SolidStart route copies that select exports with `?pick=` and Nuxt page copies with `?macro=true` also generate the class names of their file, and the keys of `stillwind-manifest.json` name SolidStart routes by their source path without the query.

@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { moduleSourceMap } from "@stillwind/host";
 import type { AstroIntegration } from "astro";
 import type { ResolvedConfig } from "vite";
 
-import { renderChunkStyles } from "../vite/chunk-styles.ts";
+import { graphParts, renderChunkStyles } from "../vite/chunk-styles.ts";
 import { createVitePlugins } from "../vite/plugin.ts";
 import {
   createViteProject,
@@ -35,7 +36,8 @@ const MARKER = '"__STILLWIND_ASTRO_STYLES_574f6dfce7c69466ab9516fb7fc6199a__"';
  * islands.
  *
  * Development SSR reads current CSS through a server bridge and embeds it in HTML. Production SSR
- * inserts links from the stylesheet manifest.
+ * inserts links from the stylesheet manifest. With split emission, each route receives the parts
+ * that the static and dynamic import graph of its entrypoint needs.
  *
  * @param config - File discovery, project selection, compiler overrides, and Vite CSS emission.
  * Omission discovers stillwind.config.* from Astro's application root when Vite is configured.
@@ -44,6 +46,8 @@ const MARKER = '"__STILLWIND_ASTRO_STYLES_574f6dfce7c69466ab9516fb7fc6199a__"';
  */
 export function stillwind(config: IntegrationConfig = {}): AstroIntegration {
   let applicationRoot: string | undefined;
+  /** Route patterns mapped to absolute entrypoint files, as `context.routePattern` names them. */
+  let routeEntries = new Map<string, string>();
 
   const project = createViteProject(config, () => applicationRoot);
   const plugins = createVitePlugins(project);
@@ -61,6 +65,19 @@ export function stillwind(config: IntegrationConfig = {}): AstroIntegration {
   return {
     name: "@stillwind/integration",
     hooks: {
+      /**
+       * Records the entrypoint file of each route for per-route stylesheet selection.
+       *
+       * @param options - Routes after Astro resolved them.
+       */
+      "astro:routes:resolved"({ routes }) {
+        routeEntries = new Map(
+          routes.map((route) => [
+            route.pattern,
+            resolve(applicationRoot ?? ".", route.entrypoint).replaceAll("\\", "/"),
+          ]),
+        );
+      },
       /**
        * Captures Astro's root and installs middleware plus Stillwind's Vite and document plugins.
        *
@@ -203,8 +220,10 @@ function escapeInlineCss(css) {
 `;
                   }
                   return `// Stillwind SSR CSS (astro)
-export async function getStyles() {
-  return ${MARKER};
+const styles = JSON.parse(${MARKER});
+
+export async function getStyles(route) {
+  return styles.routes[route] ?? styles.all;
 }
 `;
                 },
@@ -229,18 +248,36 @@ export async function getStyles() {
                     return;
                   }
 
-                  const build = generation.buildOutput(this.environment.name);
-                  const styles = (build?.manifest?.parts ?? [])
-                    .map(
-                      (part) =>
-                        `<link rel="stylesheet" href="${part.href.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}">`,
-                    )
-                    .join("");
+                  const name = this.environment.name;
+                  const manifest = generation.buildOutput(name).manifest;
+                  const links = (parts: readonly { href: string }[]) =>
+                    parts
+                      .map(
+                        (part) =>
+                          `<link rel="stylesheet" href="${part.href.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}">`,
+                      )
+                      .join("");
+                  const routes: Record<string, string> = {};
+                  if (manifest && generation.config.emission === "split") {
+                    for (const [pattern, entry] of routeEntries) {
+                      // A route whose entrypoint is not in this graph, such as an injected route
+                      // from a package, receives every part.
+                      if (this.getModuleInfo(entry)) {
+                        routes[pattern] = links(
+                          graphParts(generation, name, this, manifest, [entry], true),
+                        );
+                      }
+                    }
+                  }
+                  const styles = {
+                    routes,
+                    all: links(manifest?.parts ?? []),
+                  };
                   const index = code.indexOf(MARKER);
                   if (index < 0) {
                     this.error("Cannot locate the Astro stylesheet placeholder");
                   }
-                  const replacement = JSON.stringify(styles);
+                  const replacement = JSON.stringify(JSON.stringify(styles));
                   const output =
                     code.slice(0, index) + replacement + code.slice(index + MARKER.length);
                   return {

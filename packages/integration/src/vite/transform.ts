@@ -6,6 +6,7 @@ import { cleanModuleId, CompilationFailure, formatReport } from "@stillwind/host
 import type { Plugin } from "vite";
 
 import { readableFile } from "./file-access.ts";
+import { copySourceId } from "./module-ids.ts";
 import type { ViteProject } from "./project.ts";
 import { projectionImports } from "./projection-imports.ts";
 import { isReactRouterClientRoute } from "./react-router.ts";
@@ -136,6 +137,8 @@ export function transformHooks(
         if (options.originalSource) {
           id = cleanModuleId(id);
           code = await readFile(await readableFile(id, settings.devServerRef), "utf8");
+        } else {
+          id = copySourceId(id);
         }
         const projections = new Map<string, string>();
         for (const specifier of await projectionImports(code, id)) {

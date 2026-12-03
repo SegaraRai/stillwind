@@ -2,6 +2,7 @@ import type { Plugin } from "vite";
 
 import { buildHooks } from "./build.ts";
 import { developmentHooks } from "./development.ts";
+import { producerUsageHooks } from "./producer-usage.ts";
 import {
   createViteProject,
   type EnvironmentOwner,
@@ -32,8 +33,8 @@ export function stillwind(config: IntegrationConfig = {}): Plugin[] {
  * @param project - Project shared by all returned plugins. Its settings are initialized by the
  * compiler plugin.
  * @param transform - Ordering and source selection required by a framework's transforms.
- * @returns Plugins in compiler, development, and build order. Development and build plugins apply
- * only to their matching Vite command.
+ * @returns Plugins in compiler, development, build, and producer-usage order. Development
+ * applies only to `serve`, and build and producer usage apply only to `build`.
  */
 export function createVitePlugins(
   project: ViteProject,
@@ -146,6 +147,17 @@ export function createVitePlugins(
         return {
           name: "stillwind:build",
           ...buildHooks(project.forConfig(environment.getTopLevelConfig())),
+        };
+      },
+    },
+    {
+      name: "stillwind:producer-usage",
+      enforce: "post",
+      apply: "build",
+      applyToEnvironment(environment) {
+        return {
+          name: "stillwind:producer-usage",
+          ...producerUsageHooks(project.forConfig(environment.getTopLevelConfig())),
         };
       },
     },

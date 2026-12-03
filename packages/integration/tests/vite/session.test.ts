@@ -56,8 +56,8 @@ test("query modules retain independent CSS and deletion removes all derivatives 
       `import {style} from 'stillwind/react'; export const props = style('${utility}');`;
     writeFileSync(file, code("first"));
     await transform.call(context, code("first"), file);
-    await transform.call(context, code("second"), file + "?pick=default");
-    await transform.call(context, code("third"), file + "?tsr-shared=1");
+    await transform.call(context, code("second"), file + "?variant=a");
+    await transform.call(context, code("third"), file + "?variant=b");
     const address = server.httpServer!.address();
     if (!address || typeof address === "string") {
       expect.fail("expected HTTP address");
@@ -73,7 +73,7 @@ test("query modules retain independent CSS and deletion removes all derivatives 
     }
     const omitted = await fetch(`${origin}/__stillwind/style.css?module=other.tsx`);
     expect(await omitted.text()).not.toMatch(/width: (13|17|19)px/);
-    await transform.call(context, "export const props = {};", file + "?pick=default");
+    await transform.call(context, "export const props = {};", file + "?variant=a");
     const current = await (await fetch(`${origin}/__stillwind/style.css`)).text();
     expect(current).not.toContain("width: 17px");
     expect(current).toContain("width: 13px");

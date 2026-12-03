@@ -29,11 +29,6 @@ export default defineFixture({
       color: "rgb(170, 0, 0)",
       marginTop: "31px",
     },
-    selection: {
-      expectedFailure: {
-        reason: "The Astro integration renders links for every split occurrence on every page",
-      },
-    },
   },
   ssr: {
     status: "not-applicable",

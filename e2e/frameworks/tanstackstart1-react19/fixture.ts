@@ -35,12 +35,6 @@ export default defineFixture({
       color: "rgb(170, 0, 0)",
       marginTop: "31px",
     },
-    selection: {
-      expectedFailure: {
-        reason:
-          "Route code splitting compiles the route module twice, and every route loads the rules of the unused unsplit copy",
-      },
-    },
   },
   ssr: true,
   hydration: true,

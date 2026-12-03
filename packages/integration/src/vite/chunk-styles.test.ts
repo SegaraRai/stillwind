@@ -282,6 +282,9 @@ function fixture(base: string, output?: BuildOutput) {
           },
         ],
       ]),
+    environment: () => ({
+      detachedProducers: new Set<string>(),
+    }),
   } as unknown as ViteProject;
   const infos = new Map([
     [
