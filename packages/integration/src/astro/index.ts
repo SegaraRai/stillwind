@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { resolve } from "node:path";
+import { readFile, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { moduleSourceMap } from "@stillwind/host";
 import type { AstroIntegration } from "astro";
-import type { ResolvedConfig } from "vite";
+import type { ResolvedConfig, Rollup } from "vite";
 
 import { manifestSpecifier } from "../vite/build-share.ts";
 import { graphModules, renderChunkStyles } from "../vite/chunk-styles.ts";
@@ -33,12 +34,31 @@ const BRIDGE_ID = "@stillwind/integration/internal/astro-development";
 const MARKER = '"__STILLWIND_ASTRO_STYLES_574f6dfce7c69466ab9516fb7fc6199a__"';
 
 /**
+ * Digits of the placeholder for the manifest keys of `client:only` components. Server builds render
+ * before the client build, which alone knows the client import graph of these components. The
+ * placeholder is the JSON text of a number, so a minifier keeps it as a string literal.
+ */
+const islandDigits = "73920184657302918465";
+
+/** Matches the island placeholder string literal in any quote style. */
+const islandPattern = new RegExp(`(["'\`])${islandDigits}\\1`, "g");
+
+/** Astro compiler metadata of one `client:only` component that a module renders. */
+interface ClientOnlyComponent {
+  /** Import specifier as the module writes it. */
+  specifier: string;
+  /** URI-encoded absolute path of the component file, when the compiler resolved it. */
+  resolvedPath?: string;
+}
+
+/**
  * Creates an Astro integration that applies Stillwind CSS to server-rendered documents and client
  * islands.
  *
  * Development SSR reads current CSS through a server bridge and embeds it in HTML. Production SSR
  * inserts links from the manifest of the client build. With split emission, each route receives the
- * parts that the static and dynamic import graph of its entrypoint needs.
+ * parts that the static and dynamic import graph of its entrypoint needs, and the parts that the
+ * client import graph of its `client:only` components needs.
  *
  * @param config - File discovery, project selection, compiler overrides, and Vite CSS emission.
  * Omission discovers stillwind.config.* from Astro's application root when Vite is configured.
@@ -49,6 +69,15 @@ export function stillwind(config: IntegrationConfig = {}): AstroIntegration {
   let applicationRoot: string | undefined;
   /** Route patterns mapped to absolute entrypoint files, as `context.routePattern` names them. */
   let routeEntries = new Map<string, string>();
+  /**
+   * Vite identities of the `client:only` components of the current build, mapped to the index
+   * that server code uses for them.
+   */
+  let islands = new Map<string, number>();
+  /** Manifest keys of the client import graph of each island, by island index. */
+  let islandKeys: string[][] | undefined;
+  /** Written server files that still contain the island placeholder. */
+  let pendingIslandFiles = new Set<string>();
 
   const project = createViteProject(config, () => applicationRoot);
   // Astro links the CSS of server chunks itself, and the middleware links the client stylesheets.
@@ -72,6 +101,12 @@ export function stillwind(config: IntegrationConfig = {}): AstroIntegration {
        *
        * @param options - Routes after Astro resolved them.
        */
+      /** Starts the island records of a new build. */
+      "astro:build:start"() {
+        islands = new Map();
+        islandKeys = undefined;
+        pendingIslandFiles = new Set();
+      },
       "astro:routes:resolved"({ routes }) {
         routeEntries = new Map(
           routes.map((route) => [
@@ -224,13 +259,20 @@ function escapeInlineCss(css) {
                   return `// Stillwind SSR CSS (astro)
 import manifest from ${JSON.stringify(manifestSpecifier)};
 
-const routes = JSON.parse(${MARKER});
+const { routes, clientOnly } = JSON.parse(${MARKER});
+const islands = JSON.parse(${JSON.stringify(islandDigits)});
 
 export async function getStyles(route) {
   if (!manifest) {
     return "";
   }
-  const modules = routes[route];
+  let modules = routes[route];
+  if (modules && clientOnly[route]) {
+    // A placeholder that the client build did not replace selects every part.
+    modules = Array.isArray(islands)
+      ? [...modules, ...clientOnly[route].flatMap((index) => islands[index])]
+      : undefined;
+  }
   const selected = modules && new Set(modules.flatMap((key) => manifest.modules[key] ?? []));
   return manifest.parts
     .filter((part) => !selected || selected.has(part.id))
@@ -246,7 +288,7 @@ export async function getStyles(route) {
                  * @param chunk - Chunk whose filename identifies the generated source map.
                  * @returns Changed JavaScript and its map, or nothing when no styles need delivery.
                  */
-                renderChunk(code, chunk) {
+                async renderChunk(code, chunk) {
                   const generation = project.forConfig(this.environment.getTopLevelConfig());
 
                   if (
@@ -265,12 +307,19 @@ export async function getStyles(route) {
                   // when a request renders, because a server build can finish before the client
                   // build plans the stylesheets.
                   const routes: Record<string, string[]> = {};
+                  // Island indices of the `client:only` components that each route renders. Their
+                  // modules are not in the server graph, because the server does not render them.
+                  const clientOnly: Record<string, number[]> = {};
                   if (generation.config.emission === "split") {
                     for (const [pattern, entry] of routeEntries) {
                       // A route whose entrypoint is not in this graph, such as an injected route
                       // from a package, receives every part.
                       if (this.getModuleInfo(entry)) {
                         routes[pattern] = [...graphModules(generation, name, this, [entry], true)];
+                        const indices = await clientOnlyIslands(this, entry, islands);
+                        if (indices.length) {
+                          clientOnly[pattern] = indices;
+                        }
                       }
                     }
                   }
@@ -278,7 +327,7 @@ export async function getStyles(route) {
                   if (index < 0) {
                     this.error("Cannot locate the Astro stylesheet placeholder");
                   }
-                  const replacement = JSON.stringify(JSON.stringify(routes));
+                  const replacement = JSON.stringify(JSON.stringify({ routes, clientOnly }));
                   const output =
                     code.slice(0, index) + replacement + code.slice(index + MARKER.length);
                   return {
@@ -302,6 +351,47 @@ export async function getStyles(route) {
                     ),
                   };
                 },
+                /**
+                 * Computes the manifest keys of the client import graph of each `client:only`
+                 * component and writes them into the server files that wait for them.
+                 *
+                 * @throws If a written server file cannot be read or written.
+                 */
+                async generateBundle() {
+                  if (this.environment.name !== "client") {
+                    return;
+                  }
+                  const generation = project.forConfig(this.environment.getTopLevelConfig());
+                  islandKeys = [...islands.keys()].map((id) => [
+                    ...graphModules(generation, "client", this, [id]),
+                  ]);
+                  const files = [...pendingIslandFiles];
+                  pendingIslandFiles = new Set();
+                  await Promise.all(files.map((file) => replaceIslandsInFile(file, islandKeys!)));
+                },
+                /**
+                 * Records written server files that still contain the island placeholder, or
+                 * updates them when the client build has already computed the island keys.
+                 *
+                 * @param options - Output options that name the written directory.
+                 * @param bundle - Written chunks and assets.
+                 * @throws If an immediate update cannot read or write a file.
+                 */
+                async writeBundle(options, bundle) {
+                  if (this.environment.name === "client" || !options.dir) {
+                    return;
+                  }
+                  for (const item of Object.values(bundle)) {
+                    if (item.type === "chunk" && item.code.includes(islandDigits)) {
+                      const file = join(options.dir, item.fileName);
+                      if (islandKeys) {
+                        await replaceIslandsInFile(file, islandKeys);
+                      } else {
+                        pendingIslandFiles.add(file);
+                      }
+                    }
+                  }
+                },
               },
             ],
           },
@@ -309,4 +399,61 @@ export async function getStyles(route) {
       },
     },
   };
+}
+
+/**
+ * Collects the `client:only` components that the server graph of a route renders.
+ *
+ * @param context - Server build context with the module graph and resolution.
+ * @param entry - Absolute entrypoint file of the route.
+ * @param islands - Island indices by Vite identity. New components receive the next index.
+ * @returns Island indices of the route in ascending order, without duplicates.
+ */
+async function clientOnlyIslands(
+  context: Pick<Rollup.PluginContext, "getModuleInfo" | "resolve">,
+  entry: string,
+  islands: Map<string, number>,
+): Promise<number[]> {
+  const graph = new Set([entry]);
+  const indices = new Set<number>();
+  for (const id of graph) {
+    const info = context.getModuleInfo(id);
+    for (const dependency of [
+      ...(info?.importedIds ?? []),
+      ...(info?.dynamicallyImportedIds ?? []),
+    ]) {
+      graph.add(dependency);
+    }
+    const components: ClientOnlyComponent[] = info?.meta.astro?.clientOnlyComponents ?? [];
+    for (const component of components) {
+      const resolved = await context.resolve(component.specifier, id);
+      const island = resolved?.id ?? (component.resolvedPath && decodeURI(component.resolvedPath));
+      if (!island) {
+        continue;
+      }
+      let index = islands.get(island);
+      if (index === undefined) {
+        index = islands.size;
+        islands.set(island, index);
+      }
+      indices.add(index);
+    }
+  }
+  return [...indices].sort((left, right) => left - right);
+}
+
+/**
+ * Replaces the island placeholder in a written server file.
+ *
+ * @param file - Absolute path of a file that a server build wrote.
+ * @param keys - Manifest keys of each island, by island index.
+ * @returns A promise that resolves after the file is written, or at once when it no longer contains
+ * the placeholder.
+ * @throws If the file cannot be read or written.
+ */
+async function replaceIslandsInFile(file: string, keys: string[][]) {
+  const code = await readFile(file, "utf8");
+  if (code.includes(islandDigits)) {
+    await writeFile(file, code.replace(islandPattern, JSON.stringify(JSON.stringify(keys))));
+  }
 }

@@ -78,7 +78,9 @@ Stillwind's middleware inserts the styles into each HTML response before the fir
 element, and production builds insert `<link rel="stylesheet">` elements. With
 `emission: "split"`, the links of a page cover only the producers that its route
 module imports statically or dynamically, such as content collection entries that
-`render()` loads. A page that `Astro.rewrite()` renders receives the links of the
+`render()` loads. The links also cover the `client:only` components of the page and
+the modules that they import statically in the browser, although the server does not
+import these components. A page that `Astro.rewrite()` renders receives the links of the
 rewritten route. Pages that integrations inject receive every stylesheet. In both
 cases, the styles follow the stylesheets that Astro and other integrations place in
 `<head>`. Responses without `</head>` remain unchanged.
