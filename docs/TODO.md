@@ -515,9 +515,6 @@ SolidStart, TanStack Start, and Astro. These gaps remain:
 
 - Astro `client:only` components are not in the SSR graph of their page, so the
   page links omit their occurrences until the client loader adds them.
-- Request count. Each stylesheet repeats the license banners, and a trailing
-  `@layer properties;` statement can take a request of its own. Measure the
-  request count and size of a real application before merging small stylesheets.
 - webpack, Rspack, Rsbuild, Next.js, and Gatsby emit one stylesheet. Decide
   whether these hosts need split emission.
 - Coverage. The common split route contract runs in the SvelteKit 2, Nuxt,

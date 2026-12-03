@@ -52,6 +52,9 @@ pub(crate) struct PlannedFragment {
     /// Producers whose source ranges contribute to the fragment. Empty means shared
     /// support.
     pub owners: BTreeSet<ModuleId>,
+    /// Whether [`layer_fragments`] moved the rule into a part sublayer. Hosts may link
+    /// such a fragment at any position after the statement that orders the sublayers.
+    pub layered: bool,
 }
 
 /// Moves the rules of the utilities layer into sublayers for each part and cascade
@@ -108,6 +111,7 @@ pub(crate) fn layer_fragments(
             rule: LeanString::new(),
             slot,
             owners: BTreeSet::new(),
+            layered: false,
         },
     );
     inside.insert(first, false);
@@ -148,6 +152,7 @@ pub(crate) fn layer_fragments(
         let mut keys = BTreeSet::new();
         for index in run.filter(|index| inside[*index]) {
             keys.extend(layer_fragment(&mut fragments[index], path.len(), &part)?);
+            fragments[index].layered = true;
         }
         for key in keys {
             buckets.entry(key).or_default().push(part.clone());
@@ -384,6 +389,7 @@ mod tests {
                     rule,
                     slot: if utilities { slot } else { 0 },
                     owners,
+                    layered: false,
                 }
             })
             .collect()
@@ -438,6 +444,13 @@ mod tests {
         );
         let at = fragments[2].range.start;
         assert!(fragments[1].owners.is_empty() && fragments[1].range == (at..at));
+        assert_eq!(
+            fragments
+                .iter()
+                .map(|fragment| fragment.layered)
+                .collect::<Vec<_>>(),
+            [false, false, true, true, true, true]
+        );
     }
 
     #[test]

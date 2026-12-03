@@ -42,7 +42,8 @@ pub enum StylesheetPlanError {
     /// current plan.
     #[error("The latest design-system load failed; retained CSS is not a current output plan")]
     FailedDesignSystemLoad,
-    /// Rendering failed, retaining generator rejection records collected before the failure.
+    /// Rendering failed, retaining generator rejection records collected before the
+    /// failure.
     #[error("{0}")]
     Stylesheet(#[from] StylesheetRenderError),
 }
@@ -93,7 +94,8 @@ pub struct StylesheetPlan {
     /// The rendered CSS text. With [`StylesheetSelection::part_layers`] on a document
     /// plan, it joins the layered [`StylesheetPlan::parts`].
     pub css: String,
-    /// Development fallbacks observed while rendering the reference and optimized outputs.
+    /// Development fallbacks observed while rendering the reference and optimized
+    /// outputs.
     pub rejected_names: Vec<RejectedIdentifier>,
     /// Coverage claim carried over from the selection.
     pub coverage: StylesheetCoverage,
@@ -117,8 +119,14 @@ pub struct StylesheetPart {
     pub slot: usize,
     /// Zero-based occurrence index for this template slot and producer set.
     pub sequence: usize,
-    /// Producers whose source ranges contribute to this fragment. Empty means shared support.
+    /// Producers whose source ranges contribute to this fragment. Empty means shared
+    /// support.
     pub producers: BTreeSet<ModuleId>,
+    /// Whether the fragment's rule is in a part sublayer of the utilities layer. The
+    /// statement that orders the sublayers fixes its cascade, so hosts may link it at
+    /// any position after that statement and in the same stylesheet as other such
+    /// fragments.
+    pub layered: bool,
     /// Content identity, suitable for an immutable fragment cache.
     pub key: Fingerprint,
     /// CSS for this occurrence, including its complete enclosing context.
@@ -785,6 +793,7 @@ fn stylesheet_parts(
                 wrappers: fragment.wrappers,
                 slot,
                 owners,
+                layered: false,
             }
         })
         .collect();
@@ -800,6 +809,7 @@ fn stylesheet_parts(
                 rule,
                 slot,
                 owners,
+                layered,
                 ..
             } = fragment;
             let sequence = sequences.entry((slot, owners.clone())).or_insert(0);
@@ -841,6 +851,7 @@ fn stylesheet_parts(
                 key: Fingerprint::of(identity),
                 css: css.into(),
                 producers: owners,
+                layered,
                 slot,
                 sequence: *sequence,
             };

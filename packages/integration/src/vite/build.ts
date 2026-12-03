@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 
 import { decodeCssSourceMap, finalizeCss } from "@stillwind/host";
-import type { Plugin } from "vite";
+import type { Plugin, Rollup } from "vite";
 
 import { emitBuildCss, emitBuildResources } from "./build-assets.ts";
 import {
@@ -12,7 +12,7 @@ import {
   startBuildShare,
 } from "./build-share.ts";
 import { graphModules, renderChunkStyles } from "./chunk-styles.ts";
-import { partitionStylesheet } from "./emission.ts";
+import { packStylesheet, partitionStylesheet } from "./emission.ts";
 import { manifestKey, producerPrefix, projectionPrefix, runtimeId } from "./module-ids.ts";
 import type { ViteProject } from "./project.ts";
 import { resolveResources } from "./resources.ts";
@@ -278,6 +278,31 @@ export function buildHooks(
           modules,
         };
       } else {
+        const partitions = partitionStylesheet(plan.rawParts);
+        const dependencies = new Map(
+          [...inputs(name).values()].map((input) => [input.moduleId, input.dependencies]),
+        );
+        // Partition indices that each producer needs, and that each manifest key needs.
+        const needs = new Map<string, number[]>();
+        const keyNeeds = new Map<string, Set<number>>();
+        for (const producer of plan.producers) {
+          const closure = new Set([producer.module]);
+          for (const module of closure) {
+            for (const dependency of dependencies.get(module) ?? []) {
+              closure.add(dependency);
+            }
+          }
+          const indices = partitions.flatMap((partition, index) =>
+            partition.producers.length === 0 ||
+            partition.producers.some((owner) => closure.has(owner))
+              ? [index]
+              : [],
+          );
+          needs.set(producer.module, indices);
+          const key = manifestKey(producer.module);
+          keyNeeds.set(key, new Set([...(keyNeeds.get(key) ?? []), ...indices]));
+        }
+        const grouped = packStylesheet(partitions, loadSignatures(project, name, this, keyNeeds));
         const references = new Map<string, string>();
         const parts: {
           /** Occurrence identity preserving partition position even when content shares an asset. */
@@ -285,8 +310,7 @@ export function buildHooks(
           /** Public URL of the emitted partition asset. */
           href: string;
         }[] = [];
-        const partitions = partitionStylesheet(plan.rawParts);
-        for (const [index, part] of partitions.entries()) {
+        for (const [index, part] of grouped.parts.entries()) {
           let reference = references.get(part.key);
           if (!reference) {
             const mapped = settings.sourceMaps
@@ -309,28 +333,13 @@ export function buildHooks(
             href: href(reference),
           });
         }
-        const dependencies = new Map(
-          [...inputs(name).values()].map((input) => [input.moduleId, input.dependencies]),
-        );
         const order = new Map(parts.map((part, index) => [part.id, index]));
         const modules: Record<string, string[]> = {};
         for (const producer of plan.producers) {
-          const closure = new Set([producer.module]);
-          for (const module of closure) {
-            for (const dependency of dependencies.get(module) ?? []) {
-              closure.add(dependency);
-            }
-          }
           addModule(
             modules,
             producer.module,
-            parts
-              .filter(
-                (_, index) =>
-                  partitions[index].producers.length === 0 ||
-                  partitions[index].producers.some((owner) => closure.has(owner)),
-              )
-              .map((part) => part.id),
+            needs.get(producer.module)!.map((index) => parts[grouped.positions[index]!]!.id),
             order,
           );
         }
@@ -419,5 +428,71 @@ export function buildHooks(
         }
       }
     },
+  };
+}
+
+/**
+ * Describes for each partition the client entries whose loads select it.
+ *
+ * A static entry loads its static import graph on each page that runs it, so a partition that a
+ * static entry selects is described by the static entries that select it. Other partitions are
+ * described by the dynamically imported modules that select them. A dynamic import that more than
+ * one module reaches can then load a group member whose other members it does not need.
+ *
+ * @param project - Project whose environment records producer inputs and generated modules.
+ * @param name - Vite environment name, or `undefined` for `client`.
+ * @param context - Build context after module parsing, with the complete module graph.
+ * @param needs - Manifest keys mapped to the partition indices that they need.
+ * @returns A function for `packStylesheet` that returns `undefined` for partitions that no
+ * entry selects, such as partitions of producers that only server code imports.
+ */
+function loadSignatures(
+  project: ViteProject,
+  name: string | undefined,
+  context: Pick<Rollup.PluginContext, "getModuleIds" | "getModuleInfo">,
+  needs: ReadonlyMap<string, ReadonlySet<number>>,
+) {
+  const staticEntries: string[] = [];
+  const dynamicEntries = new Set<string>();
+  for (const id of context.getModuleIds()) {
+    const info = context.getModuleInfo(id);
+    if (info?.isEntry) {
+      staticEntries.push(id);
+    }
+    for (const dependency of info?.dynamicallyImportedIds ?? []) {
+      dynamicEntries.add(dependency);
+    }
+  }
+  /**
+   * Maps each partition index to the positions of the entries that select it.
+   *
+   * @param entries - Module IDs whose static import graphs are loads.
+   * @returns Entry positions in ascending order for each selected partition index.
+   */
+  const selections = (entries: readonly string[]) => {
+    const selected = new Map<number, number[]>();
+    for (const [position, entry] of entries.entries()) {
+      const indices = new Set<number>();
+      for (const key of graphModules(project, name, context, [entry])) {
+        for (const index of needs.get(key) ?? []) {
+          indices.add(index);
+        }
+      }
+      for (const index of indices) {
+        selected.set(index, [...(selected.get(index) ?? []), position]);
+      }
+    }
+    return selected;
+  };
+  const byStatic = selections(staticEntries);
+  const statics = new Set(staticEntries);
+  const byDynamic = selections([...dynamicEntries].filter((id) => !statics.has(id)));
+  return (index: number) => {
+    const entries = byStatic.get(index);
+    if (entries) {
+      return `s${entries.join(",")}`;
+    }
+    const dynamic = byDynamic.get(index);
+    return dynamic ? `d${dynamic.join(",")}` : undefined;
   };
 }

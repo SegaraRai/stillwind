@@ -2368,6 +2368,12 @@ export interface NativeStylesheetPart {
   sequence: number
   /** Producer paths contributing to this occurrence; empty for shared support. */
   producers: Array<string>
+  /**
+   * Whether the rule is in a part sublayer of the utilities layer. A host may link it
+   * at any position after the shared statement that orders the sublayers, and in one
+   * stylesheet with other layered occurrences.
+   */
+  layered: boolean
   /** Content fingerprint. */
   key: string
   /** Complete CSS including enclosing context. */

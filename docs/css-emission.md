@@ -139,6 +139,19 @@ that uses the sublayers. A sublayer name comes from the content of its
 occurrence, so the file of an occurrence changes only when its content changes.
 Development output uses the same sublayers.
 
+Because the statement fixes the cascade of the sublayers, a production build packs
+occurrences into fewer stylesheets. The manifest lists the occurrences outside the
+sublayers first, in cascade order, and joins adjacent ones that the same producers
+need, such as the common support before and after the utilities. The occurrences
+in sublayers follow. The build joins those that the same client entries load into
+one occurrence: the static entries that load an occurrence when one of them loads,
+or otherwise the dynamically imported modules that load it. An occurrence that no
+client entry loads, such as one of a producer that only server code imports, keeps
+its own stylesheet. A page that needs one member of a joined occurrence loads the
+whole occurrence, so it can load utility rules that it does not use, for example
+when server code renders a component of an island without the island. Development
+output keeps one stylesheet for each occurrence.
+
 A split build fails with `SW14009` when a utilities slot is not inside a named
 cascade layer, or when repeated utilities slots are inside different layers. It
 fails with `SW14010` when the stylesheet declares a layer inside the utilities

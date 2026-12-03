@@ -277,6 +277,7 @@ impl NativeStylesheetPlan {
                             .into_iter()
                             .map(|module| module.into_string().into())
                             .collect(),
+                        layered: part.layered,
                     })
                 })
                 .collect::<napi::Result<_>>()?,
@@ -325,6 +326,10 @@ pub struct NativeStylesheetPart {
     /// Producer paths contributing to this occurrence; empty for shared support.
     #[napi(ts_type = "Array<string>")]
     pub producers: Vec<NativeText>,
+    /// Whether the rule is in a part sublayer of the utilities layer. A host may link it
+    /// at any position after the shared statement that orders the sublayers, and in one
+    /// stylesheet with other layered occurrences.
+    pub layered: bool,
     /// Content fingerprint.
     #[napi(ts_type = "string")]
     pub key: NativeText,

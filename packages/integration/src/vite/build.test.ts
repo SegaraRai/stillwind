@@ -93,6 +93,7 @@ function buildFixture(emission: "single" | "split") {
     key,
     css,
     producers: [owner],
+    layered: false,
     banners: [],
     slot: 0,
     sequence: 0,

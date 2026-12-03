@@ -476,7 +476,9 @@ emission needs `@stillwind-slot utilities;` inside a named cascade layer, as
 `stillwind` places it in `utilities`. Each partition then gets its own sublayers
 of that layer, grouped by specificity, so the styles do not depend on the order
 in which the framework links the partitions. Rules that other stylesheets write
-directly in the same layer win over every partition.
+directly in the same layer win over every partition. A production build joins the
+utility rules of producers that the same client entries load into one stylesheet,
+so a page needs few requests.
 
 For advanced options, browser target inheritance, and host-specific contracts,
 see the [integration contract on GitHub](https://github.com/SegaraRai/stillwind/blob/main/docs/integrations.md).
