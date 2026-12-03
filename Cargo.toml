@@ -61,3 +61,12 @@ must_use_candidate = "allow"
 
 [workspace.lints.rustdoc]
 private_intra_doc_links = "allow"
+
+# Full debug information gives every test and build-script binary a large PDB file on
+# Windows. Line tables keep file and line numbers in backtraces, and dependencies keep
+# no debug information.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
