@@ -136,7 +136,9 @@ export interface Fixture extends FixtureManifest {
    * A second route for split CSS delivery checks in production builds of the listed profiles,
    * which must build with `emission: "split"`. `link` is a selector on the main page that opens
    * the route by client navigation. `selection` declares an expected failure of the check that
-   * server HTML for the main page omits the route's generated rules.
+   * server HTML for the main page omits the route's generated rules. `clientOnly` names an element
+   * of the route that only the browser renders, such as an Astro `client:only` component. The
+   * stylesheets of the route's server HTML must already contain the rules of its expected CSS.
    */
   splitRoute?: {
     profiles: string[];
@@ -146,6 +148,10 @@ export interface Fixture extends FixtureManifest {
     css: Record<string, string>;
     selection?: {
       expectedFailure: ExpectedFailure;
+    };
+    clientOnly?: {
+      target: string;
+      css: Record<string, string>;
     };
   };
   production?: boolean;
@@ -240,6 +246,9 @@ export function defineFixture(fixture: Fixture): Fixture {
     }
     if (!Object.keys(fixture.splitRoute.css).length) {
       throw new Error("A split route requires a CSS expectation");
+    }
+    if (fixture.splitRoute.clientOnly && !Object.keys(fixture.splitRoute.clientOnly.css).length) {
+      throw new Error("A client-only split element requires a CSS expectation");
     }
     if (fixture.splitRoute.selection) {
       failureReason(fixture.splitRoute.selection.expectedFailure);

@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/solid-router";
+import { createFileRoute, Link } from "@tanstack/solid-router";
 import { createSignal, onMount } from "solid-js";
 import { style } from "stillwind/solid";
 
@@ -42,6 +42,9 @@ function Home() {
       <button data-testid="main-toggle" onClick={() => setPhase((phase() + 1) % 3)}>
         Condition
       </button>
+      <Link data-testid="split-link" to="/split">
+        Split route
+      </Link>
     </>
   );
 }

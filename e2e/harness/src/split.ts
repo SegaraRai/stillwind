@@ -1,4 +1,4 @@
-import type { Page } from "playwright";
+import type { Browser, Page } from "playwright";
 import { expect } from "vite-plus/test";
 
 import type { FixtureApplication } from "./application.ts";
@@ -17,12 +17,19 @@ export function splitContracts(app: FixtureApplication, route: SplitRoute) {
     /**
      * Server HTML for the main page omits the generated rules of the second route, which the
      * route's own server HTML applies. Rules with the route's expected declarations count as the
-     * route's rules under any class name.
+     * route's rules under any class name. The route's server HTML also links the rules of the
+     * element that only the browser renders, before any script runs.
      */
     serverSelection: async () => {
       const page = await app.open(false);
       await app.navigate(page, route.path);
       await expectCss(page, route.target, route.css);
+      if (route.clientOnly) {
+        expect(
+          await routeRules(page, [], route.clientOnly.css),
+          "The route's server HTML needs the rules of its client-only element",
+        ).not.toEqual([]);
+      }
       const classes = await page
         .locator(route.target)
         .evaluate((element) => [...element.classList].filter((name) => name.startsWith("sw_")));
@@ -41,9 +48,44 @@ export function splitContracts(app: FixtureApplication, route: SplitRoute) {
       await expect.poll(() => linkProblems(page)).toEqual([]);
       await page.locator(route.link).click();
       await expectCss(page, route.target, route.css);
+      if (route.clientOnly) {
+        await expectCss(page, route.clientOnly.target, route.clientOnly.css);
+      }
       await expect.poll(() => linkProblems(page)).toEqual([]);
     },
   };
+}
+
+/**
+ * Checks the stylesheet selection of server HTML for a production build with split emission, with
+ * scripts disabled: the main page omits the rules of a second route, and the second route applies
+ * them.
+ *
+ * @param browser - Browser that opens a new context without JavaScript.
+ * @param home - URL of the main page.
+ * @param route - URL of the second route.
+ * @param target - Selector of an element on the second route.
+ * @param css - Computed values that the element receives only from rules of the second route.
+ */
+export async function expectSplitServerSelection(
+  browser: Browser,
+  home: string,
+  route: string,
+  target: string,
+  css: Record<string, string>,
+): Promise<void> {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  try {
+    const page = await context.newPage();
+    await page.goto(home);
+    expect(await routeRules(page, [], css), "Main page server HTML has second route rules").toEqual(
+      [],
+    );
+    await page.goto(route);
+    await expectCss(page, target, css);
+  } finally {
+    await context.close();
+  }
 }
 
 /**
@@ -95,7 +137,7 @@ async function routeRules(
  * share its URL with another tagged link, but an untagged link must not share the URL of any other
  * link.
  */
-async function linkProblems(page: Page): Promise<string[]> {
+export async function linkProblems(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const problems: string[] = [];
     const links = [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')];

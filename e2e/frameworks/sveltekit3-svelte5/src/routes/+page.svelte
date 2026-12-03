@@ -31,3 +31,4 @@
   Active
 </div>
 <button data-testid="main-toggle" onclick={() => (phase = (phase + 1) % 3)}>Condition</button>
+<a data-testid="split-link" href="/split">Split route</a>

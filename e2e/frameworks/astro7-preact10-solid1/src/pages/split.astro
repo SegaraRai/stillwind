@@ -1,0 +1,18 @@
+---
+import { style } from "stillwind/astro";
+
+import SplitIsland from "../components/preact/SplitIsland";
+---
+
+<html lang="en">
+  <head>
+    <link rel="icon" href="data:," />
+    <title>Stillwind Astro split route</title>
+  </head>
+  <body>
+    <div data-testid="split-route" {...style("m-[31px] text-[#aa0000]")}>
+      Split route
+    </div>
+    <SplitIsland client:only="preact" />
+  </body>
+</html>

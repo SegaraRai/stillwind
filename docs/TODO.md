@@ -511,13 +511,8 @@ Sources: [CSS ordering](../packages/core/docs/concepts/css-ordering.md),
 ## Split emission in frameworks
 
 `emission: "split"` selects stylesheets per route in SvelteKit, Nuxt, React Router,
-SolidStart, TanStack Start, and Astro. These gaps remain:
-
-- webpack, Rspack, Rsbuild, Next.js, and Gatsby emit one stylesheet. Decide
-  whether these hosts need split emission.
-- Coverage. The common split route contract runs in the SvelteKit 2, Nuxt,
-  TanStack Start React, and Astro plain fixtures. React Router and SolidStart
-  build with split emission but run production checks in their own suites.
+SolidStart, TanStack Start, and Astro. webpack, Rspack, Rsbuild, Next.js, and
+Gatsby emit one stylesheet. Decide whether these hosts need split emission.
 
 Sources: [chunk loader](../packages/integration/src/vite/chunk-styles.ts),
 [Astro integration](../packages/integration/src/astro/index.ts),

@@ -3,12 +3,25 @@ import path from "node:path";
 
 import { expectCss, expectClassName } from "@stillwind-internal/e2e-harness/browser";
 import { verifyMacroSourceMap } from "@stillwind-internal/e2e-harness/source-map";
+import { expectSplitServerSelection, linkProblems } from "@stillwind-internal/e2e-harness/split";
 import { type Page } from "playwright";
 import { expect } from "vite-plus/test";
 
 import type { ReactRouterApplication } from "./react-router-application.ts";
 
-async function verify(app: ReactRouterApplication, page: Page, color: string) {
+/**
+ * Checks SSR, hydration, reactive styles, and client navigation to the lazy route.
+ *
+ * @param production - Whether the application runs a production build, which uses split emission.
+ * Server HTML then links only the stylesheets of its route, and the document keeps one ordered
+ * link for each split occurrence.
+ */
+async function verify(app: ReactRouterApplication, page: Page, color: string, production = false) {
+  if (production) {
+    await expectSplitServerSelection(app.browser, app.url, app.url + "/lazy", "#lazy", {
+      color: "rgb(90, 80, 70)",
+    });
+  }
   const noJs = await app.browser.newContext({ javaScriptEnabled: false });
   try {
     const initial = await noJs.newPage();
@@ -43,6 +56,9 @@ async function verify(app: ReactRouterApplication, page: Page, color: string) {
   await page.locator("#link").click();
   await page.locator("#lazy").waitFor();
   await expectCss(page, "#lazy", { color: "rgb(90, 80, 70)" });
+  if (production) {
+    await expect.poll(() => linkProblems(page)).toEqual([]);
+  }
   const lazyClass = await page.locator("#lazy").getAttribute("class");
   expect(
     !initialCss.includes(`.${lazyClass}`),
@@ -123,7 +139,7 @@ export async function expectProduction(
     'style("brand")',
   );
   await app.serve();
-  await verify(app, app.page, "rgb(44, 55, 66)");
+  await verify(app, app.page, "rgb(44, 55, 66)", true);
   app.results.checks.push({
     name: `${temperature}-production-ssr-hydration-navigation`,
     passed: true,

@@ -3,12 +3,25 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { expectCss, expectClassName } from "@stillwind-internal/e2e-harness/browser";
 import { verifyMacroSourceMap } from "@stillwind-internal/e2e-harness/source-map";
+import { expectSplitServerSelection, linkProblems } from "@stillwind-internal/e2e-harness/split";
 import { type Page } from "playwright";
 import { expect } from "vite-plus/test";
 
 import type { SolidstartApplication } from "./solidstart-application.ts";
 
-async function verify(app: SolidstartApplication, page: Page, color: string) {
+/**
+ * Checks SSR, hydration, reactive styles, and client navigation to the lazy route.
+ *
+ * @param production - Whether the application runs a production build, which uses split emission.
+ * Server HTML then links only the stylesheets of its route, and the document keeps one ordered
+ * link for each split occurrence.
+ */
+async function verify(app: SolidstartApplication, page: Page, color: string, production = false) {
+  if (production) {
+    await expectSplitServerSelection(app.browser, app.url, app.url + "/lazy", "#lazy", {
+      color: "rgb(90, 80, 70)",
+    });
+  }
   const ssr = await app.browser.newContext({ javaScriptEnabled: false });
   try {
     const initial = await ssr.newPage();
@@ -39,6 +52,9 @@ async function verify(app: SolidstartApplication, page: Page, color: string) {
   await page.locator("#link").click();
   await page.locator("#lazy").waitFor();
   await expectCss(page, "#lazy", { color: "rgb(90, 80, 70)" });
+  if (production) {
+    await expect.poll(() => linkProblems(page)).toEqual([]);
+  }
   expect(
     !initialCss.includes("." + (await page.locator("#lazy").getAttribute("class"))),
   ).toBeTruthy();
@@ -89,7 +105,7 @@ export async function expectProduction(
     'style("brand")',
   );
   await app.serve();
-  await verify(app, app.page, "rgb(44, 55, 66)");
+  await verify(app, app.page, "rgb(44, 55, 66)", true);
   app.results.checks.push({
     name: `${temperature}-ssr-hydration-reactivity-lazy-navigation`,
     passed: true,
