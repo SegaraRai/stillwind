@@ -120,23 +120,33 @@ outside the utilities layer can share one file.
 The cascade of the utilities layer does not depend on the order of the links.
 The utilities layer is the named cascade layer that encloses
 `@stillwind-slot utilities;`. Split emission moves every rule of that layer into
-sublayers, one pair for each occurrence: one sublayer for normal declarations and
-one for important declarations. The first occurrence with rules in the layer is
-common support and starts with one `@layer` statement. The statement orders the
-pairs in manifest order and lists the important sublayers in reverse, so a later
-occurrence wins for both kinds of declaration. Each chunk lists the common
-occurrences before its own, so a host that renders the links of each chunk in
-that order places the statement before every occurrence that uses the sublayers.
-A sublayer name comes from the content of its occurrence, so the file of an
-occurrence changes only when its content changes. Development output uses the
-same sublayers.
+sublayers. Layer order takes precedence over specificity, so the layer first has
+one bucket for each importance and specificity of its declarations, such as
+`n0-1-0` for normal declarations with one class or `i0-2-0` for important
+declarations with two. Each bucket has one sublayer for each occurrence that has
+declarations of that kind. A rule whose declarations have several keys, such as a
+selector list with branches of different specificities or a rule with important
+declarations, is split into one copy for each key. The first occurrence with rules
+in the layer is common support and starts with one `@layer` statement. The
+statement orders the normal buckets from the lowest to the highest specificity and
+the important buckets from the highest to the lowest. It orders the occurrences in
+each normal bucket in manifest order and the occurrences in each important bucket
+in reverse. A more specific declaration then wins over a less specific one, and a
+later occurrence wins between equal specificities, as in one stylesheet. Each
+chunk lists the common occurrences before its own, so a host that renders the
+links of each chunk in that order places the statement before every occurrence
+that uses the sublayers. A sublayer name comes from the content of its
+occurrence, so the file of an occurrence changes only when its content changes.
+Development output uses the same sublayers.
 
 A split build fails with `SW14009` when a utilities slot is not inside a named
 cascade layer, or when repeated utilities slots are inside different layers. It
 fails with `SW14010` when the stylesheet declares a layer inside the utilities
 layer. Rules that other stylesheets write directly
 in the utilities layer win over every occurrence, because they form the implicit
-last sublayer. Give Stillwind a layer that no other stylesheet writes to.
+last sublayer. Give Stillwind a layer that no other stylesheet writes to. The
+cascade compares `@scope` proximity after layer order, so scoped rules with equal
+specificity in two occurrences follow manifest order instead of proximity.
 
 SSR uses the same manifest. `stylesheetLinks(manifest, modules)` from
 `stillwind/css` returns ordered `{id, href, order}` descriptors. Render their links in

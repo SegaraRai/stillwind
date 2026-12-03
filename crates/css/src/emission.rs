@@ -4,14 +4,18 @@
 //! whose property effects are understood. Conditional and registration rules remain
 //! barriers. [`CssRule::parse`] records source ranges, [`optimize_rules`] merges and
 //! schedules rules, [`stylesheet_fragments`] splits transportable fragments, and
-//! [`split_importance`] separates normal and important declarations.
+//! [`split_cascade`] separates declarations by importance and specificity.
 
+use std::collections::BTreeMap;
 use std::ops::Range;
 
 use cssparser::{ParseError, Parser, Token};
 use lean_string::{LeanStr, LeanString, ToLeanStr, ToLeanString};
 
-use crate::{csswg_formal_syntax, declaration_ranges, properties_interfere};
+use crate::{
+    NestingContext, Specificity, csswg_formal_syntax, declaration_ranges, parse_scope_prelude,
+    properties_interfere, selector_list_branches, selector_specificities,
+};
 
 /// One rule occurrence in a stylesheet, independent of its content identity.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -326,55 +330,122 @@ pub fn wrap_rule(wrappers: &[impl AsRef<str>], rule: &str) -> LeanString {
     text
 }
 
-/// The rules of one fragment, separated by declaration importance.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct ImportanceSplit {
-    /// The rules with their normal declarations, or `None` when nothing remains.
-    pub normal: Option<LeanString>,
-    /// The rules with their `!important` declarations, or `None` when there are none.
-    pub important: Option<LeanString>,
+/// The cascade precedence that every declaration of one [`CascadeCopy`] shares, apart
+/// from its layer and source order.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct CascadeKey {
+    /// Whether the declarations are `!important`.
+    pub important: bool,
+    /// Specificity of the selector that applies the declarations.
+    pub specificity: Specificity,
 }
 
-/// Separates the normal and important declarations of `css` into two copies of its
-/// rules.
+/// A copy of the rules of a fragment that keeps only the declarations of one
+/// [`CascadeKey`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CascadeCopy {
+    /// Importance and specificity of every declaration in the copy.
+    pub key: CascadeKey,
+    /// The rules of the copy, with the enclosing groups and selectors that the
+    /// declarations need.
+    pub css: LeanString,
+}
+
+/// Separates the declarations of `css` into one copy of its rules for each importance
+/// and specificity, ordered by [`CascadeKey`].
 ///
 /// Style rules and the groups `@media`, `@supports`, `@container`, `@layer`, `@scope`,
 /// and `@starting-style` are split at every nesting depth. Each copy keeps the order of
 /// its own declarations and nested rules, and omits a rule whose block becomes empty.
-/// Other at-rules, such as `@keyframes`, stay whole in the normal copy, because
-/// importance does not take part in their cascade. When no declaration is important,
-/// the normal copy is `css` unchanged.
+/// When the branches of a selector list have different specificities, the declarations
+/// of the rule move to rules with the branches of each specificity, while nested style
+/// rules keep the complete list, because `&` refers to all branches. A nested style
+/// rule adds the largest specificity of its parent list for `&`, and a declaration
+/// directly in `@scope` has zero specificity. Other at-rules, such as `@keyframes`,
+/// stay whole in the normal copy with zero specificity, because importance and
+/// specificity do not take part in their cascade. When every declaration has one key,
+/// the only copy is `css` unchanged.
 ///
 /// # Errors
 ///
 /// Returns the start byte of the block contents if nested-block parsing fails.
-pub fn split_importance(css: &str) -> Result<ImportanceSplit, usize> {
-    let unchanged = || ImportanceSplit {
-        normal: Some(css.into()),
-        important: None,
-    };
-    if !css.contains('!') {
-        return Ok(unchanged());
+pub fn split_cascade(css: &str) -> Result<Vec<CascadeCopy>, usize> {
+    let mut pieces = Vec::new();
+    cascade_pieces(
+        css,
+        &CascadeContext::default(),
+        &mut Vec::new(),
+        0,
+        &mut pieces,
+    )?;
+    let mut copies: BTreeMap<CascadeKey, (LeanString, Vec<LeanString>)> = BTreeMap::new();
+    for piece in pieces {
+        let (output, open) = copies.entry(piece.key).or_default();
+        let common = open
+            .iter()
+            .zip(&piece.path)
+            .take_while(|(open, next)| open == next)
+            .count();
+        for _ in common..open.len() {
+            output.push('}');
+        }
+        open.truncate(common);
+        for header in &piece.path[common..] {
+            output.push_str(header);
+            output.push('{');
+            open.push(header.clone());
+        }
+        output.push_str(&piece.text);
     }
-    let (normal, important) = split_rules(css, false, 0)?;
-    if important.trim().is_empty() {
-        return Ok(unchanged());
+    if copies.len() <= 1 {
+        let key = copies.keys().next().copied().unwrap_or_default();
+        return Ok(vec![CascadeCopy {
+            key,
+            css: css.into(),
+        }]);
     }
-    Ok(ImportanceSplit {
-        normal: (!normal.trim().is_empty()).then_some(normal),
-        important: Some(important),
-    })
+    Ok(copies
+        .into_iter()
+        .map(|(key, (mut css, open))| {
+            for _ in &open {
+                css.push('}');
+            }
+            CascadeCopy { key, css }
+        })
+        .collect())
 }
 
-/// Returns the normal and important copies of the items in `css`. `declarations` is
-/// true inside a style rule, where items without a block are declarations.
-fn split_rules(
+/// One item of a fragment with the cascade key of its declarations and the headers
+/// that enclose it, outermost first.
+struct CascadePiece {
+    key: CascadeKey,
+    path: Vec<LeanString>,
+    text: LeanString,
+}
+
+/// The enclosing rules that decide the key of a declaration.
+#[derive(Clone, Default)]
+struct CascadeContext {
+    /// Specificity of `&` and of the implicit selector for nested style rules, or
+    /// `None` outside every style rule and `@scope`.
+    nesting: Option<NestingContext>,
+    /// The innermost style rule: the index of its selector in the path and its
+    /// branches, grouped by specificity in order of first occurrence. Declarations
+    /// replace that selector with the branches of their group when there are several
+    /// groups. `None` outside style rules, where declarations have zero specificity.
+    style: Option<(usize, Vec<(Specificity, LeanString)>)>,
+}
+
+/// Appends the pieces of the items in `css` to `pieces`. `path` holds the headers that
+/// enclose `css`.
+fn cascade_pieces(
     css: &str,
-    declarations: bool,
+    context: &CascadeContext,
+    path: &mut Vec<LeanString>,
     depth: usize,
-) -> Result<(LeanString, LeanString), usize> {
-    let mut normal = LeanString::new();
-    let mut important = LeanString::new();
+    pieces: &mut Vec<CascadePiece>,
+) -> Result<(), usize> {
+    let declarations = context.nesting.is_some();
     let mut rules = CssRule::parse(css)?.into_iter().peekable();
     while let Some(rule) = rules.next() {
         let header = rule.prelude.trim_start();
@@ -388,11 +459,8 @@ fn split_rules(
             if custom_property && let Some(next) = rules.next_if(|next| next.body.is_none()) {
                 text.push_str(&next.prelude);
             }
-            if declarations && is_important(&text) {
-                important.push_str(&text);
-            } else {
-                normal.push_str(&text);
-            }
+            let important = declarations && is_important(&text);
+            push_declaration(context, path, important, text, pieces);
             continue;
         };
         let group = [
@@ -407,23 +475,106 @@ fn split_rules(
         .any(|prefix| header.starts_with(prefix));
         let style = !header.starts_with('@');
         if depth >= 64 || !(group || style) {
-            normal.push_str(&rule.to_css());
+            pieces.push(CascadePiece {
+                key: CascadeKey::default(),
+                path: path.clone(),
+                text: rule.to_css().to_lean_string(),
+            });
             continue;
         }
-        let (inner_normal, inner_important) = split_rules(body, style || declarations, depth + 1)?;
-        for (output, inner) in [
-            (&mut normal, inner_normal),
-            (&mut important, inner_important),
-        ] {
-            if !inner.trim().is_empty() {
-                output.push_str(&rule.prelude);
-                output.push('{');
-                output.push_str(&inner);
-                output.push('}');
+        let inner = if style {
+            style_context(&rule.prelude, context, path.len())
+        } else if header.starts_with("@scope") {
+            let start = parse_scope_prelude(&rule.prelude)
+                .and_then(|scope| scope.start)
+                .map_or(Specificity::default(), |start| {
+                    selector_specificities(start, context.nesting.unwrap_or(NestingContext::TOP))
+                        .into_iter()
+                        .max()
+                        .unwrap_or_default()
+                });
+            CascadeContext {
+                nesting: Some(NestingContext {
+                    ampersand: start,
+                    implicit: Specificity::default(),
+                }),
+                style: None,
             }
+        } else {
+            context.clone()
+        };
+        path.push(rule.prelude.to_lean_string());
+        cascade_pieces(body, &inner, path, depth + 1, pieces)?;
+        path.pop();
+    }
+    Ok(())
+}
+
+/// Appends the pieces of the declaration `text` for each specificity of the
+/// innermost style rule in `context`.
+fn push_declaration(
+    context: &CascadeContext,
+    path: &[LeanString],
+    important: bool,
+    text: LeanString,
+    pieces: &mut Vec<CascadePiece>,
+) {
+    let Some((index, groups)) = &context.style else {
+        pieces.push(CascadePiece {
+            key: CascadeKey {
+                important,
+                specificity: Specificity::default(),
+            },
+            path: path.to_vec(),
+            text,
+        });
+        return;
+    };
+    for (specificity, selector) in groups {
+        let mut path = path.to_vec();
+        if groups.len() > 1 {
+            path[*index].clone_from(selector);
+        }
+        pieces.push(CascadePiece {
+            key: CascadeKey {
+                important,
+                specificity: *specificity,
+            },
+            path,
+            text: text.clone(),
+        });
+    }
+}
+
+/// Returns the context inside the style rule with the selector `prelude`, which will
+/// be at `index` in the path.
+fn style_context(prelude: &str, context: &CascadeContext, index: usize) -> CascadeContext {
+    let nesting = context.nesting.unwrap_or(NestingContext::TOP);
+    let mut groups: Vec<(Specificity, Vec<&str>)> = Vec::new();
+    for (branch, specificity) in selector_list_branches(prelude)
+        .into_iter()
+        .zip(selector_specificities(prelude, nesting))
+    {
+        match groups.iter_mut().find(|(group, _)| *group == specificity) {
+            Some((_, members)) => members.push(branch),
+            None => groups.push((specificity, vec![branch])),
         }
     }
-    Ok((normal, important))
+    let parent = groups
+        .iter()
+        .map(|(specificity, _)| *specificity)
+        .max()
+        .unwrap_or_default();
+    CascadeContext {
+        nesting: Some(NestingContext::nested(parent)),
+        style: Some((
+            index,
+            groups
+                .into_iter()
+                .map(|(specificity, members)| (specificity, members.join(",").into()))
+                .collect(),
+        )),
+    }
 }
 
 /// Whether a declaration, with or without its semicolon, ends with `!important`.
@@ -461,35 +612,79 @@ mod tests {
         );
     }
 
+    fn copies(css: &str) -> Vec<(bool, [u32; 3], String)> {
+        split_cascade(css)
+            .unwrap()
+            .into_iter()
+            .map(|copy| {
+                let Specificity {
+                    ids,
+                    classes,
+                    types,
+                } = copy.key.specificity;
+                (
+                    copy.key.important,
+                    [ids, classes, types],
+                    copy.css.to_string(),
+                )
+            })
+            .collect()
+    }
+
     #[test]
-    fn importance_split_keeps_each_copy_in_order_at_every_depth() {
-        let split = split_importance(
-            ".a{color:red!important;margin:0;&:hover{color:blue ! IMPORTANT}padding:1px}@media x{.b{--x:{a:1}!important;width:1px}}",
-        )
-        .unwrap();
+    fn cascade_split_keeps_each_copy_in_order_at_every_depth() {
         assert_eq!(
-            split.normal.as_deref(),
-            Some(".a{margin:0;padding:1px}@media x{.b{width:1px}}")
+            copies(
+                ".a{color:red!important;margin:0;&:hover{color:blue ! IMPORTANT}padding:1px}@media x{.b{--x:{a:1}!important;width:1px}}"
+            ),
+            [
+                (
+                    false,
+                    [0, 1, 0],
+                    ".a{margin:0;padding:1px}@media x{.b{width:1px}}".to_owned()
+                ),
+                (
+                    true,
+                    [0, 1, 0],
+                    ".a{color:red!important;}@media x{.b{--x:{a:1}!important;}}".to_owned()
+                ),
+                (
+                    true,
+                    [0, 2, 0],
+                    ".a{&:hover{color:blue ! IMPORTANT}}".to_owned()
+                ),
+            ]
         );
-        assert_eq!(
-            split.important.as_deref(),
-            Some(
-                ".a{color:red!important;&:hover{color:blue ! IMPORTANT}}@media x{.b{--x:{a:1}!important;}}"
-            )
-        );
-        let keyframes = "@keyframes k{from{color:red!important}}";
-        assert_eq!(split_importance(keyframes).unwrap().important, None);
         let unchanged = ".a{content:'!';color:red}";
         assert_eq!(
-            split_importance(unchanged).unwrap(),
-            ImportanceSplit {
-                normal: Some(unchanged.into()),
-                important: None,
-            }
+            copies(unchanged),
+            [(false, [0, 1, 0], unchanged.to_owned())]
         );
+        let keyframes = "@keyframes k{from{color:red!important}}";
         assert_eq!(
-            split_importance(".a{color:red!important}").unwrap().normal,
-            None
+            copies(keyframes),
+            [(false, [0, 0, 0], keyframes.to_owned())]
+        );
+    }
+
+    #[test]
+    fn cascade_split_separates_branches_by_specificity_and_keeps_nesting_whole() {
+        assert_eq!(
+            copies(".a,.b:hover,.c{color:red;.d &{margin:0}}@scope (#s){width:0;.e{top:0}}"),
+            [
+                (false, [0, 0, 0], "@scope (#s){width:0;}".to_owned()),
+                (
+                    false,
+                    [0, 1, 0],
+                    ".a,.c{color:red;}@scope (#s){.e{top:0}}".to_owned()
+                ),
+                (false, [0, 2, 0], ".b:hover{color:red;}".to_owned()),
+                (
+                    false,
+                    [0, 3, 0],
+                    ".a,.b:hover,.c{.d &{margin:0}}".to_owned()
+                ),
+            ]
         );
     }
 

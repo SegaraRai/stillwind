@@ -84,8 +84,8 @@ pub use declarations::{
     important_declarations, parse_declaration_list,
 };
 pub use emission::{
-    CssRule, Declaration, ImportanceSplit, StylesheetFragment, optimize_rules, split_importance,
-    stylesheet_fragments, wrap_rule,
+    CascadeCopy, CascadeKey, CssRule, Declaration, StylesheetFragment, optimize_rules,
+    split_cascade, stylesheet_fragments, wrap_rule,
 };
 pub use format::{
     CssFormatError, PREVIEW_COMMENT_RULE, PREVIEW_SLOT, PREVIEW_SLOT_RULE, format_css,
@@ -105,14 +105,15 @@ pub use parser::{
 pub use resources::{CssUrl, relative_css_urls};
 pub use scopes::{ScopePrelude, ScopedCss, normalize_scopes, parse_scope_prelude};
 pub use selectors::{
-    ClassMatcher, ClassTest, SelectorTarget, absolutize_nested_selector, append_element_condition,
-    fold_host_conditions, fold_nested_host_conditions, hoist_pseudo_element_conditions,
-    implicit_nesting_positions, instantiate_selector, instantiate_variant_selector,
-    selector_cannot_match, selector_cannot_match_host, selector_class_names, selector_class_tests,
+    ClassMatcher, ClassTest, NestingContext, SelectorTarget, Specificity,
+    absolutize_nested_selector, append_element_condition, fold_host_conditions,
+    fold_nested_host_conditions, hoist_pseudo_element_conditions, implicit_nesting_positions,
+    instantiate_selector, instantiate_variant_selector, selector_cannot_match,
+    selector_cannot_match_host, selector_class_names, selector_class_tests,
     selector_has_pseudo_element, selector_is_element_condition, selector_is_subject_condition,
     selector_is_valid, selector_list_branches, selector_repeats_subject, selector_selects_host,
-    selector_target, selector_uses_subject, subject_as_universal, subject_compound_parts,
-    wrapped_subject_condition,
+    selector_specificities, selector_target, selector_uses_subject, subject_as_universal,
+    subject_compound_parts, wrapped_subject_condition,
 };
 pub use structure::{CssBlock, CssNode, CssNodeKind, parse_structure};
 pub use values::{

@@ -6,7 +6,7 @@ import { stillwind } from "@stillwind/integration/vite";
 import { build } from "vite";
 import { expect, onTestFinished, test } from "vite-plus/test";
 
-test("split parts declare their sublayers in manifest order before any part uses them", async () => {
+test("split parts declare their bucket sublayers in manifest order before any part uses them", async () => {
   const output = await buildSplit(
     "@layer base, utilities; @utility red { color: red; } @utility blue { color: blue !important; margin: 0; } @layer utilities { @stillwind-slot utilities; }",
   );
@@ -21,20 +21,32 @@ test("split parts declare their sublayers in manifest order before any part uses
     parts: { href: string }[];
   };
   const parts = manifest.parts.map((part) => asset(part.href.slice(1)));
-  const statement = /@layer utilities\{@layer ([\w,]+);\}/.exec(parts[0])?.[1].split(",");
+  const statement =
+    /@layer utilities\{@layer ([\w,-]+);((?:@layer [\w-]+\{@layer [\w,]+;\})+)\}/.exec(parts[0]);
   if (!statement) {
     expect.fail("Expected the first part to declare the part layers");
   }
-  const used = parts
-    .slice(1)
-    .map((css) => [...css.matchAll(/@layer ([si]\w+)\{/g)].map((m) => m[1]));
-  const normal = used.flat().filter((name) => name.startsWith("s"));
-  const important = used.flat().filter((name) => name.startsWith("i"));
+  const declared = Object.fromEntries(
+    [...statement[2].matchAll(/@layer ([\w-]+)\{@layer ([\w,]+);\}/g)].map((m) => [
+      m[1],
+      m[2].split(","),
+    ]),
+  );
+  const used = (bucket: string) => [
+    ...new Set(
+      parts
+        .slice(1)
+        .flatMap((css) => [...css.matchAll(/@layer ([\w-]+)\.(s\w+)\{/g)])
+        .filter((m) => m[1] === bucket)
+        .map((m) => m[2]),
+    ),
+  ];
 
-  expect(normal).toHaveLength(2);
-  expect(important).toHaveLength(1);
-  expect(statement).toEqual([...normal, ...important.reverse()]);
-  expect(parts.join("")).toMatch(/@layer i\w+\{\.sw_\w+\{color:\s*blue\s*!important;?\}\}/);
+  expect(statement[1].split(",")).toEqual(["n0-1-0", "i0-1-0"]);
+  expect(used("n0-1-0")).toHaveLength(2);
+  expect(declared["n0-1-0"]).toEqual(used("n0-1-0"));
+  expect(declared["i0-1-0"]).toEqual(used("i0-1-0").reverse());
+  expect(parts.join("")).toMatch(/@layer i0-1-0\.s\w+\{\.sw_\w+\{color:\s*blue\s*!important;?\}\}/);
 });
 
 test("split emission rejects a utilities slot outside a named cascade layer", async () => {

@@ -2,20 +2,28 @@
 //!
 //! A host that loads each part as a separate stylesheet links the parts in an order
 //! that it chooses, such as the chunk loading order of a framework. Rules directly in
-//! one cascade layer win by source order, so a different link order changes which
-//! declarations win. [`layer_fragments`] moves every rule of the layer that encloses
-//! the utilities slot into sublayers of that layer, one pair for each part, and adds
-//! one statement that declares the order of all pairs. The cascade then follows the
-//! statement and not the link order.
+//! one cascade layer win by specificity and then by source order, so a different link
+//! order changes which declarations win. [`layer_fragments`] moves every rule of the
+//! layer that encloses the utilities slot into sublayers of that layer and adds one
+//! statement that declares their order. The cascade then follows the statement and
+//! not the link order.
 //!
-//! Each pair has a sublayer for normal declarations and one for important
-//! declarations. Important declarations reverse the precedence of layers, so the
-//! statement lists the important sublayers in reverse. Between parts, a later part
-//! then wins for both kinds of declaration, as source order did before.
+//! Layer order takes precedence over specificity, so one sublayer for each part would
+//! let a later part win over a more specific rule of an earlier part. The layer
+//! therefore has one bucket for each importance and specificity of its declarations,
+//! and each bucket has one sublayer for each part that has declarations of that kind.
+//! Normal buckets are declared from the lowest to the highest specificity, and the
+//! parts in each of them in part order. Important declarations reverse the precedence
+//! of layers but not of specificity, so important buckets are declared from the highest
+//! to the lowest specificity, and the parts in each of them in reverse. The cascade
+//! then compares specificity first and part order second, as it compares specificity
+//! and source order in one stylesheet.
 //!
 //! Non-goals: rules outside that layer keep their position only, and rules that other
 //! stylesheets write directly in the same layer win over every part, because they form
-//! the implicit last sublayer.
+//! the implicit last sublayer. `@scope` proximity is compared after layer order, so two
+//! parts whose scoped rules have equal specificity follow part order instead of
+//! proximity.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
@@ -23,7 +31,7 @@ use std::ops::Range;
 use cssparser::{Parser, Token};
 use lean_string::{LeanString, ToLeanString};
 
-use stillwind_css::{CssOutputNode, CssOutputTemplate, split_importance, wrap_rule};
+use stillwind_css::{CascadeKey, CssOutputNode, CssOutputTemplate, split_cascade, wrap_rule};
 use stillwind_diagnostics::CompileDiagnostic;
 use stillwind_source::{Fingerprint, ModuleId};
 
@@ -46,15 +54,15 @@ pub(crate) struct PlannedFragment {
     pub owners: BTreeSet<ModuleId>,
 }
 
-/// Moves the rules of the utilities layer into one pair of sublayers for each part
-/// and inserts the statement that orders the pairs.
+/// Moves the rules of the utilities layer into sublayers for each part and cascade
+/// bucket and inserts the statement that orders them.
 ///
 /// `fragments` must be the fragments of a document render of `template`, in reference
 /// order. A part is a maximal run of adjacent fragments with equal owners, as a host
 /// packs them. The sublayer names come from the content of the part and from the
 /// number of earlier parts with the same content, so the CSS of a part changes only
-/// when the part changes. A part receives an important sublayer only when it has an
-/// important declaration in the layer. The statement precedes the first rule of the
+/// when the part changes. A part has a sublayer only in the buckets of its own
+/// declarations. The statement precedes the first rule of the
 /// layer and has no owners, so every selection that loads a part also loads the
 /// statement before it. Without a utilities slot, or without rules of the slot, the
 /// fragments stay unchanged.
@@ -116,8 +124,7 @@ pub(crate) fn layer_fragments(
     }
     let mut used = BTreeSet::new();
     let mut occurrences: BTreeMap<LeanString, usize> = BTreeMap::new();
-    let mut normal_layers = Vec::new();
-    let mut important_layers = Vec::new();
+    let mut buckets: BTreeMap<CascadeKey, Vec<LeanString>> = BTreeMap::new();
     for run in runs {
         if !inside[run.clone()].iter().any(|inside| *inside) {
             continue;
@@ -137,27 +144,47 @@ pub(crate) fn layer_fragments(
             .unwrap_or(&hash[..])
             .to_lean_string();
         used.insert(name.clone());
-        let normal = format_args!("s{name}").to_lean_string();
-        let important = format_args!("i{name}").to_lean_string();
-        let mut has_important = false;
+        let part = format_args!("s{name}").to_lean_string();
+        let mut keys = BTreeSet::new();
         for index in run.filter(|index| inside[*index]) {
-            has_important |=
-                layer_fragment(&mut fragments[index], path.len(), &normal, &important)?;
+            keys.extend(layer_fragment(&mut fragments[index], path.len(), &part)?);
         }
-        normal_layers.push(normal);
-        if has_important {
-            important_layers.push(important);
+        for key in keys {
+            buckets.entry(key).or_default().push(part.clone());
         }
     }
-    important_layers.reverse();
-    let names = normal_layers
-        .iter()
-        .chain(&important_layers)
-        .map(LeanString::as_str)
-        .collect::<Vec<_>>()
-        .join(",");
-    fragments[first].css = format_args!("@layer {dotted}{{@layer {names};}}").to_lean_string();
+    let (normal, important): (Vec<_>, Vec<_>) =
+        buckets.into_iter().partition(|(key, _)| !key.important);
+    let ordered = normal
+        .into_iter()
+        .chain(important.into_iter().rev().map(|(key, mut parts)| {
+            parts.reverse();
+            (key, parts)
+        }));
+    let mut names = Vec::new();
+    let mut blocks = LeanString::new();
+    for (key, parts) in ordered {
+        let bucket = bucket_name(key);
+        blocks.push_str(&format!("@layer {bucket}{{@layer {};}}", parts.join(",")));
+        names.push(bucket);
+    }
+    fragments[first].css =
+        format_args!("@layer {dotted}{{@layer {};{blocks}}}", names.join(",")).to_lean_string();
     Ok(())
+}
+
+/// Returns the name of the bucket for declarations with `key`, such as `n0-1-0` for
+/// normal declarations of one class or `i0-2-0` for important declarations of two.
+fn bucket_name(key: CascadeKey) -> LeanString {
+    let specificity = key.specificity;
+    format_args!(
+        "{}{}-{}-{}",
+        if key.important { 'i' } else { 'n' },
+        specificity.ids,
+        specificity.classes,
+        specificity.types
+    )
+    .to_lean_string()
 }
 
 /// Returns `css` with each resource placeholder replaced by the same text.
@@ -217,10 +244,10 @@ fn utilities_layer(
     Ok(path)
 }
 
-/// Moves the rule of `fragment` into the sublayer `normal` and its important
-/// declarations into the sublayer `important`, directly inside the wrappers that open
-/// the first `length` names of its layer path. Returns whether the rule has an
-/// important declaration.
+/// Moves the declarations of `fragment` into the sublayer `part` of the bucket for
+/// their importance and specificity, directly inside the wrappers that open the first
+/// `length` names of its layer path. Returns the keys of the buckets that the fragment
+/// uses.
 ///
 /// # Errors
 ///
@@ -228,25 +255,22 @@ fn utilities_layer(
 fn layer_fragment(
     fragment: &mut PlannedFragment,
     length: usize,
-    normal: &LeanString,
-    important: &LeanString,
-) -> Result<bool, CompileDiagnostic> {
+    part: &LeanString,
+) -> Result<Vec<CascadeKey>, CompileDiagnostic> {
     let depth = layer_depth(&fragment.wrappers, length);
     let (outer, inner) = fragment.wrappers.split_at(depth);
-    let split = split_importance(&fragment.rule)
+    let copies = split_cascade(&fragment.rule)
         .map_err(|offset| CompileDiagnostic::InvalidGeneratedCss { offset })?;
-    let has_important = split.important.is_some();
     let mut body = LeanString::new();
-    for (layer, rules) in [(normal, split.normal), (important, split.important)] {
-        if let Some(rules) = rules {
-            body.push_str(&wrap_rule(
-                &[format_args!("@layer {layer}").to_lean_string()],
-                &wrap_rule(inner, &rules),
-            ));
-        }
+    for copy in &copies {
+        let bucket = bucket_name(copy.key);
+        body.push_str(&wrap_rule(
+            &[format_args!("@layer {bucket}.{part}").to_lean_string()],
+            &wrap_rule(inner, &copy.css),
+        ));
     }
     fragment.css = wrap_rule(outer, &body);
-    Ok(has_important)
+    Ok(copies.into_iter().map(|copy| copy.key).collect())
 }
 
 /// Returns the ordinal of each utilities slot in `template`, with the index of its
@@ -380,11 +404,17 @@ mod tests {
         }
     }
 
+    /// Returns the part sublayer of the first rule in the fragment `css`.
+    fn part_of(css: &str) -> &str {
+        let rest = &css[css.find('.').unwrap() + 1..];
+        &rest[..rest.find('{').unwrap()]
+    }
+
     #[test]
-    fn parts_get_ordered_sublayers_and_important_sublayers_in_reverse() {
+    fn buckets_order_specificity_before_parts_and_reverse_important_declarations() {
         let template = template(vec![group("@layer u", vec![CssOutputNode::Utilities])]);
         let mut fragments = plan(
-            "@layer base{.a{color:red}}@layer u{.p1{color:red}.p1{margin:0}.p2{color:blue!important;width:0}}",
+            "@layer base{.a{color:red}}@layer u{.p1:hover{color:red}.p2{color:blue!important;width:0}.p3:hover{margin:0!important}.p4{color:green!important}}",
             1,
         );
         layer_fragments(&mut fragments, &template).unwrap();
@@ -393,34 +423,18 @@ mod tests {
             .map(|fragment| fragment.css.as_str())
             .collect();
         assert_eq!(css[0], "@layer base{.a{color:red}}");
-        let first = css[2]
-            .split(['{', '}'])
-            .nth(1)
-            .unwrap()
-            .trim_start_matches("@layer ");
-        let second = css[4]
-            .split(['{', '}'])
-            .nth(1)
-            .unwrap()
-            .trim_start_matches("@layer ");
-        assert_eq!(
-            css[2],
-            format!("@layer u{{@layer {first}{{.p1{{color:red}}}}}}")
-        );
+        let [a, b, c, d] = [2, 3, 4, 5].map(|index| part_of(css[index]));
         assert_eq!(
             css[3],
-            format!("@layer u{{@layer {first}{{.p1{{margin:0}}}}}}")
-        );
-        let important = second.replacen('s', "i", 1);
-        assert_eq!(
-            css[4],
             format!(
-                "@layer u{{@layer {second}{{.p2{{width:0}}}}@layer {important}{{.p2{{color:blue!important;}}}}}}"
+                "@layer u{{@layer n0-1-0.{b}{{.p2{{width:0}}}}@layer i0-1-0.{b}{{.p2{{color:blue!important;}}}}}}"
             )
         );
         assert_eq!(
             css[1],
-            format!("@layer u{{@layer {first},{second},{important};}}")
+            format!(
+                "@layer u{{@layer n0-1-0,n0-2-0,i0-2-0,i0-1-0;@layer n0-1-0{{@layer {b};}}@layer n0-2-0{{@layer {a};}}@layer i0-2-0{{@layer {c};}}@layer i0-1-0{{@layer {d},{b};}}}}"
+            )
         );
         let at = fragments[2].range.start;
         assert!(fragments[1].owners.is_empty() && fragments[1].range == (at..at));
@@ -432,12 +446,9 @@ mod tests {
         let names = |css: &str| {
             let mut fragments = plan(css, 1);
             layer_fragments(&mut fragments, &template).unwrap();
-            fragments[0]
-                .css
-                .trim_start_matches("@layer u{@layer ")
-                .trim_end_matches(";}")
-                .split(',')
-                .map(str::to_owned)
+            fragments[1..]
+                .iter()
+                .map(|fragment| part_of(&fragment.css).to_owned())
                 .collect::<Vec<_>>()
         };
         let one = names("@layer u{.p1{color:red}.p2{color:blue}}");
