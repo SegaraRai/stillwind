@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { cleanModuleId, decodeCssSourceMap } from "@stillwind/host";
 import type { Plugin } from "vite";
 
+import { buildShare, manifestId, manifestModule, manifestSpecifier } from "./build-share.ts";
 import { minifyStylesheet } from "./css-minify.ts";
 import { readableFile } from "./file-access.ts";
 import {
@@ -46,8 +47,8 @@ function runtimeFile(file: string) {
  *
  * @param project - Configured project whose environment registry owns the references and producer
  * inputs.
- * @returns Resolution and loading hooks for runtime, producer, projection, fragment, CSS value, and
- * stylesheet snapshot modules.
+ * @returns Resolution and loading hooks for runtime, producer, projection, fragment, CSS value,
+ * stylesheet snapshot, and stylesheet manifest modules.
  */
 export function virtualModuleHooks(project: ViteProject): Pick<Plugin, "resolveId" | "load"> {
   const {
@@ -94,6 +95,9 @@ export function virtualModuleHooks(project: ViteProject): Pick<Plugin, "resolveI
       if (id === "virtual:stillwind/snapshot.css" || id === "\0stillwind:snapshot.css") {
         return "\0stillwind:snapshot.css";
       }
+      if (id === manifestSpecifier || id === manifestId) {
+        return manifestId;
+      }
       if (/^(?:virtual:stillwind\/|\0stillwind:)(?:value|fragment|producer|projection):/.test(id)) {
         if (!registry.get(id)) {
           this.error("Unregistered Stillwind module");
@@ -103,7 +107,8 @@ export function virtualModuleHooks(project: ViteProject): Pick<Plugin, "resolveI
       return undefined;
     },
     /**
-     * Loads generated runtime, producer, projection, fragment, and explicit CSS-value modules.
+     * Loads generated runtime, producer, projection, fragment, explicit CSS-value, and manifest
+     * modules.
      *
      * @param id - Resolved virtual identity issued or recognized by this environment.
      * @returns Generated JavaScript or snapshot CSS and its map, or undefined for unrelated modules.
@@ -120,6 +125,18 @@ export function virtualModuleHooks(project: ViteProject): Pick<Plugin, "resolveI
         !entry
       ) {
         this.error("Unregistered Stillwind module");
+      }
+      if (id === manifestId) {
+        if (settings.watching) {
+          return manifestModule(undefined);
+        }
+        // The client plans the stylesheets after it has loaded this module, so its chunks receive
+        // the manifest when they render. A server environment waits while the client build runs.
+        const pending =
+          name === undefined || name === "client"
+            ? null
+            : buildShare(settings.projectRoot).manifestForServer();
+        return manifestModule(pending ? await pending : null);
       }
       if (id === "\0stillwind:snapshot.css") {
         const plan = await documentPlan(name, this);

@@ -1,12 +1,19 @@
 import { createHash } from "node:crypto";
+import { join } from "node:path";
 
 import { decodeCssSourceMap, finalizeCss } from "@stillwind/host";
 import type { Plugin } from "vite";
 
 import { emitBuildCss, emitBuildResources } from "./build-assets.ts";
-import { renderChunkStyles } from "./chunk-styles.ts";
+import {
+  buildShare,
+  hasManifestPlaceholder,
+  replaceManifest,
+  startBuildShare,
+} from "./build-share.ts";
+import { graphModules, renderChunkStyles } from "./chunk-styles.ts";
 import { partitionStylesheet } from "./emission.ts";
-import { producerPrefix, projectionPrefix, runtimeId } from "./module-ids.ts";
+import { manifestKey, producerPrefix, projectionPrefix, runtimeId } from "./module-ids.ts";
 import type { ViteProject } from "./project.ts";
 import { resolveResources } from "./resources.ts";
 
@@ -15,8 +22,8 @@ import { resolveResources } from "./resources.ts";
  * required parts.
  */
 export interface StylesheetManifest {
-  /** Serialized manifest schema version. Consumers must interpret this structure as version 1. */
-  version: 1;
+  /** Serialized manifest schema version. Consumers must interpret this structure as version 2. */
+  version: 2;
   /** SHA-256 fingerprint of the design system, original CSS, and producer artifacts. */
   revision: string;
   /**
@@ -30,16 +37,32 @@ export interface StylesheetManifest {
     href: string;
   }[];
   /**
-   * Compiler module identities mapped to required part IDs in manifest order, including shared and
-   * composed styles.
+   * Source paths relative to the project root, without bundler queries, mapped to required part IDs
+   * in manifest order, including shared and composed styles. Copies of one source file under
+   * different queries share one key, whose parts are the union of the copies' parts.
    */
   modules: Record<string, string[]>;
+}
+
+/**
+ * Production output settings that a framework integration selects.
+ */
+export interface BuildOptions {
+  /**
+   * Whether server chunks that contain producers list an empty marker stylesheet in their Vite
+   * metadata. Defaults to true. SvelteKit loads the client stylesheets of a page eagerly only when
+   * the server chunk of the page also lists CSS. Disable it for a framework that links the CSS of
+   * server chunks itself, such as Astro.
+   */
+  serverStylesheetMarker?: boolean;
 }
 
 /**
  * Emitted CSS references and stylesheet metadata for one Vite environment.
  */
 export interface BuildOutput {
+  /** Bundler reference ID for the marker stylesheet of a server environment. */
+  serverMarker?: string;
   /**
    * Bundler reference ID for the single document CSS asset. Split emission leaves this undefined.
    */
@@ -51,30 +74,47 @@ export interface BuildOutput {
 /**
  * Creates production hooks that emit complete document CSS and associate it with rendered chunks.
  *
+ * The client environment plans the stylesheets of the whole application, including the producers
+ * that server environments of the same build have recorded. Server environments emit no
+ * stylesheets and receive the client manifest through `virtual:stillwind/manifest`.
+ *
  * @param project - Project whose compiler hooks collect producers and initialize environment
  * settings.
- * @returns Hooks for stylesheet emission at render start and CSS association during chunk
- * rendering.
+ * @param options - Production output settings of the framework.
+ * @returns Hooks that join the shared application build, emit stylesheets at render start,
+ * associate CSS with rendered chunks, and insert the final manifest into server output.
  */
-export function buildHooks(project: ViteProject): Pick<Plugin, "renderStart" | "renderChunk"> {
+export function buildHooks(
+  project: ViteProject,
+  options: BuildOptions = {},
+): Pick<Plugin, "buildStart" | "renderStart" | "renderChunk" | "writeBundle"> {
   const { config, settings, inputs, cssForBrowser, documentPlan, compile } = project;
 
   return {
     /**
-     * Recovers cached producers from the completed graph and emits CSS, resources, and the
-     * manifest.
+     * Joins the application build that the environments of this project share in the process.
+     */
+    buildStart() {
+      if (!settings.watching) {
+        startBuildShare(settings.projectRoot, this.environment?.name ?? "client");
+      }
+    },
+    /**
+     * Recovers cached producers from the completed graph. The client environment then emits CSS,
+     * resources, and the manifest. A server environment records its producers for the client plan.
      *
      * The Vite hook context must expose the completed module graph. Recovered inputs include lazy
      * modules before the stylesheet receives complete coverage.
      *
-     * @returns A promise that resolves after build output is stored, or immediately for development
-     * and graphs without document CSS references.
+     * @returns A promise that resolves after build output is stored, or immediately for development.
+     * @throws If compilation, planning, or the update of earlier server output fails.
      */
     async renderStart() {
       if (settings.watching) {
         return;
       }
-      const name = this.environment?.name;
+      const name = this.environment?.name ?? "client";
+      const share = buildShare(settings.projectRoot);
       // The final graph includes lazy modules and cached transforms. Recover inputs
       // from graph metadata before making a complete-coverage claim.
       for (const id of this.getModuleIds()) {
@@ -86,13 +126,65 @@ export function buildHooks(project: ViteProject): Pick<Plugin, "renderStart" | "
           await project.environment(name).markProjection(metadata.id ?? id);
         }
       }
+      if (name !== "client") {
+        const missing = new Set<string>();
+        for (const input of inputs(name).values()) {
+          if (input.manual) {
+            continue;
+          }
+          share.serverProducers.set(input.id, {
+            id: input.id,
+            code: input.code,
+            moduleId: input.moduleId,
+          });
+          if (
+            share.finished &&
+            !share.manifest?.modules[manifestKey(input.moduleId)] &&
+            !input.projection
+          ) {
+            missing.add(manifestKey(input.moduleId));
+          }
+        }
+        if (missing.size) {
+          this.warn(
+            `The client build planned the Stillwind stylesheets before the ${name} environment ` +
+              `found these producers, so their styles are missing: ${[...missing].join(", ")}. ` +
+              "Import them from client code, or import their `?stillwind.css` projection.",
+          );
+        }
+        const output: BuildOutput = {};
+        if (
+          options.serverStylesheetMarker !== false &&
+          [...inputs(name).values()].some((input) => !input.manual)
+        ) {
+          output.serverMarker = this.emitFile({
+            type: "asset",
+            fileName: `${settings.assetsDirectory}/stillwind-server.css`,
+            source:
+              "/* Stillwind marks server chunks that render styles. The client build emits the styles. */\n",
+          });
+        }
+        project.setBuildOutput(name, output);
+        return;
+      }
+      const clientModules = new Set([...inputs(name).values()].map((input) => input.moduleId));
+      let serverProducers = 0;
+      for (const producer of share.serverProducers.values()) {
+        if (!clientModules.has(producer.moduleId)) {
+          clientModules.add(producer.moduleId);
+          await compile(name, producer.code, producer.id, this);
+          serverProducers++;
+        }
+      }
       const plan = await documentPlan(name, this, true);
       if (
+        serverProducers === 0 &&
         ![...this.getModuleIds()].some(
           (id) =>
             id === runtimeId || id.startsWith(producerPrefix) || id.startsWith(projectionPrefix),
         )
       ) {
+        await share.finish(undefined);
         return;
       }
       const replacements = await emitBuildResources(
@@ -127,6 +219,25 @@ export function buildHooks(project: ViteProject): Pick<Plugin, "renderStart" | "
         .update(JSON.stringify(plan.producers))
         .update("\0")
         .digest("hex");
+      /**
+       * Adds the parts of a producer to its manifest key, keeping manifest order.
+       *
+       * @param modules - Manifest entries collected so far.
+       * @param module - Compiler module identity of the producer.
+       * @param parts - Part IDs that the producer needs, in manifest order.
+       * @param order - Manifest positions of all part IDs.
+       */
+      const addModule = (
+        modules: Record<string, string[]>,
+        module: string,
+        parts: string[],
+        order: ReadonlyMap<string, number>,
+      ) => {
+        const key = manifestKey(module);
+        modules[key] = [...new Set([...(modules[key] ?? []), ...parts])].sort(
+          (left, right) => order.get(left)! - order.get(right)!,
+        );
+      };
       const output: BuildOutput = {};
       if (config.emission !== "split") {
         const mapped = settings.sourceMaps
@@ -150,8 +261,13 @@ export function buildHooks(project: ViteProject): Pick<Plugin, "renderStart" | "
             }),
           mapped?.map ? JSON.stringify(mapped.map) : undefined,
         );
+        const modules: Record<string, string[]> = {};
+        const order = new Map([["document", 0]]);
+        for (const producer of plan.producers) {
+          addModule(modules, producer.module, ["document"], order);
+        }
         output.manifest = {
-          version: 1,
+          version: 2,
           revision,
           parts: [
             {
@@ -159,9 +275,7 @@ export function buildHooks(project: ViteProject): Pick<Plugin, "renderStart" | "
               href: href(output.buildCss),
             },
           ],
-          modules: Object.fromEntries(
-            plan.producers.map((producer) => [producer.module, ["document"]]),
-          ),
+          modules,
         };
       } else {
         const references = new Map<string, string>();
@@ -198,28 +312,30 @@ export function buildHooks(project: ViteProject): Pick<Plugin, "renderStart" | "
         const dependencies = new Map(
           [...inputs(name).values()].map((input) => [input.moduleId, input.dependencies]),
         );
-        const modules = Object.fromEntries(
-          plan.producers.map((producer) => {
-            const closure = new Set([producer.module]);
-            for (const module of closure) {
-              for (const dependency of dependencies.get(module) ?? []) {
-                closure.add(dependency);
-              }
+        const order = new Map(parts.map((part, index) => [part.id, index]));
+        const modules: Record<string, string[]> = {};
+        for (const producer of plan.producers) {
+          const closure = new Set([producer.module]);
+          for (const module of closure) {
+            for (const dependency of dependencies.get(module) ?? []) {
+              closure.add(dependency);
             }
-            return [
-              producer.module,
-              parts
-                .filter(
-                  (_, index) =>
-                    partitions[index].producers.length === 0 ||
-                    partitions[index].producers.some((owner) => closure.has(owner)),
-                )
-                .map((part) => part.id),
-            ];
-          }),
-        );
+          }
+          addModule(
+            modules,
+            producer.module,
+            parts
+              .filter(
+                (_, index) =>
+                  partitions[index].producers.length === 0 ||
+                  partitions[index].producers.some((owner) => closure.has(owner)),
+              )
+              .map((part) => part.id),
+            order,
+          );
+        }
         output.manifest = {
-          version: 1,
+          version: 2,
           revision,
           parts,
           modules,
@@ -231,16 +347,77 @@ export function buildHooks(project: ViteProject): Pick<Plugin, "renderStart" | "
         fileName: "stillwind-manifest.json",
         source: JSON.stringify(output.manifest, null, 2),
       });
+      await share.finish(output.manifest);
     },
     /**
-     * Adds CSS metadata or a split stylesheet loader to a rendered production chunk.
+     * Adds CSS metadata or a split stylesheet loader to a rendered client chunk, and inserts the
+     * final manifest where the chunk embeds `virtual:stillwind/manifest`.
+     *
+     * A server chunk waits for the manifest while the client build runs. When the client build has
+     * not started, the chunk keeps the placeholder, which the client build replaces in the written
+     * file.
      *
      * @param code - Rendered JavaScript for this chunk.
      * @param chunk - Chunk metadata, updated with the selected CSS files.
-     * @returns A rewritten chunk with a null map for split CSS, otherwise `null`.
+     * @returns Rewritten code with a map or a null map, or `null` when nothing changes.
      */
-    renderChunk(code, chunk) {
-      return renderChunkStyles(project, this.environment?.name, this, code, chunk);
+    async renderChunk(code, chunk) {
+      const name = this.environment?.name ?? "client";
+      let result: { code: string; map: string | null } | null = null;
+      if (name === "client") {
+        result = renderChunkStyles(project, name, this, code, chunk);
+      } else {
+        const { serverMarker } = project.buildOutput(name);
+        const roots = [...Object.keys(chunk.modules), chunk.facadeModuleId ?? ""];
+        if (serverMarker && graphModules(project, name, this, roots).size) {
+          chunk.viteMetadata ??= {
+            importedCss: new Set(),
+            importedAssets: new Set(),
+            __modules: new Set(),
+          };
+          chunk.viteMetadata.importedCss.add(this.getFileName(serverMarker));
+        }
+      }
+      const current = result?.code ?? code;
+      if (settings.watching || !hasManifestPlaceholder(current)) {
+        return result;
+      }
+      const share = buildShare(settings.projectRoot);
+      const pending = share.manifestForServer();
+      if (!pending) {
+        return result;
+      }
+      const replaced = replaceManifest(current, chunk.fileName, await pending);
+      // A loader appended after the chunk code does not move earlier positions, so the map of
+      // the replacement also describes the code with the loader.
+      return {
+        code: replaced.code,
+        map: replaced.map,
+      };
+    },
+    /**
+     * Records written server files that still contain the manifest placeholder, so that the client
+     * build can replace it.
+     *
+     * @param options - Output options that name the written directory or file.
+     * @param bundle - Written chunks and assets.
+     * @returns A promise that resolves after any file that can be updated already is updated.
+     * @throws If an immediate update cannot read or write a file.
+     */
+    async writeBundle(options, bundle) {
+      if (settings.watching) {
+        return;
+      }
+      const share = buildShare(settings.projectRoot);
+      const directory = options.dir ?? (options.file ? join(options.file, "..") : undefined);
+      if (!directory) {
+        return;
+      }
+      for (const item of Object.values(bundle)) {
+        if (item.type === "chunk" && hasManifestPlaceholder(item.code)) {
+          await share.written(join(directory, item.fileName));
+        }
+      }
     },
   };
 }

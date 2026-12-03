@@ -515,12 +515,6 @@ SolidStart, TanStack Start, and Astro. These gaps remain:
 
 - Astro `client:only` components are not in the SSR graph of their page, so the
   page links omit their occurrences until the client loader adds them.
-- Manifests. The client and SSR environments emit manifests with different
-  revisions and common stylesheets, and some SSR URLs do not exist in the client
-  output. SvelteKit's client manifest uses `./` URLs. Nuxt and Astro do not
-  deploy a manifest. Module keys keep the bundler queries of copies that select
-  other text, such as Vue's `?vue&type=script`, so `stylesheetLinks` cannot
-  select them by source path. Define which manifest a custom SSR document reads.
 - Request count. Each stylesheet repeats the license banners, and a trailing
   `@layer properties;` statement can take a request of its own. Measure the
   request count and size of a real application before merging small stylesheets.

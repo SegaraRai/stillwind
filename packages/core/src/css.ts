@@ -95,8 +95,8 @@ export function cssText<Part extends Pick<CssPart, "css" | "banners">>(
 
 /** Build manifest that maps producer modules to stylesheet occurrences in cascade order. */
 export interface StylesheetManifest {
-  /** Manifest format version. The supported shape uses version 1. */
-  readonly version: 1;
+  /** Manifest format version. The supported shape uses version 2. */
+  readonly version: 2;
   /**
    * Build revision identifying the manifest. Link selection and loading do not compare this value.
    */
@@ -116,7 +116,8 @@ export interface StylesheetManifest {
     readonly href: string;
   }[];
   /**
-   * Producer module identities mapped to occurrence IDs from `parts`. An empty list means no CSS.
+   * Producer source paths relative to the project root, without bundler queries, mapped to
+   * occurrence IDs from `parts`. An empty list means no CSS.
    */
   readonly modules: Readonly<Record<string, readonly string[]>>;
 }
@@ -125,7 +126,8 @@ export interface StylesheetManifest {
  * Selects stylesheet occurrences for producer modules in manifest order.
  *
  * @param manifest - Manifest whose module selections refer to IDs in its ordered parts.
- * @param modules - Producer identities to include. Repeated requests select each occurrence once.
+ * @param modules - Producer source paths, as `manifest.modules` names them. Repeated requests select
+ * each occurrence once.
  * @returns Selected parts with their zero-based position in the complete manifest as `order`.
  * @throws If a requested producer has no entry in `manifest.modules`.
  */

@@ -6,7 +6,8 @@ import { moduleSourceMap } from "@stillwind/host";
 import type { AstroIntegration } from "astro";
 import type { ResolvedConfig } from "vite";
 
-import { graphParts, renderChunkStyles } from "../vite/chunk-styles.ts";
+import { manifestSpecifier } from "../vite/build-share.ts";
+import { graphModules, renderChunkStyles } from "../vite/chunk-styles.ts";
 import { createVitePlugins } from "../vite/plugin.ts";
 import {
   createViteProject,
@@ -36,8 +37,8 @@ const MARKER = '"__STILLWIND_ASTRO_STYLES_574f6dfce7c69466ab9516fb7fc6199a__"';
  * islands.
  *
  * Development SSR reads current CSS through a server bridge and embeds it in HTML. Production SSR
- * inserts links from the stylesheet manifest. With split emission, each route receives the parts
- * that the static and dynamic import graph of its entrypoint needs.
+ * inserts links from the manifest of the client build. With split emission, each route receives the
+ * parts that the static and dynamic import graph of its entrypoint needs.
  *
  * @param config - File discovery, project selection, compiler overrides, and Vite CSS emission.
  * Omission discovers stillwind.config.* from Astro's application root when Vite is configured.
@@ -50,7 +51,8 @@ export function stillwind(config: IntegrationConfig = {}): AstroIntegration {
   let routeEntries = new Map<string, string>();
 
   const project = createViteProject(config, () => applicationRoot);
-  const plugins = createVitePlugins(project);
+  // Astro links the CSS of server chunks itself, and the middleware links the client stylesheets.
+  const plugins = createVitePlugins(project, {}, { serverStylesheetMarker: false });
   const bridgeIds = new WeakMap<ResolvedConfig, string>();
   const bridges = new WeakMap<EnvironmentOwner, () => void>();
   const bridgeId = (configuration: ResolvedConfig) => {
@@ -175,7 +177,7 @@ export function stillwind(config: IntegrationConfig = {}): AstroIntegration {
                  * Generates SSR stylesheet markup or the client listener that refreshes inline SSR CSS.
                  *
                  * @param source - Resolved virtual module identity including its leading NUL.
-                 * @returns Generated JavaScript, or undefined for unrelated modules. Production markup retains a manifest placeholder.
+                 * @returns Generated JavaScript, or undefined for unrelated modules. Production code retains a placeholder for the route keys.
                  */
                 load(source) {
                   const configuration = this.environment.getTopLevelConfig();
@@ -220,15 +222,25 @@ function escapeInlineCss(css) {
 `;
                   }
                   return `// Stillwind SSR CSS (astro)
-const styles = JSON.parse(${MARKER});
+import manifest from ${JSON.stringify(manifestSpecifier)};
+
+const routes = JSON.parse(${MARKER});
 
 export async function getStyles(route) {
-  return styles.routes[route] ?? styles.all;
+  if (!manifest) {
+    return "";
+  }
+  const modules = routes[route];
+  const selected = modules && new Set(modules.flatMap((key) => manifest.modules[key] ?? []));
+  return manifest.parts
+    .filter((part) => !selected || selected.has(part.id))
+    .map((part) => '<link rel="stylesheet" href="' + part.href.replaceAll("&", "&amp;").replaceAll('"', "&quot;") + '">')
+    .join("");
 }
 `;
                 },
                 /**
-                 * Delivers client CSS and replaces the SSR marker with stylesheet links.
+                 * Delivers client CSS and replaces the SSR marker with the manifest keys of each route.
                  *
                  * @param code - Rendered server or client JavaScript.
                  * @param chunk - Chunk whose filename identifies the generated source map.
@@ -249,35 +261,24 @@ export async function getStyles(route) {
                   }
 
                   const name = this.environment.name;
-                  const manifest = generation.buildOutput(name).manifest;
-                  const links = (parts: readonly { href: string }[]) =>
-                    parts
-                      .map(
-                        (part) =>
-                          `<link rel="stylesheet" href="${part.href.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}">`,
-                      )
-                      .join("");
-                  const routes: Record<string, string> = {};
-                  if (manifest && generation.config.emission === "split") {
+                  // Route keys of producers. The manifest of the client build selects their parts
+                  // when a request renders, because a server build can finish before the client
+                  // build plans the stylesheets.
+                  const routes: Record<string, string[]> = {};
+                  if (generation.config.emission === "split") {
                     for (const [pattern, entry] of routeEntries) {
                       // A route whose entrypoint is not in this graph, such as an injected route
                       // from a package, receives every part.
                       if (this.getModuleInfo(entry)) {
-                        routes[pattern] = links(
-                          graphParts(generation, name, this, manifest, [entry], true),
-                        );
+                        routes[pattern] = [...graphModules(generation, name, this, [entry], true)];
                       }
                     }
                   }
-                  const styles = {
-                    routes,
-                    all: links(manifest?.parts ?? []),
-                  };
                   const index = code.indexOf(MARKER);
                   if (index < 0) {
                     this.error("Cannot locate the Astro stylesheet placeholder");
                   }
-                  const replacement = JSON.stringify(JSON.stringify(styles));
+                  const replacement = JSON.stringify(JSON.stringify(routes));
                   const output =
                     code.slice(0, index) + replacement + code.slice(index + MARKER.length);
                   return {

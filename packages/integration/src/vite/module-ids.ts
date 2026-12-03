@@ -68,3 +68,15 @@ export function copySourceId(id: string): string {
     ? file
     : id;
 }
+
+/**
+ * Selects the stylesheet manifest key of a compiler module identity.
+ *
+ * @param moduleId - Compiler module identity, which may end with the query of its source.
+ * @returns The identity without its query, which is the source path relative to the project root
+ * for a file.
+ */
+export function manifestKey(moduleId: string): string {
+  const query = moduleId.indexOf("?");
+  return query < 0 ? moduleId : moduleId.slice(0, query);
+}

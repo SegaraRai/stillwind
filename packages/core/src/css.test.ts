@@ -21,7 +21,7 @@ test("CSS text deduplicates notices while preserving repeated rule occurrences",
 
 test("manifest selections preserve occurrence positions across reverse requests", () => {
   const manifest = {
-    version: 1 as const,
+    version: 2 as const,
     revision: "build",
     parts: [
       { id: "red:first", href: "/red.css" },

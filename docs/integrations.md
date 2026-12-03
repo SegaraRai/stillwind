@@ -273,7 +273,9 @@ otherwise it follows `NODE_ENV`.
 ## CSS delivery
 
 Vite and its wrappers default to one stylesheet. `emission: "split"` emits reusable
-partitions and `stillwind-manifest.json`. Custom SSR documents use
+partitions. The client build emits the stylesheets and `stillwind-manifest.json`
+for the whole application, including the producers of server environments. Custom
+SSR documents import the manifest from `virtual:stillwind/manifest` and use
 `stylesheetLinks` from `stillwind/css` to select ordered links. See
 [Application builds and SSR](css-emission.md#application-builds-and-ssr) for manifest
 handling and the requirement to share naming settings between client and server.

@@ -204,7 +204,7 @@ test("single emission associates CSS with hosts that deliver chunk metadata", ()
 test("a chunk without selected split styles keeps its code and metadata", () => {
   const { project, context, chunk } = fixture("/app/", {
     manifest: {
-      version: 1,
+      version: 2,
       revision: "revision",
       parts: [],
       modules: {},
@@ -233,7 +233,7 @@ test("a chunk rendered before build output exists needs no CSS metadata", () => 
  */
 function fixture(base: string, output?: BuildOutput) {
   const manifest: StylesheetManifest = {
-    version: 1,
+    version: 2,
     revision: "revision",
     parts: [
       { id: "0:red", href: `${base}assets/red.css` },

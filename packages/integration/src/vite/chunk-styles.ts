@@ -3,7 +3,7 @@ import { posix } from "node:path";
 import type { Rollup } from "vite";
 
 import type { StylesheetManifest } from "./build.ts";
-import { producerPrefix } from "./module-ids.ts";
+import { manifestKey, producerPrefix } from "./module-ids.ts";
 import type { ViteProject } from "./project.ts";
 
 /**
@@ -215,20 +215,12 @@ if (typeof document !== "undefined") {
 /**
  * Selects the split parts that the import graph of `roots` needs.
  *
- * The graph includes `roots` and every module that they import statically, directly or
- * indirectly. With `dynamic`, it also includes modules that they import dynamically. A producer
- * input, a module with Stillwind graph metadata, or a producer module adds
- * the parts of its compiler identity. Modules in `detachedProducers` of the environment add none.
- *
  * @param project - Project whose environment records producer inputs and generated modules.
  * @param name - Vite environment name, or `undefined` for `client`.
  * @param context - Build context that reads module dependencies.
- * @param manifest - Split manifest of the environment.
+ * @param manifest - Split manifest of the application.
  * @param roots - Full Vite identities to start from.
- * @param dynamic - Whether to follow dynamic imports. Server rendering needs them when the page
- * awaits a dynamically imported module before it sends HTML, such as an Astro content collection
- * entry that `render()` loads. A browser chunk loads its dynamic imports with their own chunks.
- * @returns The selected manifest parts in manifest order.
+ * @returns The parts of the producers that `graphModules` selects, in manifest order.
  */
 export function graphParts(
   project: ViteProject,
@@ -236,8 +228,37 @@ export function graphParts(
   context: Pick<Rollup.PluginContext, "getModuleInfo">,
   manifest: StylesheetManifest,
   roots: Iterable<string>,
-  dynamic = false,
 ) {
+  const ids = new Set(
+    [...graphModules(project, name, context, roots)].flatMap((key) => manifest.modules[key] ?? []),
+  );
+  return manifest.parts.filter((part) => ids.has(part.id));
+}
+
+/**
+ * Selects the manifest keys of the producers in the import graph of `roots`.
+ *
+ * The graph includes `roots` and every module that they import statically, directly or
+ * indirectly. With `dynamic`, it also includes modules that they import dynamically. A producer
+ * input, a module with Stillwind graph metadata, or a producer module adds the key of its compiler
+ * identity. Modules in `detachedProducers` of the environment add none.
+ *
+ * @param project - Project whose environment records producer inputs and generated modules.
+ * @param name - Vite environment name, or `undefined` for `client`.
+ * @param context - Build context that reads module dependencies.
+ * @param roots - Full Vite identities to start from.
+ * @param dynamic - Whether to follow dynamic imports. Server rendering needs them when the page
+ * awaits a dynamically imported module before it sends HTML, such as an Astro content collection
+ * entry that `render()` loads. A browser chunk loads its dynamic imports with their own chunks.
+ * @returns Manifest keys in graph order, without duplicates.
+ */
+export function graphModules(
+  project: ViteProject,
+  name: string | undefined,
+  context: Pick<Rollup.PluginContext, "getModuleInfo">,
+  roots: Iterable<string>,
+  dynamic = false,
+): Set<string> {
   const { inputs, moduleRegistry } = project;
   const graph = new Set(roots);
   for (const id of graph) {
@@ -250,7 +271,7 @@ export function graphParts(
     }
   }
   const { detachedProducers } = project.environment(name);
-  const ids = new Set(
+  return new Set(
     [...graph].flatMap((id) => {
       if (detachedProducers.has(id)) {
         return [];
@@ -261,11 +282,10 @@ export function graphParts(
         (id.startsWith(producerPrefix)
           ? (() => {
               const entry = moduleRegistry(name).get(id);
-              return entry?.kind === "producer" ? entry.moduleId : "";
+              return entry?.kind === "producer" ? entry.moduleId : undefined;
             })()
-          : "");
-      return manifest.modules[moduleId] ?? [];
+          : undefined);
+      return moduleId === undefined ? [] : [manifestKey(moduleId)];
     }),
   );
-  return manifest.parts.filter((part) => ids.has(part.id));
 }

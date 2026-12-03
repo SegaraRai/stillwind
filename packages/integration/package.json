@@ -38,6 +38,7 @@
   "files": [
     "dist",
     "index.d.ts",
+    "manifest.d.ts",
     "README.md",
     "CHANGELOG.md"
   ],
@@ -84,6 +85,9 @@
     "./webpack": {
       "types": "./dist/webpack/index.d.ts",
       "default": "./dist/webpack/index.js"
+    },
+    "./manifest": {
+      "types": "./manifest.d.ts"
     },
     "./internal/astro-development": {
       "types": "./dist/astro/development.d.ts",

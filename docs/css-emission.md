@@ -158,12 +158,40 @@ identity. After all transforms, a module whose code contains none of its class
 names loses its automatic producer import, and the chunk of the copy that keeps
 the class names receives the rules.
 
-SSR uses the same manifest. `stylesheetLinks(manifest, modules)` from
-`stillwind/css` returns ordered `{id, href, order}` descriptors. Render their links in
-that order and include `data-stillwind-part` and `data-stillwind-order` when the
-client will extend the selection. `loadStyles(manifest, modules, document)`
-installs missing links in order and resolves when they have loaded. Client and
-server must use the same build manifest and identifier configuration.
+The client environment plans and emits the stylesheets of the whole
+application, and only its output contains `stillwind-manifest.json`. Server
+environments emit no style rules. A server chunk that contains producers lists an
+empty marker stylesheet in its Vite metadata, because SvelteKit loads the client
+stylesheets of a page eagerly only when the server chunk of the page also lists
+CSS. Astro disables the marker, because it links the CSS of server chunks itself.
+Server environments record their producers in a state that
+the environments of one build share in the process, so the client plan covers
+the server producers that have been recorded when the client build renders.
+Frameworks that build the server first, such as SvelteKit and Astro, therefore
+get the styles of server-only producers. When a server environment finds a
+producer after the client plan, the build warns, and that producer has no
+styles. Import such a producer from client code or through its `?stillwind.css`
+projection.
+
+Server code reads the final manifest from `virtual:stillwind/manifest`, whose
+types `/// <reference types="@stillwind/integration/manifest" />` declares. A
+server environment that renders while the client build runs waits for the
+manifest. A server environment that renders before the client build starts
+embeds a placeholder, and the client build replaces it in the written server
+files. All environments must therefore build in one process. The module exports
+`undefined` in development, in builds without document styles, and in server
+output whose process did not build the client.
+
+Manifest version 2 keys each producer by its source path relative to the project
+root, without bundler queries, so copies of one file under different queries
+share one key. `stylesheetLinks(manifest, modules)` from `stillwind/css` returns
+ordered `{id, href, order}` descriptors. Render their links in that order and
+include `data-stillwind-part` and `data-stillwind-order` when the client will
+extend the selection. `loadStyles(manifest, modules, document)` installs missing
+links in order and resolves when they have loaded. A `href` is the public base
+followed by the emitted file name. With a relative base, such as `./`, it is
+relative to the client output directory. Client and server must use the same
+identifier configuration.
 
 Webpack and Rspack link their completed compilation graph before rebuilding the
 shared CSS module. Their ordinary CSS extraction and HMR integrations consume
