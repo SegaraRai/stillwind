@@ -8,7 +8,12 @@ import { expect } from "vite-plus/test";
 
 import type { ServerFunctionApplication } from "./server-function-application.ts";
 
-async function verify(app: ServerFunctionApplication, page: Page, color: string) {
+async function verify(
+  app: ServerFunctionApplication,
+  page: Page,
+  color: string,
+  development: boolean,
+) {
   const context = await app.browser.newContext({ javaScriptEnabled: false });
   try {
     const initial = await context.newPage();
@@ -45,8 +50,11 @@ async function verify(app: ServerFunctionApplication, page: Page, color: string)
   await page.locator("#link").click();
   await page.locator("#lazy").waitFor();
   await expectCss(page, "#lazy", { color: "rgb(90, 80, 70)" });
+  // Development SSR CSS covers every producer that the server has imported, and the server
+  // imports the whole route tree. The split client copy of a route shares the classes of the
+  // route module, so the initial CSS already contains the lazy route's rules.
   expect(initialCss.includes("." + (await page.locator("#lazy").getAttribute("class")))).toBe(
-    app.bundler === "rsbuild",
+    development || app.bundler === "rsbuild",
   );
   expect(await page.evaluate(() => window.__navigationSentinel)).toBe(42);
   await page.locator("#back").click();
@@ -54,7 +62,7 @@ async function verify(app: ServerFunctionApplication, page: Page, color: string)
 }
 
 export async function expectRendering(app: ServerFunctionApplication): Promise<void> {
-  await verify(app, app.page, "rgb(11, 22, 33)");
+  await verify(app, app.page, "rgb(11, 22, 33)", true);
   app.results.checks.push({
     name: "dev-ssr-hydration-server-function-lazy-navigation",
     passed: true,
@@ -146,7 +154,7 @@ export async function expectProduction(
     }
   }
   await app.serve();
-  await verify(app, app.page, "rgb(44, 55, 66)");
+  await verify(app, app.page, "rgb(44, 55, 66)", false);
   app.results.checks.push({
     name: `${temperature}-ssr-hydration-server-function-lazy-navigation`,
     passed: true,

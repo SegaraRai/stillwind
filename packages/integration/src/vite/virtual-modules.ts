@@ -8,6 +8,7 @@ import type { Plugin } from "vite";
 import { minifyStylesheet } from "./css-minify.ts";
 import { readableFile } from "./file-access.ts";
 import {
+  copySourceId,
   fragmentPrefix,
   producerPrefix,
   projectionPrefix,
@@ -77,7 +78,11 @@ export function virtualModuleHooks(project: ViteProject): Pick<Plugin, "resolveI
         return runtimeFile("runtime-source-map");
       }
       if (id.endsWith("?stillwind.css")) {
-        const registered = registry.projection(id, importer);
+        // A framework copy of a file compiles under the file's identity, so its projections are
+        // registered for the file.
+        const registered =
+          registry.projection(id, importer) ??
+          (importer === undefined ? undefined : registry.projection(id, copySourceId(importer)));
         if (!registered) {
           this.error("Unregistered Stillwind projection");
         }

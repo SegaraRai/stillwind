@@ -6,7 +6,7 @@ import { stillwind } from "@stillwind/integration/vite";
 import { build, type Plugin } from "vite";
 import { expect, onTestFinished, test } from "vite-plus/test";
 
-test("a route split copy shares the classes of its module and takes the rules that move into it", async () => {
+test("a route split copy shares the classes and projections of its module and takes the rules that move into it", async () => {
   const packageRoot = fileURLToPath(new URL("../../", import.meta.url));
   const root = mkdtempSync(path.join(packageRoot, ".test-query-copies-"));
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));
@@ -14,10 +14,13 @@ test("a route split copy shares the classes of its module and takes the rules th
     "index.html": '<script type="module" src="/main.ts"></script>',
     "main.ts": "import { load } from './route.ts'; void load();",
     "route.ts": `import { style } from 'stillwind/react';
+import './server.ts?stillwind.css';
 export const route = style('route');
 export const load = () => import('./route.ts?tsr-split=component');
 `,
-    "root.css": "@utility route { margin: 31px; } @layer utilities { @stillwind-slot utilities; }",
+    "server.ts": "import { style } from 'stillwind/react'; export const server = style('server');",
+    "root.css":
+      "@utility route { margin: 31px; } @utility server { margin: 41px; } @layer utilities { @stillwind-slot utilities; }",
   };
   for (const [filename, content] of Object.entries(files)) {
     const file = path.join(root, filename);
@@ -76,9 +79,10 @@ export const load = () => import('./route.ts?tsr-split=component');
     asset(file).includes("31px"),
   );
 
-  expect(Object.keys(manifest.modules)).toEqual(["route.ts"]);
+  expect(Object.keys(manifest.modules).toSorted()).toEqual(["route.ts", "server.ts"]);
   expect(classes).toHaveLength(1);
   expect(copy.code).toContain(classes[0]);
   expect(routeCss).toHaveLength(1);
+  expect(manifest.parts.some((part) => asset(part.href.slice(1)).includes("41px"))).toBe(true);
   expect([...(entry.viteMetadata?.importedCss ?? [])]).not.toContain(routeCss[0]);
 });
