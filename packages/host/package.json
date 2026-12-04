@@ -1,6 +1,6 @@
 {
   "name": "@stillwind/host",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "Host services shared by Stillwind's build integrations and analysis tools",
   "keywords": [
     "stillwind"

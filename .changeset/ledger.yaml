@@ -100,6 +100,10 @@
   dir: packages/host
   intents:
     - design-system-cli-improvements
+"@stillwind/host@0.15.0":
+  dir: packages/host
+  intents:
+    - host-tailwind-license
 "@stillwind/host@0.7.0":
   dir: packages/host
   intents:
@@ -131,6 +135,15 @@
   dir: packages/integration
   intents:
     - rspack-finish-make
+"@stillwind/integration@0.15.0":
+  dir: packages/integration
+  intents:
+    - shared-stylesheet-manifest
+    - split-host-links
+    - split-packed-stylesheets
+    - split-part-layers
+    - split-route-selection
+    - vite-batched-checker-sources
 "@stillwind/integration@0.5.0":
   dir: packages/integration
   intents:
@@ -363,6 +376,12 @@ stillwind@0.14.0:
     - base-overrides-stay-quiet
     - cycles-keep-building
     - webref-css-8-8
+stillwind@0.15.0:
+  dir: packages/core
+  intents:
+    - recipe-base-field
+    - shared-stylesheet-manifest
+    - style-input-recovery-messages
 stillwind@0.2.0:
   dir: packages/core
   intents:
