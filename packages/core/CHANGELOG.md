@@ -1,5 +1,22 @@
 # stillwind
 
+## 0.15.0
+
+### Minor Changes
+
+- `style.recipe()` now accepts the configuration as its only argument, with the base styles in a `base` field, as in tailwind-variants: `style.recipe({ base: "rounded", variants: { … } })`. With `slots`, `base` adds styles to the `base` slot. Previously the compiler read such an object as the base and reported an unrelated `invalid-recipe-input` finding. A configuration that follows a separate base argument cannot have `base`: `invalid-recipe-config` reports it, and TypeScript rejects it.
+
+- Vite builds now emit Stillwind stylesheets only from the client environment, which plans them for the whole application, including the producers that server environments render, so server-rendered pages and client chunks load the same stylesheets instead of two versions of them. Server code can import the final manifest from `virtual:stillwind/manifest` and declare its type with `/// <reference types="@stillwind/integration/manifest" />`. This works when the framework builds the server first, as SvelteKit and Astro do, and all environments build in one process. A server producer that the build finds only after the client has planned the stylesheets has no styles, and the build warns about it. `stillwind-manifest.json` now uses version 2, whose `modules` keys are source paths relative to the project root without bundler queries, so `stylesheetLinks` from `stillwind/css` selects a file and all of its query copies by its path.
+
+- Lint messages for `style()` inputs that cannot compile now name a fix for the way the input is written. `invalid-style-input` tells you to store a `style()` result instead of a variable that holds utility text, to pass props and imported classes in a `class` field or with `style.forward()`, to write lookup tables in the call, to write complete utility names instead of joining text with `+` or a template, and to apply a keyframes declaration with a use. A style object key that names a variant without its final `:`, such as `hover`, now suggests `hover:`. A computed key with a ref that is not called with a variant, a `style` key, `invalid-rule-group-input`, `unverified-style-base`, and `invalid-style-composition` also name a fix. `unknown-utility` now suggests the canonical name of a utility that has another name in Stillwind, such as `text-ellipsis` for `overflow-ellipsis`, even when `prefer-canonical-utilities` is off.
+
+### Patch Changes
+
+- Updated dependencies:
+  - @stillwind/config@0.15.0
+  - @stillwind/native@0.15.0
+  - @stillwind/projection@0.15.0
+
 ## 0.14.0
 
 ### Minor Changes

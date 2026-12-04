@@ -1,5 +1,31 @@
 # @stillwind/integration
 
+## 0.15.0
+
+### Minor Changes
+
+- Vite builds now emit Stillwind stylesheets only from the client environment, which plans them for the whole application, including the producers that server environments render, so server-rendered pages and client chunks load the same stylesheets instead of two versions of them. Server code can import the final manifest from `virtual:stillwind/manifest` and declare its type with `/// <reference types="@stillwind/integration/manifest" />`. This works when the framework builds the server first, as SvelteKit and Astro do, and all environments build in one process. A server producer that the build finds only after the client has planned the stylesheets has no styles, and the build warns about it. `stillwind-manifest.json` now uses version 2, whose `modules` keys are source paths relative to the project root without bundler queries, so `stylesheetLinks` from `stillwind/css` selects a file and all of its query copies by its path.
+
+- With `emission: "split"`, styles no longer depend on the order in which the framework links the split stylesheets. This also holds for server-rendered HTML before JavaScript runs. Each stylesheet places its rules in its own sublayers of the cascade layer that contains `@stillwind-slot utilities;`, grouped by importance and specificity, and the first shared stylesheet declares the order of the sublayers. A more specific rule, such as a `hover:` variant, still wins over a less specific rule from a later stylesheet. Development output uses the same sublayers.
+
+  Split emission now requires `@stillwind-slot utilities;` inside a named cascade layer, as the `stillwind` stylesheet places it in `utilities`. Otherwise the build fails with SW14009. A layer that the stylesheet declares inside that layer fails the build with SW14010. Rules that other stylesheets write directly in the same layer now win over every split stylesheet, so give Stillwind a layer that no other stylesheet writes to.
+
+### Patch Changes
+
+- With `emission: "split"`, the browser no longer loads a split stylesheet twice when the framework has already added a link for it. This affects SvelteKit, Nuxt, TanStack Start, React Router, and SolidStart. Stillwind now uses the framework's link and moves it into the cascade order of `stillwind-manifest.json`. A route stylesheet that the framework adds after the shared stylesheets, during the first load or during client navigation, also takes its manifest position.
+
+- With `emission: "split"`, a production build now emits fewer stylesheets, so a page needs fewer requests. The build joins the utility rules of producers that the same client entries load into one stylesheet, and joins the shared support before and after the utilities, such as the `@layer properties` block, into the first shared stylesheet. Rules of a producer that only server code imports keep their own stylesheet. A server-rendered page that needs one producer of a joined stylesheet also loads the utility rules of the other producers in it. Development keeps one stylesheet for each occurrence.
+
+- With `emission: "split"`, Astro pages now link only the stylesheets of the producers that their route imports, instead of every stylesheet of the build. The selection includes modules that a page imports dynamically, such as content collection entries that `render()` loads. The links also include the styles of the page's `client:only` components and the modules that they import, so these components no longer render without styles until their stylesheets load. A page that `Astro.rewrite()` renders now receives the styles of the rewritten route once, instead of also receiving the styles of the original route. Pages that other integrations inject still receive every stylesheet. In TanStack Start, a route component that route code splitting moves to a separate chunk now generates the same class names on the server and the client, and its rules load with that chunk instead of with the entry on every route. SolidStart route copies that select exports with `?pick=` and Nuxt page copies with `?macro=true` also generate the class names of their file, and the keys of `stillwind-manifest.json` name SolidStart routes by their source path without the query.
+
+- Vite builds with many query-suffixed modules are faster. Modules such as the route chunks that TanStack Router creates with `?tsr-split=` no longer make the TypeScript checker rebuild its program once for each module. Producers that wait for compilation in the same environment now enter the checker together. In a build of tanstack.com, the checker rebuilt its program 9 times instead of 217 times, and the build took 127 seconds instead of 714 seconds.
+
+- Updated dependencies:
+  - @stillwind/config@0.15.0
+  - @stillwind/host@0.15.0
+  - @stillwind/native@0.15.0
+  - stillwind@0.15.0
+
 ## 0.14.0
 
 ### Patch Changes

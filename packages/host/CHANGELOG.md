@@ -1,5 +1,16 @@
 # @stillwind/host
 
+## 0.15.0
+
+### Patch Changes
+
+- `@stillwind/host` now includes `TAILWINDCSS-MIT-LICENSE`, the license of the Tailwind CSS code that it uses to run Tailwind CSS plugins.
+
+- Updated dependencies:
+  - @stillwind/config@0.15.0
+  - @stillwind/native@0.15.0
+  - @stillwind/projection@0.15.0
+
 ## 0.14.0
 
 ### Patch Changes
