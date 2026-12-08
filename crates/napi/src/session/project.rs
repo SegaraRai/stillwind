@@ -124,7 +124,12 @@ impl NativeProjectSession {
     /// artifacts.
     #[napi]
     #[allow(clippy::needless_pass_by_value)] // Node-API supplies owned strings.
-    pub fn editor_modules(&self, env: Env, module_ids: Vec<String>) -> Vec<NativeModuleEditor> {
+    pub fn editor_modules(
+        &self,
+        env: Env,
+        module_ids: Vec<String>,
+        render_previews: Option<bool>,
+    ) -> Vec<NativeModuleEditor> {
         let _naming = self.naming.as_ref().map(|naming| naming.enter(&env));
         let compiler = ModuleCompiler::new(self.session.snapshot(), self.session.options().clone());
         let modules = module_ids.iter().filter_map(|id| {
@@ -134,7 +139,11 @@ impl NativeProjectSession {
                 .map(AsRef::as_ref)
         });
         compiler
-            .editors(modules, self.session.identifiers())
+            .editors_with_options(
+                modules,
+                self.session.identifiers(),
+                render_previews.unwrap_or(true),
+            )
             .into_iter()
             .map(|editor| NativeModuleEditor::new(editor, self.naming.clone()))
             .collect()

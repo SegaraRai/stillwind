@@ -175,6 +175,8 @@ pub struct ModuleEditor {
     /// Names shared while a batch is captured. Each replacement preview clones this
     /// table.
     names: Rc<RefCell<PreviewNames>>,
+    /// Whether site CSS previews are rendered during capture.
+    render_previews: bool,
 }
 
 impl ModuleEditor {
@@ -193,6 +195,7 @@ impl ModuleEditor {
         identifiers: Identifiers,
         revision: Fingerprint,
         names: Rc<RefCell<PreviewNames>>,
+        render_previews: bool,
     ) -> Self {
         let mut editor = Self {
             revision,
@@ -204,6 +207,7 @@ impl ModuleEditor {
             plans: Vec::new(),
             slots: BTreeMap::new(),
             names,
+            render_previews,
         };
         for definition in &module.ir.ref_definitions {
             editor.add_ref(definition);
@@ -282,11 +286,15 @@ impl ModuleEditor {
 
     /// Records a `style.when()` stored variant declaration with its expanded wrappers.
     fn add_stored_variant(&mut self, definition: &StoredVariantDefinition) {
-        let css = definition
-            .variants
-            .as_deref()
-            .filter(|variants| !variants.is_empty())
-            .and_then(|variants| self.render_variants(variants));
+        let css = if self.render_previews {
+            definition
+                .variants
+                .as_deref()
+                .filter(|variants| !variants.is_empty())
+                .and_then(|variants| self.render_variants(variants))
+        } else {
+            None
+        };
         self.sites.push(EditorSite {
             span: definition.call_span,
             kind: EditorSiteKind::Variant,
@@ -541,7 +549,11 @@ impl ModuleEditor {
     fn add_call(&mut self, call: &StyleCall) {
         let mut slots = PreviewSlots::capture();
         let plan = EditorPlan::Call(call.clone());
-        let output = self.render_with_slots(&plan, &mut slots);
+        let output = if self.render_previews {
+            self.render_with_slots(&plan, &mut slots)
+        } else {
+            None
+        };
         self.slots.insert(call.span.start.0, slots);
         self.record(
             call.span,
@@ -575,6 +587,9 @@ impl ModuleEditor {
                     }),
                 );
             }
+        }
+        if !self.render_previews {
+            return;
         }
         let mut wrappers = Vec::new();
         for input in &call.inputs {
@@ -659,7 +674,11 @@ impl ModuleEditor {
         context: Option<CandidateContext>,
         plan: EditorPlan,
     ) {
-        let output = self.render(&plan, &self.names);
+        let output = if self.render_previews {
+            self.render(&plan, &self.names)
+        } else {
+            None
+        };
         self.record(span, kind, identity, context, plan, output);
     }
 

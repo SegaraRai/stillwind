@@ -58,13 +58,26 @@ impl ModuleCompiler {
         modules: impl IntoIterator<Item = &'a ModuleAnalysis>,
         identifiers: &Identifiers,
     ) -> Vec<ModuleEditor> {
+        self.editors_with_options(modules, identifiers, true)
+    }
+
+    /// Captures finalized `modules` like [`Self::editors`], optionally skipping CSS preview
+    /// rendering when callers only inspect site spans and input contexts.
+    pub fn editors_with_options<'a>(
+        &self,
+        modules: impl IntoIterator<Item = &'a ModuleAnalysis>,
+        identifiers: &Identifiers,
+        render_previews: bool,
+    ) -> Vec<ModuleEditor> {
         let modules: BTreeMap<_, _> = modules
             .into_iter()
             .map(|module| (&module.module_id, module))
             .collect();
         let names = Rc::new(RefCell::new(PreviewNames::default()));
-        for module in modules.values() {
-            reserve_preview_names(module, &mut names.borrow_mut());
+        if render_previews {
+            for module in modules.values() {
+                reserve_preview_names(module, &mut names.borrow_mut());
+            }
         }
         modules
             .values()
@@ -85,6 +98,7 @@ impl ModuleCompiler {
                         .to_lean_string(),
                     ),
                     Rc::clone(&names),
+                    render_previews,
                 )
             })
             .collect()

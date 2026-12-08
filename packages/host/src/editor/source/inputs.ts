@@ -70,6 +70,7 @@ export class SourceIndex {
           editor: NativeModuleEditor;
           revision: string;
           sites: readonly PreviewSite[];
+          rendered: boolean;
         }
       >;
       scans: Map<
@@ -102,7 +103,7 @@ export class SourceIndex {
       >;
     },
   ) {
-    this.previews = new GeneratedPreviews(graph, session, modules, cache?.previews);
+    this.previews = new GeneratedPreviews(graph, session, modules, cache?.previews, !cache);
     this.#bindings = new SourceBindings(graph, session, cache);
 
     for (const { source, ast } of this.#bindings.files.values()) {

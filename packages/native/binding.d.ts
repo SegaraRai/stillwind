@@ -434,7 +434,7 @@ export declare class NativeProjectSession {
    * environment during capture. This operation does not publish or replace project
    * artifacts.
    */
-  editorModules(moduleIds: Array<string>): Array<NativeModuleEditor>
+  editorModules(moduleIds: Array<string>, renderPreviews?: boolean | undefined | null): Array<NativeModuleEditor>
   /**
    * Collects local diagnostics from available IR without generating or publishing artifacts.
    * Type facts may cover only some expressions. Unresolved lowering remains in the reports.

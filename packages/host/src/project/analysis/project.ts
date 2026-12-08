@@ -112,6 +112,7 @@ export class AnalysisProject {
         editor: NativeModuleEditor;
         revision: string;
         sites: readonly PreviewSite[];
+        rendered: boolean;
       }
     >;
     scans: Map<

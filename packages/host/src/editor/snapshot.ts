@@ -60,8 +60,14 @@ export class EditorSnapshot {
   /** Optional shared sorting report cache across snapshots of one unchanged project revision. */
   readonly #sharedSortReports?: Map<string, BindingReport[]>;
 
-  /** Completion, hover, and color queries over the same captured sources. */
-  readonly #queries: SourceQueries;
+  /** Completion, hover, and color queries, built lazily after preview CSS is rendered. */
+  #queries?: SourceQueries;
+  /** Deferred inputs for constructing `#queries` on first preview/hover/completion request. */
+  readonly #queryInit: {
+    config: BaseConfig & { preview?: PreviewOptions };
+    catalog: readonly string[];
+    plugins?: PluginRuntime;
+  };
 
   /**
    * Captures recognized producers and compiler output for one set of source revisions.
@@ -95,6 +101,7 @@ export class EditorSnapshot {
           editor: NativeModuleEditor;
           revision: string;
           sites: readonly PreviewSite[];
+          rendered: boolean;
         }
       >;
       scans: Map<
@@ -158,19 +165,7 @@ export class EditorSnapshot {
             arrays: config.sort?.arrays ?? true,
           };
     this.#sortSeverity = (css["prefer-sorted-utilities"] as LintSeverity) ?? "off";
-    const annotations = {
-      ...config.preview,
-    };
-    const revision = fingerprint(JSON.stringify([this.#index.previews.revision, config]));
-    this.#queries = new SourceQueries(
-      this.#index,
-      this.#query,
-      this.#candidates,
-      revision,
-      annotations,
-      catalog,
-      plugins,
-    );
+    this.#queryInit = { config, catalog, plugins };
   }
 
   /**
@@ -186,7 +181,15 @@ export class EditorSnapshot {
    */
   async prepare(id: string, request: EditorRequest): Promise<void> {
     const source = this.#sources.find((source) => sourceKey(source.resolverId) === sourceKey(id));
-    await this.#queries.prepare(source, request);
+    if (
+      request.kind === "sort" ||
+      request.kind === "fixes" ||
+      request.kind === "definition" ||
+      request.kind === "links"
+    ) {
+      return;
+    }
+    await this.#ensureQueries().prepare(source, request);
   }
 
   /**
@@ -281,7 +284,29 @@ export class EditorSnapshot {
           : seed;
       return result;
     }
-    return this.#queries.query(source, request, result);
+    return this.#ensureQueries().query(source, request, result);
+  }
+
+  /**
+   * Ensures preview CSS is rendered and constructs `SourceQueries` on first non-sorting query.
+   */
+  #ensureQueries(): SourceQueries {
+    if (!this.#queries) {
+      this.#index.previews.ensureRendered();
+      const { config, catalog, plugins } = this.#queryInit;
+      const annotations = { ...config.preview };
+      const revision = fingerprint(JSON.stringify([this.#index.previews.revision, config]));
+      this.#queries = new SourceQueries(
+        this.#index,
+        this.#query,
+        this.#candidates,
+        revision,
+        annotations,
+        catalog,
+        plugins,
+      );
+    }
+    return this.#queries;
   }
 
   /**
