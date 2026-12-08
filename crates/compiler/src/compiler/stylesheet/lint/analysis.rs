@@ -66,7 +66,7 @@ fn analyze(snapshot: &DesignSystemSnapshot, options: CompilerOptions) -> Stylesh
         } else {
             Vec::new()
         };
-        let variant_index = variant_directive_index(&query, snapshot.theme(), &lint_settings);
+        let variant_index = std::cell::OnceCell::new();
         for source in snapshot
             .sources()
             .sources
@@ -124,9 +124,7 @@ fn analyze(snapshot: &DesignSystemSnapshot, options: CompilerOptions) -> Stylesh
             check_tailwind_features(&mut checker, source.source.text());
             check_theme_paths(&mut checker, &nodes);
             check_theme_references(&mut checker, &nodes, false);
-            if let Some(index) = &variant_index {
-                check_variant_directives(&mut checker, index, &nodes);
-            }
+            check_variant_directives_lazy(&mut checker, &variant_index, &nodes);
             checker.report_all(
                 shadowed
                     .iter()
@@ -260,4 +258,45 @@ pub(super) fn is_definition(name: &str) -> bool {
             name,
             "theme" | "utility" | "custom-variant" | "variant" | "tailwind"
         )
+}
+
+/// Returns whether `nodes` contains any nested style rule or non-definition at-rule inside a
+/// style rule or `@utility` body, which is the only case where `prefer-variant-directive` can
+/// report a finding.
+fn has_nested_rule_or_at_rule(nodes: &[CssNode], in_rule: bool) -> bool {
+    nodes.iter().any(|node| match &node.kind {
+        CssNodeKind::StyleRule { block, .. } => {
+            in_rule || has_nested_rule_or_at_rule(&block.children, true)
+        }
+        CssNodeKind::AtRule {
+            name,
+            block: Some(block),
+            ..
+        } if !in_rule && name == "utility" => has_nested_rule_or_at_rule(&block.children, true),
+        CssNodeKind::AtRule {
+            name,
+            block: Some(block),
+            ..
+        } if in_rule => name != "variant" || has_nested_rule_or_at_rule(&block.children, true),
+        CssNodeKind::AtRule {
+            name,
+            block: Some(block),
+            ..
+        } if !is_definition(name) => has_nested_rule_or_at_rule(&block.children, false),
+        _ => false,
+    })
+}
+
+/// Lazily builds the variant directive index and checks `nodes` when nested rules or at-rules exist.
+fn check_variant_directives_lazy(
+    checker: &mut Checker<'_>,
+    variant_index: &std::cell::OnceCell<Option<super::variant_index::VariantIndex>>,
+    nodes: &[CssNode],
+) {
+    if has_nested_rule_or_at_rule(nodes, false)
+        && let Some(index) = variant_index
+            .get_or_init(|| variant_directive_index(checker.query, checker.theme, checker.settings))
+    {
+        check_variant_directives(checker, index, nodes);
+    }
 }
