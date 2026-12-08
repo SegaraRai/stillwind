@@ -16,6 +16,7 @@ import {
   loadCssGraph,
   loadEditorCssGraph,
   pluginLoader,
+  syncSessionPlugins,
   type CssHost,
   type CssPluginInputs,
   type EditorCssGraph,
@@ -190,7 +191,7 @@ export class AnalysisCss {
    * @returns The retained loader with compiler options applied.
    * @throws If resolving, reading, or loading the CSS graph fails.
    */
-  async load(): Promise<NativeDesignSystemLoader> {
+  async load(deferPluginReplay = false): Promise<NativeDesignSystemLoader> {
     if (!this.#loader) {
       const css = path.resolve(this.#host.root, cssEntrypoint(this.#host.config));
       const loaded = await loadCssGraph(
@@ -200,6 +201,7 @@ export class AnalysisCss {
         undefined,
         undefined,
         this.#pluginInputs(),
+        deferPluginReplay,
       );
       this.#loader = loaded.loader;
       this.#lintSources = loaded.lintSources;
@@ -210,7 +212,11 @@ export class AnalysisCss {
         "development",
         this.#host.config.naming,
       );
-      attachPlugins(this.#session, this.#plugins, this.#plugins?.generation);
+      attachPlugins(
+        this.#session,
+        this.#plugins,
+        deferPluginReplay ? 0 : this.#plugins?.generation,
+      );
     }
     return this.#loader;
   }
@@ -284,6 +290,7 @@ export class AnalysisCss {
     entry: string,
   ): Promise<{ reports: BindingReport[]; snapshot: StylesheetEditor }> {
     const loader = await this.load();
+    syncSessionPlugins(this.#session!);
     const activeLoader = pluginLoader(this.#session!) ?? loader;
     if (this.#stylesheetReports?.loader !== activeLoader) {
       this.#stylesheetReports = {

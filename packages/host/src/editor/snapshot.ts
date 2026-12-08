@@ -137,12 +137,17 @@ export class EditorSnapshot {
       sortReports?: Map<string, BindingReport[]>;
     },
   ) {
-    const inputs = structuredClone({
-      sources: graph.sources,
-      dependencies: graph.dependencies,
-    });
+    const inputs = cache
+      ? {
+          sources: graph.sources,
+          dependencies: graph.dependencies,
+        }
+      : structuredClone({
+          sources: graph.sources,
+          dependencies: graph.dependencies,
+        });
     this.#sources = inputs.sources;
-    this.#fixes = structuredClone(graph.fixes);
+    this.#fixes = cache ? graph.fixes : structuredClone(graph.fixes);
     this.#index = new SourceIndex(
       inputs,
       session,

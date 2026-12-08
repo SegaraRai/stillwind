@@ -269,6 +269,7 @@ export async function loadCssGraph(
   rootContent?: string,
   suppliedLoader?: NativeDesignSystemLoader,
   pluginInputs?: CssPluginInputs,
+  deferPluginReplay = false,
 ): Promise<LoadedCssGraph> {
   const loader = suppliedLoader ?? new NativeDesignSystemLoader(options);
   loader.deferCanonicalIndex();
@@ -485,7 +486,7 @@ export async function loadCssGraph(
   });
 
   return {
-    loader: await plugins.initialize(loader),
+    loader: await plugins.initialize(loader, deferPluginReplay),
     resources: completion?.resources ?? [],
     lintSources: completion?.lintSources ?? [],
     skipped: completion?.skipped ?? [],

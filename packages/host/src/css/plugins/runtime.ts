@@ -294,11 +294,15 @@ export class PluginRuntime {
    * @throws If the Tailwind configuration is rejected or invalid, a plugin, a handler, or a
    * callback fails, or the native loader rejects the generated CSS.
    */
-  async initialize(loader: NativeDesignSystemLoader): Promise<NativeDesignSystemLoader> {
+  async initialize(
+    loader: NativeDesignSystemLoader,
+    deferReplay = false,
+  ): Promise<NativeDesignSystemLoader> {
     this.#loader = loader;
     const instances = this.#orderedInstances().filter((instance) => instance.tailwind);
     const project = await this.#projectConfig();
     let current = loader;
+    let needsReplay = false;
     if (instances.length || project) {
       this.#tailwindInstances = instances;
       const { TailwindRuntime } = await import("./tailwind/plugin.ts");
@@ -313,7 +317,11 @@ export class PluginRuntime {
         await this.resolve(this.previous.#requested);
       }
       this.#updateTailwindCss();
-      current = this.replay(undefined, true);
+      if (deferReplay) {
+        needsReplay = true;
+      } else {
+        current = this.replay(undefined, true);
+      }
     }
     if (!this.dynamic) {
       this.#snapshot = {
@@ -331,12 +339,18 @@ export class PluginRuntime {
       ...[...this.#answers.values()].map((a) => a.content),
     ];
     if (await this.resolve(sources.flatMap((css) => query.stylesheetDynamicCandidates(css)))) {
-      current = this.replay(undefined, true);
+      if (deferReplay) {
+        needsReplay = true;
+      } else {
+        current = this.replay(undefined, true);
+      }
     }
-    this.#snapshot = {
-      generation: this.#generation,
-      loader: current,
-    };
+    if (!needsReplay) {
+      this.#snapshot = {
+        generation: this.#generation,
+        loader: current,
+      };
+    }
     return current;
   }
 

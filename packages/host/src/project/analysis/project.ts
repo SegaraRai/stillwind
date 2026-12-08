@@ -288,7 +288,7 @@ export class AnalysisProject {
       if (editor) {
         return [...(await this.#css.editor()).lintSources];
       }
-      await this.#css.load();
+      await this.#css.load(true);
       return [...this.#css.lintSources];
     });
     this.#queue = task.catch(() => {});
@@ -345,7 +345,7 @@ export class AnalysisProject {
           return;
         }
 
-        const loader = await this.#css.load();
+        const loader = await this.#css.load(true);
         if (this.#discardReason(revision)) {
           return;
         }
@@ -559,7 +559,7 @@ export class AnalysisProject {
         },
         revision === this.#revision ? this.#compilation : undefined,
       );
-      result.graph = structuredClone(graph);
+      result.graph = graph;
       result.reports = await mapAnalysisReports(
         graph.batches.flatMap((batch) => batch.reports),
         graph.sources,

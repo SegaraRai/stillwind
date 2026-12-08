@@ -115,21 +115,37 @@ export async function prepareSourcePlugins(
   loader: NativeDesignSystemLoader,
   candidates: readonly string[],
 ): Promise<void> {
-  if (!sessions.has(session)) {
+  const binding = sessions.get(session);
+  if (!binding) {
     return;
   }
-  await compileWithPlugins(
-    session,
-    () => {
-      const query = (pluginLoader(session) ?? loader).editorQuery();
-      return {
-        modules: [
-          {
-            dynamicCandidates: query.dynamicCandidates([...new Set(candidates)].join(" ")),
-          },
-        ],
-      };
-    },
-    1,
-  );
+  const query = (binding.loader ?? loader).editorQuery();
+  const dynamic = candidates.length
+    ? query.dynamicCandidates([...new Set(candidates)].join(" "))
+    : [];
+  if (dynamic.length) {
+    await binding.runtime.resolve(dynamic);
+  }
+  if (binding.generation < binding.runtime.generation) {
+    const replayed = binding.runtime.replay(session, true);
+    session.reload(replayed);
+    binding.generation = binding.runtime.generation;
+    binding.loader = replayed;
+  }
+}
+
+/**
+ * Reloads `session` when its attached plugin runtime has definitions from a newer generation.
+ *
+ * @param session - Native session to synchronize.
+ */
+export function syncSessionPlugins(session: NativeProjectSession): void {
+  const binding = sessions.get(session);
+  if (!binding || binding.generation >= binding.runtime.generation) {
+    return;
+  }
+  const replayed = binding.runtime.replay(session, true);
+  session.reload(replayed);
+  binding.generation = binding.runtime.generation;
+  binding.loader = replayed;
 }

@@ -27,4 +27,9 @@ export {
 export { defaultPluginExport, type PluginHost, type TailwindSettings } from "./plugins/host.ts";
 export type { PluginPathCompletion } from "./plugins/paths.ts";
 export { PluginRuntime } from "./plugins/runtime.ts";
-export { attachPlugins, compileWithPlugins, pluginLoader } from "./plugins/session.ts";
+export {
+  attachPlugins,
+  compileWithPlugins,
+  pluginLoader,
+  syncSessionPlugins,
+} from "./plugins/session.ts";
