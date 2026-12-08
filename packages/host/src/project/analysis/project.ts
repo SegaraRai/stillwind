@@ -1,12 +1,20 @@
 import path from "node:path";
 
-import type { BindingReport } from "@stillwind/native";
+import type {
+  BindingReport,
+  NativeAssetRecord,
+  NativeDesignSystemLoader,
+  NativeEditorQuery,
+  NativeLintComment,
+  NativeModuleEditor,
+} from "@stillwind/native";
 
 import { analyzeModule, type ModuleAnalysis } from "../../compilation/index.ts";
 import { CompilationProject, sourceKey } from "../../compilation/project.ts";
 import { isStylesheet } from "../../css/index.ts";
 import { queryPluginPaths } from "../../css/plugins/paths.ts";
-import { prepareSourcePlugins } from "../../css/plugins/session.ts";
+import { pluginLoader, prepareSourcePlugins } from "../../css/plugins/session.ts";
+import type { CandidateQueries } from "../../editor/candidates.ts";
 import {
   EditorSnapshot,
   queryDesignSystem,
@@ -15,6 +23,7 @@ import {
   type EditorRequest,
   type EditorResult,
 } from "../../editor/index.ts";
+import type { PreviewSite } from "../../editor/previews.ts";
 import {
   TypeScriptFactsService,
   type TypeFactsBackend,
@@ -50,7 +59,7 @@ export interface AnalysisResult {
  */
 export class AnalysisProject {
   /** Prepared sources shared by analyses of different entries. */
-  readonly #compilation = new CompilationProject();
+  readonly #compilation = new CompilationProject(true);
 
   /** CSS state and dependencies owned by this project. */
   readonly #css: AnalysisCss;
@@ -90,6 +99,52 @@ export class AnalysisProject {
 
   /** Change counter used to discard pending analyses and editor answers. */
   #revision = 0;
+
+  /** Shared editor caches valid for one revision and active design-system loader. */
+  #editorCache?: {
+    revision: number;
+    loader: NativeDesignSystemLoader;
+    previews: Map<
+      string,
+      {
+        code: string;
+        codeFingerprint: string;
+        editor: NativeModuleEditor;
+        revision: string;
+        sites: readonly PreviewSite[];
+      }
+    >;
+    scans: Map<
+      string,
+      {
+        code: string;
+        assets: Map<string, NativeAssetRecord>;
+        lintComments: NativeLintComment[];
+      }
+    >;
+    points: Map<string, { code: string; points: Map<number, number | null> }>;
+    query?: NativeEditorQuery;
+    candidates?: CandidateQueries;
+    sortReports: Map<string, BindingReport[]>;
+    summary: (
+      source: Parameters<CompilationProject["summary"]>[0],
+    ) => ReturnType<CompilationProject["summary"]>;
+    projectGraph: () => ReturnType<CompilationProject["preparedGraph"]>;
+    program?: {
+      files: Map<string, { text: string; ast: import("typescript-6").SourceFile }>;
+      checker: import("typescript-6").TypeChecker;
+      mutated: Set<import("typescript-6").Symbol>;
+    };
+    indexed: Map<
+      string,
+      {
+        code: string;
+        ast: import("typescript-6").SourceFile;
+        literals: import("../../editor/source/literal.ts").UtilityLiteral[];
+        containers: import("../../editor/source/inputs.ts").StyleInputContainer[];
+      }
+    >;
+  };
 
   /** Serializes transactions and absorbs failures before subsequent work. */
   #queue: Promise<unknown> = Promise.resolve();
@@ -509,6 +564,20 @@ export class AnalysisProject {
         graph.sources,
         (id) => this.host.read(id),
       );
+      const activeLoader = pluginLoader(session) ?? loader;
+      if (this.#editorCache?.revision !== revision || this.#editorCache.loader !== activeLoader) {
+        this.#editorCache = {
+          revision,
+          loader: activeLoader,
+          previews: new Map(),
+          scans: new Map(),
+          points: new Map(),
+          sortReports: new Map(),
+          summary: (source) => this.#compilation.summary(source),
+          projectGraph: () => this.#compilation.preparedGraph(),
+          indexed: new Map(),
+        };
+      }
       const editor = new EditorSnapshot(
         graph,
         session,
@@ -516,6 +585,7 @@ export class AnalysisProject {
         this.host.config,
         (await this.#css.plugins?.catalog()) ?? [],
         this.#css.plugins,
+        this.#editorCache,
       );
       result.reports.push(...editor.reports());
       this.#editors.set(entry, {

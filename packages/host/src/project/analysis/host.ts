@@ -99,6 +99,9 @@ export class AnalysisCss {
   /** Identities that the retained loader marked for stylesheet lint, in load order. */
   #lintSources: string[] = [];
 
+  /** Cached stylesheet lint reports for the retained strict loader. */
+  #stylesheetReports?: { loader: NativeDesignSystemLoader; reports: BindingReport[] };
+
   /**
    * Plugin runtime of the retained loader. A CSS update keeps it as the previous runtime of the
    * next load, so definitions of unchanged plugins survive.
@@ -170,6 +173,7 @@ export class AnalysisCss {
     this.#loader = undefined;
     this.#session = undefined;
     this.#editorCss = undefined;
+    this.#stylesheetReports = undefined;
   }
 
   /**
@@ -280,7 +284,15 @@ export class AnalysisCss {
     entry: string,
   ): Promise<{ reports: BindingReport[]; snapshot: StylesheetEditor }> {
     const loader = await this.load();
-    const reports = loader.stylesheetReports().filter((report) => {
+    const activeLoader = pluginLoader(this.#session!) ?? loader;
+    if (this.#stylesheetReports?.loader !== activeLoader) {
+      this.#stylesheetReports = {
+        loader: activeLoader,
+        reports: activeLoader.stylesheetReports(),
+      };
+    }
+    const allReports = this.#stylesheetReports.reports;
+    const reports = allReports.filter((report) => {
       const uri = report.primary.location.uri;
       return uri.startsWith("file:")
         ? sameFile(fileURLToPath(uri), entry)
@@ -292,7 +304,7 @@ export class AnalysisCss {
         entry,
         await this.#host.css.read(entry),
         reports,
-        loader.editorQuery(),
+        activeLoader.editorQuery(),
         this.#host.config,
         (await this.#plugins?.catalog()) ?? [],
         this.#plugins,
@@ -314,11 +326,14 @@ export class AnalysisCss {
     if (!graph.lintSources.some((source) => sameFile(source, entry))) {
       return undefined;
     }
-    const reports = graph.recovered
+    const allReports = graph.recovered
       ? []
-      : graph.loader
-          .stylesheetReports()
-          .filter((report) => report.primary.location.uri === this.#host.css.documentUri(entry));
+      : this.#stylesheetReports?.loader === graph.loader
+        ? this.#stylesheetReports.reports
+        : graph.loader.stylesheetReports();
+    const reports = allReports.filter(
+      (report) => report.primary.location.uri === this.#host.css.documentUri(entry),
+    );
     return {
       recovered: graph.recovered,
       snapshot: new StylesheetEditor(

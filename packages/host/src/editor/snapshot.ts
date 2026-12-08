@@ -8,8 +8,12 @@ import {
   fingerprint,
   type BindingEdit,
   type BindingReport,
+  type NativeAssetRecord,
   type NativeDesignSystemLoader,
   type NativeEditorQuery,
+  type NativeLintComment,
+  type NativeModuleEditor,
+  type NativeModuleSummary,
   type NativeProjectSession,
 } from "@stillwind/native";
 import type { PreparedSource } from "@stillwind/projection";
@@ -19,6 +23,7 @@ import type { ModuleAnalysis } from "../compilation/request.ts";
 import type { PluginRuntime } from "../css/plugins/runtime.ts";
 import { pluginLoader } from "../css/plugins/session.ts";
 import { CandidateQueries } from "./candidates.ts";
+import type { PreviewSite } from "./previews.ts";
 import { editorResult, type EditorEdit, type EditorRequest, type EditorResult } from "./request.ts";
 import { sortSource } from "./sort.ts";
 import { SourceIndex } from "./source/inputs.ts";
@@ -52,6 +57,9 @@ export class EditorSnapshot {
   /** Sorting reports cached by full compiler module identity, including empty results. */
   readonly #reports = new Map<string, BindingReport[]>();
 
+  /** Optional shared sorting report cache across snapshots of one unchanged project revision. */
+  readonly #sharedSortReports?: Map<string, BindingReport[]>;
+
   /** Completion, hover, and color queries over the same captured sources. */
   readonly #queries: SourceQueries;
 
@@ -78,6 +86,49 @@ export class EditorSnapshot {
     },
     catalog: readonly string[] = [],
     plugins?: PluginRuntime,
+    cache?: {
+      previews: Map<
+        string,
+        {
+          code: string;
+          codeFingerprint: string;
+          editor: NativeModuleEditor;
+          revision: string;
+          sites: readonly PreviewSite[];
+        }
+      >;
+      scans: Map<
+        string,
+        {
+          code: string;
+          assets: Map<string, NativeAssetRecord>;
+          lintComments: NativeLintComment[];
+        }
+      >;
+      points: Map<string, { code: string; points: Map<number, number | null> }>;
+      summary?: (source: PreparedSource) => NativeModuleSummary | undefined;
+      projectGraph?: () => {
+        sources: PreparedSource[];
+        dependencies: { importer: string; specifier: string; id: string }[];
+      };
+      program?: {
+        files: Map<string, { text: string; ast: import("typescript-6").SourceFile }>;
+        checker: import("typescript-6").TypeChecker;
+        mutated: Set<import("typescript-6").Symbol>;
+      };
+      indexed?: Map<
+        string,
+        {
+          code: string;
+          ast: import("typescript-6").SourceFile;
+          literals: import("./source/literal.ts").UtilityLiteral[];
+          containers: import("./source/inputs.ts").StyleInputContainer[];
+        }
+      >;
+      query?: NativeEditorQuery;
+      candidates?: CandidateQueries;
+      sortReports?: Map<string, BindingReport[]>;
+    },
   ) {
     const inputs = structuredClone({
       sources: graph.sources,
@@ -89,10 +140,15 @@ export class EditorSnapshot {
       inputs,
       session,
       graph.modules.map((module) => module.moduleId),
+      cache,
     );
     // Plugin definitions added during compilation live in the session's latest loader.
-    this.#query = (pluginLoader(session) ?? loader).editorQuery();
-    this.#candidates = new CandidateQueries(this.#query);
+    const activeLoader = pluginLoader(session) ?? loader;
+    this.#query = cache ? (cache.query ??= activeLoader.editorQuery()) : activeLoader.editorQuery();
+    this.#candidates = cache
+      ? (cache.candidates ??= new CandidateQueries(this.#query))
+      : new CandidateQueries(this.#query);
+    this.#sharedSortReports = cache?.sortReports;
     const css = this.#query.lintSettings();
     this.#sort =
       config.sort === false
@@ -240,6 +296,11 @@ export class EditorSnapshot {
     if (this.#reports.has(source.moduleId)) {
       return;
     }
+    const cached = this.#sharedSortReports?.get(source.moduleId);
+    if (cached) {
+      this.#reports.set(source.moduleId, cached);
+      return;
+    }
 
     const edits =
       this.#sortSeverity === "off"
@@ -256,6 +317,7 @@ export class EditorSnapshot {
       this.#index.lintComments(source),
     );
     this.#reports.set(source.moduleId, reports);
+    this.#sharedSortReports?.set(source.moduleId, reports);
   }
 }
 

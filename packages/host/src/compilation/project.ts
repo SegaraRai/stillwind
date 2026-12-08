@@ -6,7 +6,12 @@ import type {
 } from "@stillwind/native";
 import { checkerEnvironment, prepareSource, type PreparedSource } from "@stillwind/projection";
 
-import type { SemanticInputs, TypeFactSource, TypeFactsBackend } from "../semantics/backend.ts";
+import type {
+  SemanticInputs,
+  TypeFactSource,
+  TypeFactsBackend,
+  UnverifiedRange,
+} from "../semantics/backend.ts";
 import { loadSource, type CompilerHost } from "./host.ts";
 import { sourceSupport } from "./module-graph.ts";
 
@@ -61,6 +66,11 @@ export class CompilationProject {
   readonly #sources = new Map<string, CapturedSource>();
   /** Collected facts keyed by normalized resolver ID. Present only when sources stay unchanged. */
   readonly #facts?: Map<string, NativeTypeFact[]>;
+  /** Collected available facts and unverified ranges keyed by normalized resolver ID. */
+  readonly #availableFacts?: Map<
+    string,
+    { facts: NativeTypeFact[]; unverified: UnverifiedRange[] }
+  >;
   /**
    * Host import resolutions keyed by importer resolver ID and specifier. Present only when sources
    * stay unchanged.
@@ -73,8 +83,8 @@ export class CompilationProject {
       domains: Set<string | undefined>;
     }
   >;
-  /** Import answers for the currently installed checker inputs. */
-  #resolutions?: ReadonlyMap<string, ReadonlyMap<string, string>>;
+  /** Import answers cached per resolver ID for the currently installed checker inputs. */
+  #resolutions?: Map<string, ReadonlyMap<string, string>>;
   /**
    * Export descriptions of sources that {@link invalidateFile} removed after a content change,
    * keyed by normalized resolver ID. Undefined records a source whose exports could not be
@@ -115,6 +125,7 @@ export class CompilationProject {
    */
   constructor(fixedSources = false) {
     this.#facts = fixedSources ? new Map() : undefined;
+    this.#availableFacts = fixedSources ? new Map() : undefined;
     this.#imports = fixedSources ? new Map() : undefined;
   }
 
@@ -154,6 +165,34 @@ export class CompilationProject {
    */
   source(id: string): PreparedSource | undefined {
     return this.#sources.get(sourceKey(id))?.source;
+  }
+
+  /**
+   * Returns all currently prepared sources and their resolved import links for shared editor binding.
+   */
+  preparedGraph(): {
+    sources: PreparedSource[];
+    dependencies: { importer: string; specifier: string; id: string }[];
+  } {
+    const sources: PreparedSource[] = [];
+    const dependencies: { importer: string; specifier: string; id: string }[] = [];
+    for (const record of this.#sources.values()) {
+      sources.push(record.source);
+      const specByRange = new Map(
+        record.summary.moduleSpecifiers.map((item) => [`${item.start}:${item.end}`, item.source]),
+      );
+      for (const resolution of record.resolutions) {
+        const specifier = specByRange.get(`${resolution.start}:${resolution.end}`);
+        if (specifier !== undefined) {
+          dependencies.push({
+            importer: record.source.resolverId,
+            specifier,
+            id: resolution.id,
+          });
+        }
+      }
+    }
+    return { sources, dependencies };
   }
 
   /** Returns the normalized identities of the prepared sources, as {@link sourceKey} defines them. */
@@ -217,6 +256,35 @@ export class CompilationProject {
    */
   retainFacts(source: TypeFactSource, facts: NativeTypeFact[]): void {
     this.#facts?.set(sourceKey(source.resolverId), facts);
+  }
+
+  /**
+   * Finds available facts and unverified ranges that an earlier analysis collected for a source.
+   *
+   * @param source - Checker source that {@link install} returned.
+   * @returns Shared facts and unverified ranges, or undefined when they are not kept.
+   */
+  availableFacts(
+    source: TypeFactSource,
+  ):
+    | { readonly facts: readonly NativeTypeFact[]; readonly unverified: readonly UnverifiedRange[] }
+    | undefined {
+    return this.#availableFacts?.get(sourceKey(source.resolverId));
+  }
+
+  /**
+   * Keeps collected available facts and unverified ranges for reuse when sources are fixed.
+   *
+   * @param source - Checker source that {@link install} returned for the current revision.
+   * @param facts - Verified facts collected for that source.
+   * @param unverified - Unverified ranges collected for that source.
+   */
+  retainAvailableFacts(
+    source: TypeFactSource,
+    facts: NativeTypeFact[],
+    unverified: UnverifiedRange[],
+  ): void {
+    this.#availableFacts?.set(sourceKey(source.resolverId), { facts, unverified });
   }
 
   /**
@@ -385,6 +453,7 @@ export class CompilationProject {
   invalidate(ids?: string | Iterable<string>): void {
     this.#revision++;
     this.#facts?.clear();
+    this.#availableFacts?.clear();
     this.#imports?.clear();
     this.#interfaces.clear();
     if (ids === undefined) {
@@ -434,6 +503,7 @@ export class CompilationProject {
     }
     this.#revision++;
     this.#facts?.clear();
+    this.#availableFacts?.clear();
     for (const importKey of this.#imports?.keys() ?? []) {
       const importer = sourceKey(importKey.slice(0, importKey.indexOf("\0")));
       if (importer === key || importer.startsWith(`${key}?`)) {
@@ -602,20 +672,22 @@ ${exports}`;
     if (!backend.setProjectSources) {
       return backend.resolveModules(sources, this.assets(), inputs);
     }
-    this.install(backend, sources, inputs);
-    if (!this.#resolutions) {
+    const requested = this.install(backend, sources, inputs);
+    const cache = this.#resolutions ?? new Map<string, ReadonlyMap<string, string>>();
+    const missing = requested.filter((source) => !cache.has(source.resolverId));
+    if (missing.length > 0) {
       const generation = this.#generation;
-      const resolutions = await backend.resolveModules(
-        this.#installed!.sources,
-        this.assets(),
-        inputs,
-      );
+      const resolved = await backend.resolveModules(missing, this.assets(), inputs);
       if (generation === this.#generation) {
-        this.#resolutions = resolutions;
+        for (const source of missing) {
+          cache.set(source.resolverId, resolved.get(source.resolverId) ?? new Map());
+        }
+        this.#resolutions = cache;
+      } else {
+        return resolved;
       }
-      return resolutions;
     }
-    return this.#resolutions;
+    return cache;
   }
 
   /**

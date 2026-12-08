@@ -20,7 +20,7 @@ import { type CheckerSource, checkerId, withRequestedProbes } from "../checker-s
 import { NodeChecker, type TypeScriptFactsStats } from "./checker.ts";
 import { AssetTypeDecoder } from "./decoder.ts";
 import { exportInterface } from "./export-interface.ts";
-import { visit, diagnosticText, producerArgumentDiagnostic, factsForSource } from "./facts.ts";
+import { diagnosticText, producerArgumentDiagnostic, factsForSource } from "./facts.ts";
 import {
   normalize,
   type CheckerSourceCache,
@@ -62,6 +62,8 @@ export class TypeScriptFactsService implements TypeFactsBackend {
     decoder: AssetTypeDecoder;
     /** Checker filenames whose producers the decoder has registered. */
     registered: Set<string>;
+    /** Specifiers of imports already seen by eager brand discovery. */
+    seenImports: Set<string>;
   };
 
   /** Checker buffers of earlier preparations, reused while their inputs stay the same. */
@@ -183,41 +185,50 @@ export class TypeScriptFactsService implements TypeFactsBackend {
     const inventory = this.#installed?.sources ?? sources;
     const prepared = this.#prepare(sources, assetsByModuleId, inputs, true);
     const project = this.#checker.updateProject(prepared);
+    const byCheckerFile = new Map(
+      inventory.map((source) => [normalize(checkerId(source)), source]),
+    );
+    const selected = new Set(sources.map((source) => source.resolverId));
     const result = new Map<string, Map<string, string>>();
     for (const mapping of prepared.mappings) {
+      if (!selected.has(mapping.source.resolverId)) {
+        continue;
+      }
       const file = project.program.getSourceFile(mapping.id);
       if (!file) {
         continue;
       }
       const resolutions = result.get(mapping.source.resolverId) ?? new Map<string, string>();
       result.set(mapping.source.resolverId, resolutions);
-      visit(file, (node) => {
+      const specifiers: Node[] = [];
+      for (const node of file.statements ?? []) {
         if (
-          !(isImportDeclaration(node) || isExportDeclaration(node)) ||
-          !node.moduleSpecifier ||
-          !isStringLiteral(node.moduleSpecifier)
+          (isImportDeclaration(node) || isExportDeclaration(node)) &&
+          node.moduleSpecifier &&
+          isStringLiteral(node.moduleSpecifier)
         ) {
-          return;
+          specifiers.push(node.moduleSpecifier);
         }
-        const symbol = project.checker.getSymbolAtLocation(node.moduleSpecifier);
+      }
+      for (const specifier of specifiers) {
+        const symbol = project.checker.getSymbolAtLocation(specifier);
         const declaration = symbol?.declarations.find((declaration) => {
-          const node = declaration.resolve(project);
+          const resolved = declaration.resolve(project);
           return (
-            node !== undefined && (isSourceFile(node) || node.getSourceFile().isDeclarationFile)
+            resolved !== undefined &&
+            (isSourceFile(resolved) || resolved.getSourceFile().isDeclarationFile)
           );
         });
         if (declaration) {
           const fileName = declaration.resolve(project)!.getSourceFile().fileName;
-          const original = inventory.find(
-            (source) => normalize(checkerId(source)) === normalize(fileName),
-          );
-          const key = `${node.moduleSpecifier.getStart(file)}:${node.moduleSpecifier.end}`;
+          const original = byCheckerFile.get(normalize(fileName));
+          const key = `${specifier.getStart(file)}:${specifier.end}`;
           resolutions.set(
-            mapping.moduleSpecifiers.get(key) ?? node.moduleSpecifier.text,
+            mapping.moduleSpecifiers.get(key) ?? (specifier as { text: string }).text,
             original?.resolverId ?? fileName,
           );
         }
-      });
+      }
     }
     return result;
   }
@@ -395,9 +406,10 @@ export class TypeScriptFactsService implements TypeFactsBackend {
           this.#checker.properties,
         ),
         registered: new Set(),
+        seenImports: new Set(),
       };
     }
-    const { decoder, registered } = this.#decoder;
+    const { decoder, registered, seenImports } = this.#decoder;
     const bySource = new Map<string, CheckerSource[]>();
     for (const mapping of prepared.mappings) {
       const key = mapping.source.resolverId;
@@ -423,28 +435,61 @@ export class TypeScriptFactsService implements TypeFactsBackend {
       return decoder;
     }
     const end = startPhase("checker-producers");
-    const producers: Node[] = [];
+    const eagerProducers: Node[] = [];
+    const lazyProducers: Node[] = [];
     for (const mapping of unregistered) {
       registered.add(mapping.id);
+      if (mapping.producers.size === 0) {
+        continue;
+      }
       const file = project.program.getSourceFile(mapping.id);
       if (!file) {
         continue;
       }
-      producers.push(
-        ...this.#checker
-          .expressions(file)
-          .filter(
-            (node) =>
-              isCallExpression(node) && mapping.producers.has(`${node.getStart(file)}:${node.end}`),
-          ),
-      );
-    }
-    for (const type of this.#checker.types(project.checker, producers)) {
-      if (type) {
-        decoder.register(type);
+      let hasNewImport = false;
+      for (const stmt of file.statements ?? []) {
+        if (
+          isImportDeclaration(stmt) &&
+          stmt.moduleSpecifier &&
+          isStringLiteral(stmt.moduleSpecifier)
+        ) {
+          const spec = (stmt.moduleSpecifier as { text: string }).text;
+          if (!seenImports.has(spec)) {
+            seenImports.add(spec);
+            hasNewImport = true;
+          }
+        }
+      }
+      const fileProducers = this.#checker
+        .expressions(file)
+        .filter(
+          (node) =>
+            isCallExpression(node) && mapping.producers.has(`${node.getStart(file)}:${node.end}`),
+        );
+      if (hasNewImport && fileProducers.length > 0) {
+        eagerProducers.push(fileProducers[0]);
+        for (let i = 1; i < fileProducers.length; i++) {
+          lazyProducers.push(fileProducers[i]);
+        }
+      } else {
+        lazyProducers.push(...fileProducers);
       }
     }
-    end(producers.length);
+    if (eagerProducers.length > 0) {
+      for (const type of this.#checker.types(project.checker, eagerProducers)) {
+        if (type) {
+          decoder.register(type);
+        }
+      }
+    }
+    if (lazyProducers.length > 0) {
+      decoder.registerLazy(() =>
+        this.#checker
+          .types(project.checker, lazyProducers)
+          .filter((type): type is NonNullable<typeof type> => type !== undefined),
+      );
+    }
+    end(eagerProducers.length);
     return decoder;
   }
 

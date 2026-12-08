@@ -2,6 +2,8 @@ import type {
   NativeAssetRecord,
   NativeCandidateContext,
   NativeLintComment,
+  NativeModuleEditor,
+  NativeModuleSummary,
   NativeProjectSession,
 } from "@stillwind/native";
 import type { PreparedSource } from "@stillwind/projection";
@@ -59,11 +61,63 @@ export class SourceIndex {
     graph: Pick<ModuleAnalysis, "sources" | "dependencies">,
     session: NativeProjectSession,
     modules: readonly string[],
+    cache?: {
+      previews: Map<
+        string,
+        {
+          code: string;
+          codeFingerprint: string;
+          editor: NativeModuleEditor;
+          revision: string;
+          sites: readonly PreviewSite[];
+        }
+      >;
+      scans: Map<
+        string,
+        {
+          code: string;
+          assets: Map<string, NativeAssetRecord>;
+          lintComments: NativeLintComment[];
+        }
+      >;
+      points: Map<string, { code: string; points: Map<number, number | null> }>;
+      summary?: (source: PreparedSource) => NativeModuleSummary | undefined;
+      projectGraph?: () => {
+        sources: PreparedSource[];
+        dependencies: { importer: string; specifier: string; id: string }[];
+      };
+      program?: {
+        files: Map<string, { text: string; ast: ts.SourceFile }>;
+        checker: ts.TypeChecker;
+        mutated: Set<ts.Symbol>;
+      };
+      indexed?: Map<
+        string,
+        {
+          code: string;
+          ast: ts.SourceFile;
+          literals: UtilityLiteral[];
+          containers: StyleInputContainer[];
+        }
+      >;
+    },
   ) {
-    this.previews = new GeneratedPreviews(graph, session, modules);
-    this.#bindings = new SourceBindings(graph, session);
+    this.previews = new GeneratedPreviews(graph, session, modules, cache?.previews);
+    this.#bindings = new SourceBindings(graph, session, cache);
 
     for (const { source, ast } of this.#bindings.files.values()) {
+      const cachedIndex = cache?.indexed?.get(source.moduleId);
+      if (cachedIndex && cachedIndex.code === source.document.code && cachedIndex.ast === ast) {
+        for (const literal of cachedIndex.literals) {
+          this.#literals.push({ ...literal, source });
+        }
+        for (const container of cachedIndex.containers) {
+          this.#containers.push({ ...container, source });
+        }
+        continue;
+      }
+      const litStart = this.#literals.length;
+      const conStart = this.#containers.length;
       walk(ast, (node) => {
         if (
           ts.isTaggedTemplateExpression(node) &&
@@ -183,15 +237,27 @@ export class SourceIndex {
         }
       });
 
-      walk(ast, (node) => {
-        if (!ts.isStringLiteralLike(node) && !ts.isTemplateLiteralToken(node)) {
-          return;
-        }
-        const range = this.range(source, node);
-        const site = range && this.previews.input(source, ...range);
-        if (site?.native.context) {
-          this.#literal(source, node, "", site.native.context, site);
-        }
+      if (
+        this.previews
+          .sites(source)
+          .some((site) => site.native.kind === "input" && site.native.context)
+      ) {
+        walk(ast, (node) => {
+          if (!ts.isStringLiteralLike(node) && !ts.isTemplateLiteralToken(node)) {
+            return;
+          }
+          const range = this.range(source, node);
+          const site = range && this.previews.input(source, ...range);
+          if (site?.native.context) {
+            this.#literal(source, node, "", site.native.context, site);
+          }
+        });
+      }
+      cache?.indexed?.set(source.moduleId, {
+        code: source.document.code,
+        ast,
+        literals: this.#literals.slice(litStart),
+        containers: this.#containers.slice(conStart),
       });
     }
 

@@ -74,14 +74,49 @@ export class GeneratedPreviews {
     graph: Pick<ModuleAnalysis, "sources" | "dependencies">,
     session: NativeProjectSession,
     modules: readonly string[],
+    cache?: Map<
+      string,
+      {
+        code: string;
+        codeFingerprint: string;
+        editor: NativeModuleEditor;
+        revision: string;
+        sites: readonly PreviewSite[];
+      }
+    >,
   ) {
     const revisions: string[] = [];
-    const captures = new Map(
-      session.editorModules([...modules]).map((editor) => [editor.moduleId(), editor]),
-    );
+    const sourceById = new Map(graph.sources.map((source) => [source.moduleId, source]));
+    const missing: string[] = [];
+    for (const moduleId of modules) {
+      const source = sourceById.get(moduleId);
+      const cached = cache?.get(moduleId);
+      if (!cached || !source || cached.code !== source.document.code) {
+        missing.push(moduleId);
+      }
+    }
+    const captures = missing.length
+      ? new Map(session.editorModules(missing).map((editor) => [editor.moduleId(), editor]))
+      : new Map<string, NativeModuleEditor>();
     for (const source of graph.sources) {
+      const cached = cache?.get(source.moduleId);
+      if (cached && cached.code === source.document.code) {
+        revisions.push(source.moduleId, cached.codeFingerprint, cached.revision);
+        this.#modules.set(source.moduleId, {
+          editor: cached.editor,
+          sites: cached.sites,
+        });
+        for (const { native } of cached.sites) {
+          if (native.identity) {
+            this.#declarations.set(identityKey(native.identity), native);
+          }
+        }
+        continue;
+      }
       const editor = captures.get(source.moduleId);
-      revisions.push(source.moduleId, fingerprint(source.document.code), editor?.revision() ?? "");
+      const codeFingerprint = fingerprint(source.document.code);
+      const editorRevision = editor?.revision() ?? "";
+      revisions.push(source.moduleId, codeFingerprint, editorRevision);
       if (!editor) {
         continue;
       }
@@ -93,6 +128,13 @@ export class GeneratedPreviews {
       }));
       this.#modules.set(source.moduleId, {
         editor,
+        sites,
+      });
+      cache?.set(source.moduleId, {
+        code: source.document.code,
+        codeFingerprint,
+        editor,
+        revision: editorRevision,
         sites,
       });
       for (const { native } of sites) {

@@ -292,13 +292,17 @@ export class ModuleGraph {
       if (!summary || !this.#needsTypeFacts) {
         continue;
       }
-      const semanticResolutions = await this.#semanticResolutions(source);
+      let semanticResolutions: ReadonlyMap<string, string> | undefined;
+      let semanticLoaded = false;
+      const semanticId = async (specifier: string) => {
+        if (!semanticLoaded) {
+          semanticLoaded = true;
+          semanticResolutions = await this.#semanticResolutions(source);
+        }
+        return semanticResolutions?.get(specifier);
+      };
       for (const dependency of semanticDependencies(summary, requested)) {
-        const next = await this.#followDependency(
-          source,
-          dependency.source,
-          semanticResolutions?.get(dependency.source),
-        );
+        const next = await this.#followDependency(source, dependency.source, semanticId);
         if (next) {
           pending.push(
             {
@@ -582,10 +586,19 @@ export class ModuleGraph {
       }
       const end = startPhase("semantic-resolution");
       const sources = this.#checkerSources();
+      const target = sources.filter((item) => item.resolverId === source.resolverId);
       const resolutions =
         this.project && this.project.revision === this.#projectRevision
-          ? await this.project.resolve(backend, sources, this.options.typeFactsInputs)
-          : await backend.resolveModules(sources, this.#assets(), this.options.typeFactsInputs);
+          ? await this.project.resolve(
+              backend,
+              target.length > 0 ? target : sources,
+              this.options.typeFactsInputs,
+            )
+          : await backend.resolveModules(
+              target.length > 0 ? target : sources,
+              this.#assets(),
+              this.options.typeFactsInputs,
+            );
       end(sources.length);
       return resolutions.get(source.resolverId);
     } catch (error) {
@@ -609,7 +622,7 @@ export class ModuleGraph {
   async #followDependency(
     source: PreparedSource,
     specifier: string,
-    semanticId?: string,
+    semanticId?: (specifier: string) => Promise<string | undefined>,
   ): Promise<PreparedSource | undefined> {
     const resolved = await tracePhase("resolve", 1, () =>
       this.#resolveDependency(source, specifier, semanticId),
@@ -912,14 +925,20 @@ export class ModuleGraph {
    * @returns A resolution, or null when unavailable. Analysis mode converts host exceptions to null.
    * @throws If host resolution fails in strict mode.
    */
-  async #resolveDependency(source: PreparedSource, specifier: string, semanticId?: string) {
+  async #resolveDependency(
+    source: PreparedSource,
+    specifier: string,
+    semanticId?: (specifier: string) => Promise<string | undefined>,
+  ) {
     try {
-      return (
-        (await (this.project
-          ? this.project.resolveImport(this.host, specifier, source.resolverId)
-          : this.host.resolve(specifier, source.resolverId, { skipSelf: true }))) ??
-        (semanticId ? { id: semanticId } : null)
-      );
+      const hostResolved = await (this.project
+        ? this.project.resolveImport(this.host, specifier, source.resolverId)
+        : this.host.resolve(specifier, source.resolverId, { skipSelf: true }));
+      if (hostResolved) {
+        return hostResolved;
+      }
+      const fallback = await semanticId?.(specifier);
+      return fallback ? { id: fallback } : null;
     } catch (error) {
       if (!this.analysis || error instanceof ResolutionMismatchError) {
         throw error;
@@ -999,6 +1018,52 @@ export class ModuleGraph {
   }
 
   /**
+   * Reuses available facts and unverified ranges that the project keeps and queries only missing sources.
+   *
+   * @param backend - Backend whose installed project contains the sources.
+   * @param project - Project that installed the sources for the current revision.
+   * @param sources - Checker sources that {@link CompilationProject.install} returned.
+   * @returns Verified facts keyed by compiler identity. Unverified ranges are appended to `this.analysis`.
+   */
+  async #collectAvailableWithRetainedFacts(
+    backend: TypeFactsBackend,
+    project: CompilationProject,
+    sources: readonly TypeFactSource[],
+  ): Promise<Map<string, NativeTypeFact[]>> {
+    const facts = new Map<string, NativeTypeFact[]>();
+    const missing = sources.filter((source) => {
+      const retained = project.availableFacts(source);
+      if (retained) {
+        facts.set(source.moduleId, [...retained.facts]);
+        this.analysis!.unverified.push(...retained.unverified);
+      }
+      return !retained;
+    });
+    if (missing.length === 0) {
+      return facts;
+    }
+    const available = await backend.collectAvailable(
+      missing,
+      this.#assets(),
+      this.options.typeFactsInputs,
+    );
+    const unverifiedByModule = new Map<string, typeof available.unverified>();
+    for (const range of available.unverified) {
+      const list = unverifiedByModule.get(range.moduleId) ?? [];
+      list.push(range);
+      unverifiedByModule.set(range.moduleId, list);
+    }
+    for (const source of missing) {
+      const sourceFacts = available.facts.get(source.moduleId) ?? [];
+      const sourceUnverified = unverifiedByModule.get(source.moduleId) ?? [];
+      project.retainAvailableFacts(source, sourceFacts, sourceUnverified);
+      facts.set(source.moduleId, sourceFacts);
+      this.analysis!.unverified.push(...sourceUnverified);
+    }
+    return facts;
+  }
+
+  /**
    * Collects available facts for retained sources when entry probes require semantic information.
    *
    * @param selected - Resolver identities of the sources that need facts. Omission selects all.
@@ -1029,6 +1094,9 @@ export class ModuleGraph {
         return await this.#collectWithRetainedFacts(backend, project, sources, selected);
       }
       if (this.analysis) {
+        if (project) {
+          return await this.#collectAvailableWithRetainedFacts(backend, project, sources);
+        }
         const available = await backend.collectAvailable(
           sources,
           this.#assets(),

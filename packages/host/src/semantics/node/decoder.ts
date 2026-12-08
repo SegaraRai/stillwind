@@ -130,6 +130,8 @@ export class AssetTypeDecoder {
   readonly #brands = new Map<string, IdentityId["kind"]>();
   /** Registered producer call types, used to detect object types that may hold a widened asset. */
   readonly #producers: Type[] = [];
+  /** Deferred producer loaders materialized only when checking widened unbranded object types. */
+  readonly #lazyProducers: (() => readonly Type[])[] = [];
 
   /**
    * Creates a decoder for one checker snapshot and declaration table.
@@ -208,6 +210,27 @@ export class AssetTypeDecoder {
         .find((property) => property.name.startsWith(`__@${brand}@`));
       if (property) {
         this.#brands.set(property.name, kind);
+      }
+    }
+  }
+
+  /**
+   * Registers a deferred producer type loader evaluated only if widened-asset checks are needed.
+   *
+   * @param loader - Callback returning producer call types from this decoder's checker snapshot.
+   */
+  registerLazy(loader: () => readonly Type[]): void {
+    this.#lazyProducers.push(loader);
+  }
+
+  /**
+   * Materializes all deferred producer types before checking widened unbranded assignability.
+   */
+  #materializeProducers(): void {
+    while (this.#lazyProducers.length > 0) {
+      const loader = this.#lazyProducers.pop()!;
+      for (const type of loader()) {
+        this.register(type);
       }
     }
   }
@@ -325,8 +348,14 @@ export class AssetTypeDecoder {
           kind: "unverified",
         };
       }
-      const widened =
+      const hasNonPrimitive =
         !recognitionOnly &&
+        constituents.some((constituent) => !(constituent.flags & primitiveTypeFlags));
+      if (hasNonPrimitive && this.#lazyProducers.length > 0) {
+        this.#materializeProducers();
+      }
+      const widened =
+        hasNonPrimitive &&
         constituents.some(
           (constituent) =>
             !(constituent.flags & primitiveTypeFlags) &&
