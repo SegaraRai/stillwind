@@ -10,7 +10,7 @@ import type {
 } from "@stillwind/native";
 import type { PreparedSource, ProjectInput } from "@stillwind/projection";
 
-import { compileWithPlugins } from "../css/plugins/session.ts";
+import { compileWithPlugins, pluginLoader } from "../css/plugins/session.ts";
 import type { TypeFactsBackend, TypeFactsInputs, UnverifiedRange } from "../semantics/index.ts";
 import { loadSource, type CompilerHost } from "./host.ts";
 import { CompilationFailure, displayUri, ModuleGraph } from "./module-graph.ts";
@@ -187,10 +187,55 @@ async function compileGraph(
           : source;
       }),
     );
-    const producer = analysis ? undefined : entrySource.moduleId;
-    const projectOutput = await tracePhase("native-compile", typedSources.length, () =>
+    const loaderBefore = pluginLoader(session);
+    const cachedDeps =
+      analysis && project && typedSources.length > 1
+        ? (() => {
+            const cached = new Map<string, ProjectModuleOutput>();
+            for (const source of typedSources) {
+              if (source.moduleId === entrySource.moduleId) {
+                continue;
+              }
+              const hit = project.compiledOutput(session, loaderBefore, source.moduleId);
+              if (!hit || project.reaches(source.resolverId, entrySource.resolverId)) {
+                return undefined;
+              }
+              cached.set(source.moduleId, hit);
+            }
+            return cached;
+          })()
+        : undefined;
+    const producer = analysis && !cachedDeps ? undefined : entrySource.moduleId;
+    let projectOutput = await tracePhase("native-compile", typedSources.length, () =>
       compileWithPlugins(session, () => session.compile(typedSources, producer), PLUGIN_ROUNDS),
     );
+    const loaderAfter = pluginLoader(session);
+    if (analysis && cachedDeps) {
+      if (loaderAfter !== loaderBefore) {
+        projectOutput = await tracePhase("native-compile", typedSources.length, () =>
+          compileWithPlugins(
+            session,
+            () => session.compile(typedSources, undefined),
+            PLUGIN_ROUNDS,
+          ),
+        );
+      } else if (projectOutput.modules.length === 1) {
+        const entryMod = projectOutput.modules[0];
+        projectOutput = {
+          modules: typedSources.map((source) =>
+            source.moduleId === entryMod.moduleId
+              ? entryMod
+              : (cachedDeps.get(source.moduleId) ?? entryMod),
+          ),
+        };
+      }
+    }
+    if (analysis && project) {
+      const currentLoader = pluginLoader(session);
+      for (const module of projectOutput.modules) {
+        project.retainCompiledOutput(session, currentLoader, module);
+      }
+    }
     if (analysis) {
       recordAnalysis(analysis, projectOutput.modules, session, typedSources, graph);
     }

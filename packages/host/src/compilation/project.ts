@@ -1,8 +1,10 @@
 import type {
   NativeAssetRecord,
+  NativeDesignSystemLoader,
   NativeModuleSummary,
   NativeProjectSession,
   NativeTypeFact,
+  ProjectModuleOutput,
 } from "@stillwind/native";
 import { checkerEnvironment, prepareSource, type PreparedSource } from "@stillwind/projection";
 
@@ -71,6 +73,12 @@ export class CompilationProject {
     string,
     { facts: NativeTypeFact[]; unverified: UnverifiedRange[] }
   >;
+  /** Compiled module outputs cached for one fixed-source session and active design-system loader. */
+  #compiledOutputs?: {
+    session: NativeProjectSession;
+    loader: NativeDesignSystemLoader | undefined;
+    outputs: Map<string, ProjectModuleOutput>;
+  };
   /**
    * Host import resolutions keyed by importer resolver ID and specifier. Present only when sources
    * stay unchanged.
@@ -288,6 +296,70 @@ export class CompilationProject {
   }
 
   /**
+   * Finds a compiled module output cached for the same session and active design-system loader.
+   */
+  compiledOutput(
+    session: NativeProjectSession,
+    loader: NativeDesignSystemLoader | undefined,
+    moduleId: string,
+  ): ProjectModuleOutput | undefined {
+    if (!this.#availableFacts) {
+      return undefined;
+    }
+    if (this.#compiledOutputs?.session !== session || this.#compiledOutputs.loader !== loader) {
+      return undefined;
+    }
+    return this.#compiledOutputs.outputs.get(moduleId);
+  }
+
+  /**
+   * Stores a clean compiled module output for reuse by later analyses in the same fixed-source revision.
+   */
+  retainCompiledOutput(
+    session: NativeProjectSession,
+    loader: NativeDesignSystemLoader | undefined,
+    output: ProjectModuleOutput,
+  ): void {
+    if (!this.#availableFacts || output.diagnostics.length > 0) {
+      return;
+    }
+    if (this.#compiledOutputs?.session !== session || this.#compiledOutputs.loader !== loader) {
+      this.#compiledOutputs = { session, loader, outputs: new Map() };
+    }
+    this.#compiledOutputs.outputs.set(output.moduleId, output);
+  }
+
+  /**
+   * Tests whether `fromResolverId` transitively reaches `targetResolverId` through stored import links.
+   */
+  reaches(fromResolverId: string, targetResolverId: string): boolean {
+    const targetKey = sourceKey(targetResolverId);
+    const visited = new Set<string>();
+    const stack = [sourceKey(fromResolverId)];
+    while (stack.length > 0) {
+      const current = stack.pop()!;
+      if (visited.has(current)) {
+        continue;
+      }
+      visited.add(current);
+      const record = this.#sources.get(current);
+      if (!record) {
+        continue;
+      }
+      for (const resolution of record.resolutions) {
+        const next = sourceKey(resolution.id);
+        if (next === targetKey) {
+          return true;
+        }
+        if (!visited.has(next)) {
+          stack.push(next);
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
    * Stores a source and its successful scan results, copying the source before retaining it.
    *
    * @param source - Source passed to the scanner.
@@ -454,6 +526,7 @@ export class CompilationProject {
     this.#revision++;
     this.#facts?.clear();
     this.#availableFacts?.clear();
+    this.#compiledOutputs = undefined;
     this.#imports?.clear();
     this.#interfaces.clear();
     if (ids === undefined) {
@@ -504,6 +577,7 @@ export class CompilationProject {
     this.#revision++;
     this.#facts?.clear();
     this.#availableFacts?.clear();
+    this.#compiledOutputs = undefined;
     for (const importKey of this.#imports?.keys() ?? []) {
       const importer = sourceKey(importKey.slice(0, importKey.indexOf("\0")));
       if (importer === key || importer.startsWith(`${key}?`)) {

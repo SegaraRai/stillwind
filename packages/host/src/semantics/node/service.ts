@@ -212,15 +212,19 @@ export class TypeScriptFactsService implements TypeFactsBackend {
       }
       for (const specifier of specifiers) {
         const symbol = project.checker.getSymbolAtLocation(specifier);
-        const declaration = symbol?.declarations.find((declaration) => {
+        let resolvedNode: Node | undefined;
+        for (const declaration of symbol?.declarations ?? []) {
           const resolved = declaration.resolve(project);
-          return (
+          if (
             resolved !== undefined &&
             (isSourceFile(resolved) || resolved.getSourceFile().isDeclarationFile)
-          );
-        });
-        if (declaration) {
-          const fileName = declaration.resolve(project)!.getSourceFile().fileName;
+          ) {
+            resolvedNode = resolved;
+            break;
+          }
+        }
+        if (resolvedNode) {
+          const fileName = resolvedNode.getSourceFile().fileName;
           const original = byCheckerFile.get(normalize(fileName));
           const key = `${specifier.getStart(file)}:${specifier.end}`;
           resolutions.set(
@@ -540,11 +544,33 @@ export class TypeScriptFactsService implements TypeFactsBackend {
     const unverified: UnverifiedRange[] = [];
     const result = new Map<string, TypeFact[]>();
     const decoder = this.#producers(project, prepared, selected);
+    const selectedFiles: {
+      mapping: CheckerSource;
+      sourceFile: NonNullable<ReturnType<typeof project.program.getSourceFile>>;
+      expressions: readonly Node[];
+    }[] = [];
+    const batchedNodes: Node[] = [];
     for (const mapping of selected) {
       const sourceFile = project.program.getSourceFile(mapping.id);
       if (!sourceFile) {
         throw new Error(`tsrs omitted ${mapping.id}`);
       }
+      const expressions = this.#checker.expressions(sourceFile);
+      selectedFiles.push({ mapping, sourceFile, expressions });
+      if (mapping.probes.size > 0) {
+        for (const node of expressions) {
+          if (mapping.probes.has(`${node.getStart(sourceFile)}:${node.end}`)) {
+            batchedNodes.push(node);
+          }
+        }
+      }
+    }
+    if (batchedNodes.length > 0 && selectedFiles.length > 1) {
+      tracePhase("checker-facts", selectedFiles.length, () =>
+        this.#checker.types(project.checker, batchedNodes),
+      );
+    }
+    for (const { mapping, sourceFile, expressions } of selectedFiles) {
       let diagnostics = this.#checker.diagnostics.get(mapping.id);
       if (!diagnostics) {
         diagnostics = tracePhase("checker-diagnostics", 1, () => [
@@ -584,7 +610,7 @@ export class TypeScriptFactsService implements TypeFactsBackend {
           sourceFile,
           mapping,
           decoder,
-          this.#checker.expressions(sourceFile),
+          expressions,
           (nodes) => this.#checker.types(project.checker, nodes),
           available ? unverified : undefined,
         ),
