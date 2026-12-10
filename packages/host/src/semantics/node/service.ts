@@ -64,6 +64,8 @@ export class TypeScriptFactsService implements TypeFactsBackend {
     registered: Set<string>;
     /** Specifiers of imports already seen by eager brand discovery. */
     seenImports: Set<string>;
+    /** Mappings of `prepared` grouped by resolver identity. */
+    bySource: Map<string, CheckerSource[]>;
   };
 
   /** Checker buffers of earlier preparations, reused while their inputs stay the same. */
@@ -404,6 +406,15 @@ export class TypeScriptFactsService implements TypeFactsBackend {
     selected: readonly CheckerSource[],
   ): AssetTypeDecoder {
     if (this.#decoder?.snapshot !== this.stats.snapshots || this.#decoder.prepared !== prepared) {
+      const bySource = new Map<string, CheckerSource[]>();
+      for (const mapping of prepared.mappings) {
+        const mappings = bySource.get(mapping.source.resolverId);
+        if (mappings) {
+          mappings.push(mapping);
+        } else {
+          bySource.set(mapping.source.resolverId, [mapping]);
+        }
+      }
       this.#decoder = {
         snapshot: this.stats.snapshots,
         prepared,
@@ -414,14 +425,10 @@ export class TypeScriptFactsService implements TypeFactsBackend {
         ),
         registered: new Set(),
         seenImports: new Set(),
+        bySource,
       };
     }
-    const { decoder, registered, seenImports } = this.#decoder;
-    const bySource = new Map<string, CheckerSource[]>();
-    for (const mapping of prepared.mappings) {
-      const key = mapping.source.resolverId;
-      bySource.set(key, [...(bySource.get(key) ?? []), mapping]);
-    }
+    const { decoder, registered, seenImports, bySource } = this.#decoder;
     const pending = [...selected];
     const reached = new Set<string>();
     const unregistered: CheckerSource[] = [];

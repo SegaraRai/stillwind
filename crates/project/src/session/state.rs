@@ -120,6 +120,9 @@ pub struct ProjectSession {
     /// only when queried. `Arc` shares it between session clones. Changing published
     /// artifacts clears it so the next query rebuilds it.
     dependencies: Arc<OnceLock<DependencyIndex>>,
+    /// Maps analyzed source file IDs to their owning module IDs. `OnceLock` builds the
+    /// index only when stylesheet planning queries it, and changes to `analyses` clear it.
+    source_modules: Arc<OnceLock<BTreeMap<FileId, ModuleId>>>,
     /// Most recent rejected load, or None when the active configuration loaded
     /// successfully.
     load_error: Option<DesignSystemLoadError>,
@@ -176,6 +179,7 @@ impl ProjectSession {
             consumers: Arc::default(),
             stylesheet: ProjectStylesheet::default(),
             dependencies: Arc::default(),
+            source_modules: Arc::default(),
             load_error: None,
             stylesheet_cache: StylesheetCache::default(),
         }
@@ -225,6 +229,12 @@ impl ProjectSession {
     /// Publishes the latest attempted reports while retaining active watch artifacts.
     pub fn retain_attempted_diagnostics(&mut self, attempted: &Self) {
         self.diagnostics = attempted.diagnostics.clone();
+    }
+
+    /// Returns whether `module` currently has a recorded source-level rejection that
+    /// a subsequent compilation must clear before reusing its retained artifact.
+    pub fn is_rejected(&self, module: &ModuleId) -> bool {
+        self.diagnostics.is_rejected(module)
     }
 
     /// Returns the last reported batch for each retained module.
@@ -416,6 +426,17 @@ impl ProjectSession {
         Ok(css)
     }
 
+    /// Returns the module of each analyzed source file, building the index at most once
+    /// per analysis revision.
+    pub(crate) fn source_modules(&self) -> &BTreeMap<FileId, ModuleId> {
+        self.source_modules.get_or_init(|| {
+            self.analyses
+                .values()
+                .map(|analysis| (analysis.source.id(), analysis.module_id.clone()))
+                .collect()
+        })
+    }
+
     /// Updates one producer without rendering the project stylesheet.
     ///
     /// `analysis` must identify the producer and keep source coordinates for its
@@ -435,6 +456,13 @@ impl ProjectSession {
     /// updated in direct and indirect consumers using only artifacts that match current
     /// analyses.
     pub fn update_module(&mut self, analysis: ModuleAnalysis) -> ModuleUpdate {
+        self.update_module_arc(Arc::new(analysis))
+    }
+
+    /// Updates one producer from a shared [`Arc`] analysis without cloning its IR.
+    ///
+    /// Behaves identically to [`Self::update_module`].
+    pub fn update_module_arc(&mut self, analysis: Arc<ModuleAnalysis>) -> ModuleUpdate {
         self.diagnostics.clear_rejection(&analysis.module_id);
         let backend = ModuleCompiler::new(self.current.clone(), self.options.clone());
         let key = backend.key_for(&analysis);
@@ -447,8 +475,8 @@ impl ProjectSession {
                 .get(&analysis.module_id)
                 .is_some_and(|artifact| artifact.key() == &key)
         {
-            self.analyses
-                .insert(analysis.module_id.clone(), Arc::new(analysis));
+            self.analyses.insert(analysis.module_id.clone(), analysis);
+            self.source_modules = Arc::default();
             return ModuleUpdate::default();
         }
         let module_id = analysis.module_id.clone();
@@ -465,7 +493,8 @@ impl ProjectSession {
                     .push(CompileError::new(collision, analysis.source.full_span()));
             }
         }
-        self.analyses.insert(module_id.clone(), Arc::new(analysis));
+        self.analyses.insert(module_id.clone(), analysis);
+        self.source_modules = Arc::default();
         let mut update = ModuleUpdate::default();
         if compiled.is_success() {
             if self
@@ -497,9 +526,18 @@ impl ProjectSession {
     /// match. This method updates composition findings in direct and indirect
     /// consumers. The binding host must then publish diagnostic batches.
     pub fn reject_updates(&mut self, analyses: impl IntoIterator<Item = ModuleAnalysis>) {
+        self.reject_updates_arc(analyses.into_iter().map(Arc::new));
+    }
+
+    /// Stores shared [`Arc`] `analyses` from a failed transaction without cloning their IR.
+    ///
+    /// Behaves identically to [`Self::reject_updates`].
+    pub fn reject_updates_arc(&mut self, analyses: impl IntoIterator<Item = Arc<ModuleAnalysis>>) {
         let mut dependents = BTreeSet::new();
         let backend = ModuleCompiler::new(self.current.clone(), self.options.clone());
+        let mut updated = false;
         for analysis in analyses {
+            updated = true;
             self.diagnostics.clear_rejection(&analysis.module_id);
             self.analysis_keys.insert(
                 analysis.module_id.clone(),
@@ -509,8 +547,10 @@ impl ProjectSession {
             if self.mode == SessionMode::Build {
                 self.remove_artifact(&analysis.module_id);
             }
-            self.analyses
-                .insert(analysis.module_id.clone(), Arc::new(analysis));
+            self.analyses.insert(analysis.module_id.clone(), analysis);
+        }
+        if updated {
+            self.source_modules = Arc::default();
         }
         self.refresh_style_lints(dependents);
     }
@@ -520,6 +560,9 @@ impl ProjectSession {
     /// transitive consumers are recomputed with this producer's records unavailable.
     pub fn remove_module(&mut self, module: &ModuleId) -> bool {
         let removed = self.analyses.remove(module).is_some();
+        if removed {
+            self.source_modules = Arc::default();
+        }
         self.analysis_keys.remove(module);
         self.diagnostics.remove(module);
         let dependents = self.composition_dependents(module);
@@ -771,9 +814,10 @@ impl ProjectSession {
         for (id, analysis) in &self.analyses {
             if self.diagnostics.is_rejected(id) {
                 next.analyses.insert(id.clone(), analysis.clone());
+                next.source_modules = Arc::default();
                 continue;
             }
-            let changed = next.update_module(analysis.as_ref().clone());
+            let changed = next.update_module_arc(Arc::clone(analysis));
             if !changed.diagnostics.is_empty() {
                 update.diagnostics.insert(id.clone(), changed.diagnostics);
             }
@@ -846,6 +890,9 @@ impl ProjectSession {
         &self,
         symbols: &[GeneratedSymbol],
     ) -> Result<(), CompileDiagnostic> {
+        if symbols.is_empty() {
+            return Ok(());
+        }
         let mut names = self.document_names();
         for symbol in symbols {
             if let Some(collision) = names.insert(symbol) {

@@ -168,6 +168,9 @@ pub fn reads_written_value<'a>(
 /// Such properties overlap only in some writing modes. The function returns `None` when
 /// the properties share a longhand or belong to no common logical group.
 pub fn writing_mode_group(left: &str, right: &str) -> Option<&'static str> {
+    if left.eq_ignore_ascii_case(right) || left.starts_with("--") || right.starts_with("--") {
+        return None;
+    }
     let left_family = longhand_family(left);
     let right_family = longhand_family(right);
     if left_family.iter().any(|name| right_family.contains(name)) {
