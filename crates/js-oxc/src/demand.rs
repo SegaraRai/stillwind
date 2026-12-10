@@ -117,6 +117,10 @@ pub(crate) fn collect(
         summary.probe_imports.clear();
         return;
     }
+    // A symbol links to the statements that write or bind it, and a statement links to
+    // the symbols it reads. Linking each written symbol directly to every read symbol
+    // adds writes × reads edges per statement, which grows quadratically for a long
+    // declaration list.
     let mut statement_symbols = Vec::<Vec<SymbolId>>::new();
     let mut symbol_statements = HashMap::<SymbolId, Vec<usize>>::new();
     let mut imports = HashMap::<SymbolId, ImportBinding>::new();
@@ -143,24 +147,24 @@ pub(crate) fn collect(
             }
         }
         if !symbols.is_empty() {
-            let stmt_idx = statement_symbols.len();
+            let index = statement_symbols.len();
             let mut linked = false;
             for (_, reference) in &references.references {
                 let reference = scoping.get_reference(*reference);
                 if (reference.is_write() || references.bindings.is_empty())
                     && let Some(symbol) = reference.symbol_id()
                 {
-                    let list = symbol_statements.entry(symbol).or_default();
-                    if list.last() != Some(&stmt_idx) {
-                        list.push(stmt_idx);
+                    let statements = symbol_statements.entry(symbol).or_default();
+                    if statements.last() != Some(&index) {
+                        statements.push(index);
                     }
                     linked = true;
                 }
             }
             for (_, symbol) in &references.bindings {
-                let list = symbol_statements.entry(*symbol).or_default();
-                if list.last() != Some(&stmt_idx) {
-                    list.push(stmt_idx);
+                let statements = symbol_statements.entry(*symbol).or_default();
+                if statements.last() != Some(&index) {
+                    statements.push(index);
                 }
                 linked = true;
             }
@@ -173,7 +177,7 @@ pub(crate) fn collect(
     let slice = |roots: Vec<SymbolId>| {
         let mut pending = roots;
         let mut visited_symbols = HashSet::new();
-        let mut visited_stmts = vec![false; statement_symbols.len()];
+        let mut visited_statements = vec![false; statement_symbols.len()];
         let mut result = Vec::new();
         while let Some(symbol) = pending.pop() {
             if !visited_symbols.insert(symbol) {
@@ -182,12 +186,10 @@ pub(crate) fn collect(
             if let Some(import) = imports.get(&symbol) {
                 result.push(import.clone());
             }
-            if let Some(stmts) = symbol_statements.get(&symbol) {
-                for &stmt_idx in stmts {
-                    if !visited_stmts[stmt_idx] {
-                        visited_stmts[stmt_idx] = true;
-                        pending.extend(&statement_symbols[stmt_idx]);
-                    }
+            for &statement in symbol_statements.get(&symbol).into_iter().flatten() {
+                if !visited_statements[statement] {
+                    visited_statements[statement] = true;
+                    pending.extend(&statement_symbols[statement]);
                 }
             }
         }

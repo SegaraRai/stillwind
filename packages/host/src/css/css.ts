@@ -259,6 +259,8 @@ export interface LoadedCssGraph {
  * @param suppliedLoader - Optional configured loader that has not received any CSS input.
  * @param pluginInputs - Plugins for `@plugin` statements. Omission uses no configured plugins,
  * the root's directory as the project directory, and the host's plugin operations.
+ * @param deferPluginReplay - True leaves CSS that dynamic plugins add out of the returned loader,
+ * as {@link PluginRuntime.initialize} describes.
  * @returns A promise for the completed native loader and its authored resource references.
  * @throws If resolving, reading, or loading the CSS graph fails.
  */

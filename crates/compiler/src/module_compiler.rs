@@ -53,17 +53,13 @@ impl ModuleCompiler {
     /// helpers. Each capture retains its analysis and settings for later queries.
     /// Failed occurrences remain as invalid sites, and an empty iterator returns an
     /// empty vector.
+    ///
+    /// When `render_previews` is `false`, the batch reserves no display names and its
+    /// sites carry no CSS: style, stored-variant, and input sites are invalid, and the
+    /// sites of ref and container wrappers are omitted. Site spans, kinds, identities,
+    /// and input contexts stay the same. Capture the batch again with previews before
+    /// reading CSS or replacement previews.
     pub fn editors<'a>(
-        &self,
-        modules: impl IntoIterator<Item = &'a ModuleAnalysis>,
-        identifiers: &Identifiers,
-    ) -> Vec<ModuleEditor> {
-        self.editors_with_options(modules, identifiers, true)
-    }
-
-    /// Captures finalized `modules` like [`Self::editors`], optionally skipping CSS preview
-    /// rendering when callers only inspect site spans and input contexts.
-    pub fn editors_with_options<'a>(
         &self,
         modules: impl IntoIterator<Item = &'a ModuleAnalysis>,
         identifiers: &Identifiers,

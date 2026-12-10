@@ -31,7 +31,9 @@ pub(super) struct QueryContext {
     pub(super) canonical_policy: CanonicalUtilitiesConfig,
     /// Candidate CSS and signatures scoped to the resolved inputs above.
     pub(super) canonical_previews: RefCell<BTreeMap<LeanStr, Option<Arc<CanonicalPreview>>>>,
-    /// Optional cross-module preview cache shared by `DesignSystemQuery::shared`.
+    /// Previews shared by the queries that
+    /// [`DesignSystemQuery::shared`](crate::DesignSystemQuery::shared) creates. `None`
+    /// keeps previews in [`Self::canonical_previews`] only.
     pub(super) shared_previews: Option<SharedPreviewCache>,
 }
 

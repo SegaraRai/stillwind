@@ -7,6 +7,7 @@ import type {
 import type { PreparedSource } from "@stillwind/projection";
 import ts from "typescript-6";
 
+import type { PreparedGraph } from "../../compilation/project.ts";
 import type { ModuleAnalysis } from "../../compilation/request.ts";
 import { projectionPoints } from "../../semantics/checker-source.ts";
 
@@ -36,13 +37,11 @@ export interface BindingsCache {
   /** Returns the scan summary that the project keeps for a source, or undefined. */
   summary?: (source: PreparedSource) => NativeModuleSummary | undefined;
   /** Returns the project's prepared sources and import links for building `program`. */
-  projectGraph?: () => {
-    sources: PreparedSource[];
-    dependencies: { importer: string; specifier: string; id: string }[];
-  };
+  projectGraph?: () => PreparedGraph;
   /**
    * Binder over the whole project graph. A binder uses it only when every one of its source
-   * texts matches.
+   * texts matches. Assignments in any file of the project graph then exclude a symbol from
+   * stable aliases.
    */
   program?: BindingsProgram;
 }
@@ -78,13 +77,15 @@ export class SourceBindings {
   readonly #checker: ts.TypeChecker;
 
   /** Symbols found in assignment or increment/decrement targets, excluded from stable aliases. */
-  readonly #mutated = new Set<ts.Symbol>();
+  readonly #mutated: Set<ts.Symbol>;
 
   /**
    * Parses sources, scans declaration records, and binds imports without reading disk.
    *
    * @param graph - Fixed sources and resolved dependencies from one analysis. Do not mutate its sources.
    * @param session - Session used to scan those sources. Capture previews before constructing this binder.
+   * @param cache - Scan results and binder program shared with other binders of the same project
+   * revision. A source whose scan the cache or the project keeps is not scanned again.
    * @throws If source scanning or projection mapping fails.
    */
   constructor(
@@ -499,6 +500,11 @@ export function walk(node: ts.Node, visit: (node: ts.Node) => void): void {
 
 /**
  * Builds an in-memory TypeScript program, type checker, and mutated symbol set for a fixed graph.
+ *
+ * @param sources - Prepared sources. Checker ASTs use projected text when present.
+ * @param dependencies - Import links. The first link for an importer and specifier wins, and links
+ * without an identity or to a source outside `sources` resolve to nothing.
+ * @returns The program parts for `sources`, keyed by checker filename.
  */
 function buildBindingsProgram(
   sources: readonly PreparedSource[],
@@ -519,18 +525,18 @@ function buildBindingsProgram(
     files.set(fileName, { text, ast, source });
     byResolverId.set(source.resolverId, fileName);
   }
-  const depsByImporter = new Map<string, Map<string, string>>();
-  for (const dep of dependencies) {
-    if (!dep.id) {
+  const targets = new Map<string, Map<string, string>>();
+  for (const dependency of dependencies) {
+    if (!dependency.id) {
       continue;
     }
-    let map = depsByImporter.get(dep.importer);
-    if (!map) {
-      map = new Map();
-      depsByImporter.set(dep.importer, map);
+    let bySpecifier = targets.get(dependency.importer);
+    if (!bySpecifier) {
+      bySpecifier = new Map();
+      targets.set(dependency.importer, bySpecifier);
     }
-    if (!map.has(dep.specifier)) {
-      map.set(dep.specifier, dep.id);
+    if (!bySpecifier.has(dependency.specifier)) {
+      bySpecifier.set(dependency.specifier, dependency.id);
     }
   }
   const host: ts.CompilerHost = {
@@ -546,9 +552,9 @@ function buildBindingsProgram(
     getNewLine: () => "\n",
     resolveModuleNames: (names, containingFile) => {
       const source = files.get(checkerName(containingFile))?.source;
-      const deps = source ? depsByImporter.get(source.resolverId) : undefined;
+      const bySpecifier = source ? targets.get(source.resolverId) : undefined;
       return names.map((name) => {
-        const targetId = deps?.get(name);
+        const targetId = bySpecifier?.get(name);
         const resolvedFileName = targetId ? byResolverId.get(targetId) : undefined;
         return resolvedFileName ? { resolvedFileName, extension: ts.Extension.Tsx } : undefined;
       });
@@ -576,6 +582,13 @@ function buildBindingsProgram(
             ? node.operand
             : undefined;
       if (target) {
+        /**
+         * Records symbols in assignment targets that can contain identifier bindings.
+         * Property accesses do not mark their receiver as a reassigned binding.
+         *
+         * @param node - Identifier or supported destructuring subtree of the target.
+         * Recognized symbols are added to `mutated`, including nested pattern members.
+         */
         const mark = (node: ts.Node): void => {
           if (ts.isIdentifier(node)) {
             const symbol = checker.getSymbolAtLocation(node);

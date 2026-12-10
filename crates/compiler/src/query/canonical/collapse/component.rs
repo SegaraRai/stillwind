@@ -148,7 +148,11 @@ impl DesignSystemQuery {
         // the replaced utilities alone produce its CSS. The whole group comparison
         // below still decides the replacement, because other utilities in the group
         // may override the same properties.
-        let replaced = if selected.len() == group.values.len() {
+        // When the proposal replaces every utility, `reference` is already the CSS of
+        // the replaced utilities, and the replacement group contains only the proposal,
+        // so the whole group comparison below would repeat the match.
+        let replaces_all = selected.len() == group.values.len();
+        let replaced = if replaces_all {
             Some(reference)
         } else {
             if !replaced_cache.contains_key(selected) {
@@ -176,7 +180,7 @@ impl DesignSystemQuery {
                 .is_some_and(|after| reference.matches(&after)))
         };
         let target = group.replacement(proposal, selected, next_position);
-        if selected.len() != group.values.len() && !keeps_css(&target)? {
+        if !replaces_all && !keeps_css(&target)? {
             return Ok(None);
         }
         let canonical = self

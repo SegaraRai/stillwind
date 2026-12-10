@@ -126,18 +126,15 @@ export async function prepareSourcePlugins(
   if (dynamic.length) {
     await binding.runtime.resolve(dynamic);
   }
-  if (binding.generation < binding.runtime.generation) {
-    const replayed = binding.runtime.replay(session, true);
-    session.reload(replayed);
-    binding.generation = binding.runtime.generation;
-    binding.loader = replayed;
-  }
+  syncSessionPlugins(session);
 }
 
 /**
- * Reloads `session` when its attached plugin runtime has definitions from a newer generation.
+ * Reloads `session` when its attached plugin runtime has definitions from a newer generation, such
+ * as definitions that a deferred {@link PluginRuntime.initialize} left unreplayed.
  *
- * @param session - Native session to synchronize.
+ * @param session - Native session to synchronize. A session without attached plugins stays unchanged.
+ * @throws If the native session rejects the replayed CSS.
  */
 export function syncSessionPlugins(session: NativeProjectSession): void {
   const binding = sessions.get(session);

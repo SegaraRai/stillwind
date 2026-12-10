@@ -12,6 +12,7 @@ import {
   type TailwindSettings,
 } from "../src/css/plugins/host.ts";
 import type { PluginRuntime } from "../src/css/plugins/runtime.ts";
+import { attachPlugins, pluginLoader, syncSessionPlugins } from "../src/css/plugins/session.ts";
 
 const root = path.resolve(import.meta.dirname);
 
@@ -20,6 +21,7 @@ async function graph(
   extension?: LoadedPlugin,
   previous?: PluginRuntime,
   settings?: TailwindSettings,
+  deferPluginReplay = false,
 ) {
   return loadCssGraph(
     path.join(root, "theme.css"),
@@ -43,6 +45,7 @@ async function graph(
       previous,
       ...settings,
     },
+    deferPluginReplay,
   );
 }
 
@@ -812,6 +815,33 @@ test("the project's Tailwind configuration applies without a @plugin statement",
   const query = loaded.loader.editorQuery();
   expect(query.previewCandidate("tidy")).toBe("&{color:#123456;}");
   expect(query.previewCandidate("dark:tidy")).toContain(":is(.dark *)");
+});
+
+test("a session of a deferred load applies the project's Tailwind configuration", async () => {
+  const loaded = await graph(
+    "@stillwind-slot utilities;",
+    undefined,
+    undefined,
+    {
+      tailwind: Promise.resolve({
+        plugins: [
+          plugin((api) => {
+            api.addUtilities({
+              ".tidy": {
+                color: "#123456",
+              },
+            });
+          }),
+        ],
+      }),
+    },
+    true,
+  );
+  const session = new NativeProjectSession(loaded.loader, false);
+  attachPlugins(session, loaded.plugins, 0);
+  syncSessionPlugins(session);
+  const query = (pluginLoader(session) ?? loaded.loader).editorQuery();
+  expect(query.previewCandidate("tidy")).toBe("&{color:#123456;}");
 });
 
 test("a stylesheet's dark variant replaces darkMode wherever plugins stand", async () => {

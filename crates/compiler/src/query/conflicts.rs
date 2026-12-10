@@ -32,6 +32,11 @@ struct LogicalReplacement {
     group_notes: Vec<LeanStr>,
 }
 
+/// Results of [`DesignSystemQuery::plain_declarations`] keyed by the utility part of a
+/// candidate, kept while one call explains its findings. `None` records a utility
+/// without plain declarations.
+type PlainDeclarations = HashMap<LeanStr, Option<Vec<(LeanStr, LeanStr)>>>;
+
 impl DesignSystemQuery {
     /// Explains how to use logical properties for each `conflicting-utilities` finding
     /// in `findings` whose candidates are a physical utility and a logical utility that
@@ -54,8 +59,7 @@ impl DesignSystemQuery {
         {
             return;
         }
-        let mut declarations_cache: HashMap<LeanStr, Option<Vec<(LeanStr, LeanStr)>>> =
-            HashMap::new();
+        let mut declarations_cache = PlainDeclarations::new();
         for finding in findings {
             let LintDiagnostic::ConflictingUtilities {
                 previous, utility, ..
@@ -92,7 +96,7 @@ impl DesignSystemQuery {
         &self,
         physical: &str,
         other: &str,
-        declarations_cache: &mut HashMap<LeanStr, Option<Vec<(LeanStr, LeanStr)>>>,
+        declarations_cache: &mut PlainDeclarations,
     ) -> Result<Option<LogicalReplacement>, UtilityResolutionError> {
         let Some((property, value, logical)) = self
             .cached_plain_declarations(physical, declarations_cache)?
@@ -143,7 +147,7 @@ impl DesignSystemQuery {
     fn cached_plain_declarations<'a>(
         &self,
         candidate: &str,
-        cache: &'a mut HashMap<LeanStr, Option<Vec<(LeanStr, LeanStr)>>>,
+        cache: &'a mut PlainDeclarations,
     ) -> Result<Option<&'a [(LeanStr, LeanStr)]>, UtilityResolutionError> {
         let utility = &candidate[CandidatePrefix::variant_end(candidate)..];
         if !cache.contains_key(utility) {

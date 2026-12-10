@@ -100,7 +100,7 @@ export class AnalysisCss {
   /** Identities that the retained loader marked for stylesheet lint, in load order. */
   #lintSources: string[] = [];
 
-  /** Cached stylesheet lint reports for the retained strict loader. */
+  /** Stylesheet lint reports of the session's active loader, kept until that loader changes. */
   #stylesheetReports?: { loader: NativeDesignSystemLoader; reports: BindingReport[] };
 
   /**
@@ -188,6 +188,9 @@ export class AnalysisCss {
   /**
    * Loads the configured CSS graph once until CSS invalidation clears it.
    *
+   * @param deferPluginReplay - True leaves CSS that dynamic plugins add out of the returned loader,
+   * as {@link PluginRuntime.initialize} describes. The retained session replays it on its first
+   * compilation or {@link syncSessionPlugins} call. Ignored when the graph is already loaded.
    * @returns The retained loader with compiler options applied.
    * @throws If resolving, reading, or loading the CSS graph fails.
    */

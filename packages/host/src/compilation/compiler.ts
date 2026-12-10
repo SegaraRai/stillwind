@@ -2,6 +2,7 @@ import type {
   BindingDiagnostic,
   BindingRejectedIdentifier,
   BindingReport,
+  NativeDesignSystemLoader,
   NativeDiagnosticBatch,
   NativeModuleSummary,
   NativePreparedSource,
@@ -188,28 +189,15 @@ async function compileGraph(
       }),
     );
     const loaderBefore = pluginLoader(session);
-    const cachedDeps =
-      analysis && project && typedSources.length > 1
-        ? (() => {
-            const cached = new Map<string, ProjectModuleOutput>();
-            for (const source of typedSources) {
-              if (source.moduleId === entrySource.moduleId) {
-                continue;
-              }
-              const hit = project.compiledOutput(session, loaderBefore, source.moduleId);
-              if (!hit || project.reaches(source.resolverId, entrySource.resolverId)) {
-                return undefined;
-              }
-              cached.set(source.moduleId, hit);
-            }
-            return cached;
-          })()
+    const cachedDependencies =
+      analysis && project
+        ? cachedDependencyOutputs(project, session, loaderBefore, typedSources, entrySource)
         : undefined;
-    const producer = analysis && !cachedDeps ? undefined : entrySource.moduleId;
+    const producer = analysis && !cachedDependencies ? undefined : entrySource.moduleId;
     let projectOutput = await tracePhase("native-compile", typedSources.length, () =>
       compileWithPlugins(session, () => session.compile(typedSources, producer), PLUGIN_ROUNDS),
     );
-    if (analysis && cachedDeps) {
+    if (analysis && cachedDependencies) {
       const entryOutput = projectOutput.modules.find(
         (module) => module.moduleId === entrySource.moduleId,
       );
@@ -228,7 +216,7 @@ async function compileGraph(
           modules: typedSources.map((source) =>
             source.moduleId === entrySource.moduleId
               ? entryOutput
-              : cachedDeps.get(source.moduleId)!,
+              : cachedDependencies.get(source.moduleId)!,
           ),
         };
       }
@@ -310,6 +298,43 @@ function entryOutput(
     compositionModules,
     compositionTopology,
   };
+}
+
+/**
+ * Finds kept outputs for every dependency of an entry, so that compilation can produce only the
+ * entry.
+ *
+ * @param project - Project that kept outputs of earlier analyses in the same fixed-source revision.
+ * @param session - Session that will compile `sources`.
+ * @param loader - Design-system loader of `session` before compilation.
+ * @param sources - Prepared sources of the compilation, including the entry.
+ * @param entry - Entry source of the compilation.
+ * @returns Copies of the dependency outputs keyed by module ID, or undefined when the entry has no
+ * dependency, any dependency has no kept output, or a dependency imports the entry. Such a
+ * dependency compiles with the entry's current analysis, so a kept output can be stale.
+ */
+function cachedDependencyOutputs(
+  project: CompilationProject,
+  session: NativeProjectSession,
+  loader: NativeDesignSystemLoader | undefined,
+  sources: readonly PreparedSource[],
+  entry: PreparedSource,
+): Map<string, ProjectModuleOutput> | undefined {
+  if (sources.length < 2) {
+    return undefined;
+  }
+  const outputs = new Map<string, ProjectModuleOutput>();
+  for (const source of sources) {
+    if (source.moduleId === entry.moduleId) {
+      continue;
+    }
+    const output = project.compiledOutput(session, loader, source.moduleId);
+    if (!output || project.reaches(source.resolverId, entry.resolverId)) {
+      return undefined;
+    }
+    outputs.set(source.moduleId, output);
+  }
+  return outputs;
 }
 
 /**

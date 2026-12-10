@@ -142,7 +142,7 @@ impl NativeProjectSession {
                 .map(AsRef::as_ref)
         });
         compiler
-            .editors_with_options(
+            .editors(
                 modules,
                 self.session.identifiers(),
                 render_previews.unwrap_or(true),

@@ -61,7 +61,8 @@ export class SourceIndex {
   readonly #bindings: SourceBindings;
 
   /**
-   * Captures generated previews, rescans graph sources for producer records, and binds aliases.
+   * Captures generated previews, rescans graph sources for producer records unless the cache keeps
+   * their scans, and binds aliases.
    * Checker ASTs use projected text when present. Editor ranges address original buffers.
    * Source scanning updates the session's source registry and can replace reports for a failed scan.
    *
@@ -70,6 +71,8 @@ export class SourceIndex {
    * @param session - Session whose analyses for modules match these revisions. Captures are taken
    * before rescanning, and later queries use the captured plans and the in-memory ASTs.
    * @param modules - Module IDs successfully compiled from these buffers. Failed scans have no capture.
+   * @param cache - Editor state shared with other indexes of the same project revision. With a cache,
+   * previews are captured without CSS until {@link GeneratedPreviews.ensureRendered} runs.
    * @throws If source transport, a projection map, or an original UTF-8 boundary is invalid.
    */
   constructor(
@@ -82,6 +85,8 @@ export class SourceIndex {
     this.#bindings = new SourceBindings(graph, session, cache);
 
     for (const { source, ast } of this.#bindings.files.values()) {
+      // A shared AST with the same buffer yields the same literals. Copies take this graph's
+      // prepared source.
       const cachedIndex = cache?.indexed?.get(source.moduleId);
       if (cachedIndex && cachedIndex.code === source.document.code && cachedIndex.ast === ast) {
         for (const literal of cachedIndex.literals) {
@@ -92,8 +97,8 @@ export class SourceIndex {
         }
         continue;
       }
-      const litStart = this.#literals.length;
-      const conStart = this.#containers.length;
+      const literalStart = this.#literals.length;
+      const containerStart = this.#containers.length;
       walk(ast, (node) => {
         if (
           ts.isTaggedTemplateExpression(node) &&
@@ -213,6 +218,8 @@ export class SourceIndex {
         }
       });
 
+      // Only literals at a captured input site with a context are recorded, so a module without
+      // such a site needs no walk.
       if (
         this.previews
           .sites(source)
@@ -232,8 +239,8 @@ export class SourceIndex {
       cache?.indexed?.set(source.moduleId, {
         code: source.document.code,
         ast,
-        literals: this.#literals.slice(litStart),
-        containers: this.#containers.slice(conStart),
+        literals: this.#literals.slice(literalStart),
+        containers: this.#containers.slice(containerStart),
       });
     }
 

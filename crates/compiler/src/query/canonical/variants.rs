@@ -92,7 +92,7 @@ impl VariantIndex {
     /// Builds the index from the variants of the snapshot of `query`.
     pub(super) fn prepare(query: &QueryContext) -> Self {
         let mut index = Self::default();
-        let exact: BTreeSet<_> = query
+        let exact: Vec<_> = query
             .design_system
             .variants()
             .iter()
@@ -102,15 +102,18 @@ impl VariantIndex {
                     .any(|definition| definition.wildcard.is_none())
             })
             .map(|(name, _)| name.to_lean_str())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
             .collect();
-        let exact_vec: Vec<_> = exact.into_iter().collect();
+        // Probes of different variants are independent of each other, so threads resolve
+        // and render them with their own contexts. The index receives them in name order.
         let inputs = query.inputs();
-        let star_suffix = format!("*{{{}}}", probe_declaration());
-        let exact_results = super::parallel::map_with_state(
-            &exact_vec,
+        let relation_suffix = format!("*{{{}}}", probe_declaration());
+        let probes = super::parallel::map_with_state(
+            &exact,
             || inputs.context(),
             |context, name| {
-                let raw = format_args!("{}:{PROBE}", name.as_str()).to_lean_string();
+                let raw = format_args!("{name}:{PROBE}").to_lean_string();
                 let is_contextual = parse_candidate(&raw)
                     .and_then(|parsed| {
                         parsed.variants.first().and_then(|variant| {
@@ -118,24 +121,23 @@ impl VariantIndex {
                         })
                     })
                     .is_some_and(|application| contextual(&application));
-                let preview = context.canonical_preview(&raw).ok().flatten();
-                let signature = preview.as_ref().and_then(|preview| {
-                    preview.signature(&[], &BTreeSet::new(), context.options.root_font_size)
+                let signature =
+                    context
+                        .canonical_preview(&raw)
+                        .ok()
+                        .flatten()
+                        .and_then(|preview| {
+                            preview.signature(&[], &BTreeSet::new(), context.options.root_font_size)
+                        });
+                let relation = test_css(context, name).and_then(|css| {
+                    css.strip_suffix(&relation_suffix)
+                        .filter(|before| relation_start(before))
+                        .map(LeanStr::from)
                 });
-                let relation = preview
-                    .as_ref()
-                    .filter(|preview| preview.css.contains('*'))
-                    .and_then(|preview| {
-                        let css = compact_combinators(&selector_signatures(&preview.css, false, 0));
-                        css.strip_suffix(&star_suffix)
-                            .filter(|before| relation_start(before))
-                            .map(LeanStr::from)
-                    });
                 (is_contextual, signature, relation)
             },
         );
-        for (name, (is_contextual, signature, relation)) in exact_vec.into_iter().zip(exact_results)
-        {
+        for (name, (is_contextual, signature, relation)) in exact.into_iter().zip(probes) {
             if is_contextual {
                 index.contextual.push(name.clone());
             }

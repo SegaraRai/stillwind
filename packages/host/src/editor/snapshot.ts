@@ -49,15 +49,15 @@ export class EditorSnapshot {
 
   /** Checker ASTs, stable aliases, and captured emission plans for the graph's sources. */
   #index?: SourceIndex;
-  /** Deferred inputs for constructing `#index` when all sources have no Stillwind syntax. */
+  /** Inputs for building `#index` on first use. Present only while `#withoutStillwind` defers it. */
   readonly #indexInit?: {
     inputs: Pick<ModuleAnalysis, "sources" | "dependencies">;
     session: NativeProjectSession;
     moduleIds: string[];
     cache: EditorSnapshotCache;
   };
-  /** True when cached scans prove none of the snapshot's sources use Stillwind macros or directives. */
-  readonly #hasNoStillwind: boolean;
+  /** Whether the retained scans show that no source has macro imports, assets, or lint comments. */
+  readonly #withoutStillwind: boolean;
 
   /** Native design system and effective lint policy captured during construction. */
   readonly #query: NativeEditorQuery;
@@ -74,12 +74,12 @@ export class EditorSnapshot {
   /** Sorting reports cached by full compiler module identity, including empty results. */
   readonly #reports = new Map<string, BindingReport[]>();
 
-  /** Optional shared sorting report cache across snapshots of one unchanged project revision. */
+  /** Sorting reports shared with other snapshots through the cache, keyed like `#reports`. */
   readonly #sharedSortReports?: Map<string, BindingReport[]>;
 
   /** Completion, hover, and color queries, built lazily after preview CSS is rendered. */
   #queries?: SourceQueries;
-  /** Deferred inputs for constructing `#queries` on first preview/hover/completion request. */
+  /** Inputs for building `#queries` on first use. */
   readonly #queryInit: {
     config: BaseConfig & { preview?: PreviewOptions };
     catalog: readonly string[];
@@ -88,7 +88,8 @@ export class EditorSnapshot {
 
   /**
    * Captures recognized producers and compiler output for one set of source revisions.
-   * Copies source metadata, dependencies, fix actions, and sorting settings before indexing them.
+   * Without a cache, copies source metadata, dependencies, fix actions, and sorting settings before
+   * indexing them.
    * Building the source index also scans graph sources in the session.
    *
    * @param graph - Original sources, demanded dependencies, emitted CSS, and lint reports.
@@ -98,6 +99,9 @@ export class EditorSnapshot {
    * from the loader.
    * @param catalog - Finite plugin candidates offered without running their callbacks.
    * @param plugins - Runtime for resolving selected plugin completions without changing the session.
+   * @param cache - Editor state shared with other snapshots of the same project revision and loader.
+   * With a cache, the snapshot keeps the sources, dependencies, and fixes of `graph` without copying
+   * them, so the caller must not change them, and previews render on the first query that needs them.
    * @throws If source transport, a projection map, or an original UTF-8 boundary is invalid.
    */
   constructor(
@@ -122,7 +126,7 @@ export class EditorSnapshot {
         });
     this.#sources = inputs.sources;
     this.#fixes = cache ? graph.fixes : structuredClone(graph.fixes);
-    this.#hasNoStillwind =
+    this.#withoutStillwind =
       cache !== undefined &&
       inputs.sources.length > 0 &&
       inputs.sources.every((source) => {
@@ -135,7 +139,7 @@ export class EditorSnapshot {
         );
       });
     const moduleIds = graph.modules.map((module) => module.moduleId);
-    if (cache && this.#hasNoStillwind) {
+    if (cache && this.#withoutStillwind) {
       this.#indexInit = { inputs, session, moduleIds, cache };
     } else {
       this.#index = new SourceIndex(inputs, session, moduleIds, cache);
@@ -172,12 +176,9 @@ export class EditorSnapshot {
    */
   async prepare(id: string, request: EditorRequest): Promise<void> {
     const source = this.#sources.find((source) => sourceKey(source.resolverId) === sourceKey(id));
-    if (
-      request.kind === "sort" ||
-      request.kind === "fixes" ||
-      request.kind === "definition" ||
-      request.kind === "links"
-    ) {
+    // Only completion and resolution requests load plugin answers. Other requests must not build
+    // the queries, because building them renders every preview.
+    if (request.kind !== "completion" && request.kind !== "resolve") {
       return;
     }
     await this.#ensureQueries().prepare(source, request);
@@ -249,7 +250,7 @@ export class EditorSnapshot {
             )
           : [];
       result.edits =
-        !this.#hasNoStillwind && (request.kind === "sort" || this.#sortSeverity !== "off")
+        !this.#withoutStillwind && (request.kind === "sort" || this.#sortSeverity !== "off")
           ? sortSource(
               source,
               this.#ensureIndex(),
@@ -279,7 +280,10 @@ export class EditorSnapshot {
   }
 
   /**
-   * Ensures preview CSS is rendered and constructs `SourceQueries` on first non-sorting query.
+   * Builds the source index on first use when the constructor deferred it.
+   *
+   * @returns The snapshot's source index.
+   * @throws If source transport, a projection map, or an original UTF-8 boundary is invalid.
    */
   #ensureIndex(): SourceIndex {
     if (!this.#index) {
@@ -289,6 +293,13 @@ export class EditorSnapshot {
     return this.#index;
   }
 
+  /**
+   * Renders the previews of the source index and builds the completion, hover, and color queries
+   * on first use.
+   *
+   * @returns The snapshot's source queries.
+   * @throws If source transport, a projection map, or an original UTF-8 boundary is invalid.
+   */
   #ensureQueries(): SourceQueries {
     if (!this.#queries) {
       const index = this.#ensureIndex();
@@ -327,7 +338,7 @@ export class EditorSnapshot {
       return;
     }
 
-    if (this.#hasNoStillwind || this.#sortSeverity === "off") {
+    if (this.#withoutStillwind || this.#sortSeverity === "off") {
       this.#reports.set(source.moduleId, []);
       this.#sharedSortReports?.set(source.moduleId, []);
       return;

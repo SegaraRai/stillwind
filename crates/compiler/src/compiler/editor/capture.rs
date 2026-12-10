@@ -175,7 +175,8 @@ pub struct ModuleEditor {
     /// Names shared while a batch is captured. Each replacement preview clones this
     /// table.
     names: Rc<RefCell<PreviewNames>>,
-    /// Whether site CSS previews are rendered during capture.
+    /// `false` when the capture records sites and input contexts without CSS, as
+    /// [`ModuleCompiler::editors`](crate::ModuleCompiler::editors) describes.
     render_previews: bool,
 }
 
@@ -187,7 +188,8 @@ impl ModuleEditor {
     /// reservations for the whole capture batch. Emission uses `identifiers` and adds
     /// helper names to that shared table. The returned revision combines the supplied
     /// fingerprint with the captured output. Failed occurrences remain available as
-    /// invalid sites; no artifacts are published.
+    /// invalid sites; no artifacts are published. When `render_previews` is `false`,
+    /// nothing is rendered and `names` may be empty.
     pub(crate) fn new(
         module: &ModuleAnalysis,
         snapshot: DesignSystemSnapshot,
