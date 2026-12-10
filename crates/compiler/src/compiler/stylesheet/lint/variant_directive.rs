@@ -15,6 +15,7 @@
 //! itself: `@custom-variant dark { @media (prefers-color-scheme: dark) { @slot; } }`
 //! would become `@variant dark` inside the definition of `dark`.
 
+use std::cell::OnceCell;
 use std::ops::Range;
 
 use lean_string::{LeanStr, ToLeanStr};
@@ -32,7 +33,7 @@ use crate::DesignSystemQuery;
 
 /// Returns the variant index for `prefer-variant-directive`, or `None` when the rule is
 /// disabled. One index serves every source of the snapshot that `query` reads.
-pub(super) fn variant_directive_index(
+fn variant_directive_index(
     query: &DesignSystemQuery,
     theme: &ThemeIndex,
     settings: &LintSettings,
@@ -47,24 +48,43 @@ pub(super) fn variant_directive_index(
         .then(|| VariantIndex::new(query, theme, config.px_to_rem))
 }
 
-/// Reports the headers in `nodes` and their descendants that a variant of `index` can
-/// replace.
+/// Reports the headers in `nodes` and their descendants that a variant can replace.
+///
+/// `index` holds the variant index for every source of the checker's snapshot. The first
+/// call whose `nodes` contain a header that the rule can report builds it, so a snapshot
+/// without such headers never builds it. A disabled rule stores `None` and reports nothing.
 pub(super) fn check_variant_directives(
     checker: &mut Checker<'_>,
-    index: &VariantIndex,
+    index: &OnceCell<Option<VariantIndex>>,
     nodes: &[CssNode],
 ) {
-    visit(checker, index, nodes, false, None);
+    let mut reportable = false;
+    visit(nodes, false, None, &mut |_, _| {
+        reportable = true;
+        None
+    });
+    if !reportable {
+        return;
+    }
+    let Some(index) = index
+        .get_or_init(|| variant_directive_index(checker.query, checker.theme, checker.settings))
+    else {
+        return;
+    };
+    visit(nodes, false, None, &mut |node, block| {
+        check_node(checker, index, node, block)
+    });
 }
 
-/// Checks `nodes`. `in_rule` tells whether a style rule or a `@utility` body encloses
-/// them, and `covered` is a node whose header an enclosing finding already replaces.
-fn visit(
-    checker: &mut Checker<'_>,
-    index: &VariantIndex,
-    nodes: &[CssNode],
+/// Calls `check` for each node in `nodes` and their descendants whose header the rule can
+/// report. `in_rule` tells whether a style rule or a `@utility` body encloses `nodes`, and
+/// `covered` is a node whose header an enclosing finding already replaces. `check` returns
+/// the child that its finding covers, and that child is not passed to `check`.
+fn visit<'a>(
+    nodes: &'a [CssNode],
     in_rule: bool,
     covered: Option<&CssNode>,
+    check: &mut impl FnMut(&'a CssNode, &'a CssBlock) -> Option<&'a CssNode>,
 ) {
     for node in nodes {
         let (block, nested) = match &node.kind {
@@ -87,11 +107,11 @@ fn visit(
             _ => continue,
         };
         let inner = if in_rule && !covered.is_some_and(|covered| std::ptr::eq(covered, node)) {
-            check_node(checker, index, node, block)
+            check(node, block)
         } else {
             None
         };
-        visit(checker, index, &block.children, nested, inner);
+        visit(&block.children, nested, inner, check);
     }
 }
 
