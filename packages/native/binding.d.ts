@@ -433,8 +433,11 @@ export declare class NativeProjectSession {
    * callbacks for later queries. Host callbacks run in the current Node-API
    * environment during capture. This operation does not publish or replace project
    * artifacts.
+   *
+   * When `render_previews` is `false`, captures record sites and input contexts but
+   * no CSS previews. A missing value renders previews.
    */
-  editorModules(moduleIds: Array<string>): Array<NativeModuleEditor>
+  editorModules(moduleIds: Array<string>, renderPreviews?: boolean | undefined | null): Array<NativeModuleEditor>
   /**
    * Collects local diagnostics from available IR without generating or publishing artifacts.
    * Type facts may cover only some expressions. Unresolved lowering remains in the reports.

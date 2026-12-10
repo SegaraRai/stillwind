@@ -44,7 +44,17 @@ export interface GeneratedPreview {
 /** Captures compiler input plans and assembles their required declaration previews. */
 export class GeneratedPreviews {
   /** Fingerprint of original buffers, capture revisions, and resolved graph dependencies. */
-  readonly revision: string;
+  #revision = "";
+
+  /**
+   * Inputs for capturing the batch again with CSS previews. Present only while the current
+   * captures have no rendered CSS.
+   */
+  #deferred?: {
+    graph: Pick<ModuleAnalysis, "sources" | "dependencies">;
+    session: NativeProjectSession;
+    modules: readonly string[];
+  };
 
   /** Captures and original UTF-16 sites, keyed by full compiler module identity. */
   readonly #modules = new Map<
@@ -68,16 +78,60 @@ export class GeneratedPreviews {
    * @param session - Session whose analyses for modules match the supplied buffers. Captures remain
    * usable after later session updates. Published sites are readonly.
    * @param modules - Module IDs successfully compiled from these buffers. Other retained analyses are skipped.
+   * @param renderPreviews - False captures sites and input contexts without CSS. Call
+   * {@link ensureRendered} before reading previews or the revision.
    * @throws If a captured UTF-8 range is invalid for its original buffer.
    */
   constructor(
     graph: Pick<ModuleAnalysis, "sources" | "dependencies">,
     session: NativeProjectSession,
     modules: readonly string[],
+    renderPreviews = true,
   ) {
+    if (!renderPreviews) {
+      this.#deferred = { graph, session, modules };
+    }
+    this.#capture(graph, session, modules, renderPreviews);
+  }
+
+  /** Fingerprint of original buffers, capture revisions, and resolved graph dependencies. */
+  get revision(): string {
+    return this.#revision;
+  }
+
+  /**
+   * Captures the whole batch again with CSS previews when the constructor skipped them. The new
+   * captures replace every module, so all sites share one name table.
+   *
+   * @throws If a captured UTF-8 range is invalid for its original buffer.
+   */
+  ensureRendered(): void {
+    if (!this.#deferred) {
+      return;
+    }
+    const { graph, session, modules } = this.#deferred;
+    this.#deferred = undefined;
+    this.#modules.clear();
+    this.#declarations.clear();
+    this.#capture(graph, session, modules, true);
+  }
+
+  /**
+   * Captures `modules` in one batch and records their sites and declarations.
+   *
+   * @throws If a captured UTF-8 range is invalid for its original buffer.
+   */
+  #capture(
+    graph: Pick<ModuleAnalysis, "sources" | "dependencies">,
+    session: NativeProjectSession,
+    modules: readonly string[],
+    renderPreviews: boolean,
+  ): void {
     const revisions: string[] = [];
     const captures = new Map(
-      session.editorModules([...modules]).map((editor) => [editor.moduleId(), editor]),
+      session
+        .editorModules([...modules], renderPreviews)
+        .map((editor) => [editor.moduleId(), editor]),
     );
     for (const source of graph.sources) {
       const editor = captures.get(source.moduleId);
@@ -101,7 +155,7 @@ export class GeneratedPreviews {
         }
       }
     }
-    this.revision = fingerprint(JSON.stringify([revisions, graph.dependencies]));
+    this.#revision = fingerprint(JSON.stringify([revisions, graph.dependencies]));
   }
 
   /**

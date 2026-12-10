@@ -4,8 +4,8 @@
 //! derived values in the snapshot, so no cached index retains its owning snapshot.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, Mutex};
 
 use lean_string::{LeanStr, ToLeanString};
 
@@ -15,6 +15,10 @@ use stillwind_source::Fingerprint;
 
 use super::canonical::{CanonicalIndex, CanonicalPreview};
 use crate::CompilerOptions;
+
+/// Canonical previews keyed by raw candidate, shared by the queries of one design
+/// system snapshot. `None` records a candidate without a preview.
+pub(super) type SharedPreviewCache = Arc<Mutex<HashMap<LeanStr, Option<Arc<CanonicalPreview>>>>>;
 
 /// Resolved inputs and temporary candidate previews for one evaluation scope.
 #[derive(Clone, Debug)]
@@ -27,6 +31,10 @@ pub(super) struct QueryContext {
     pub(super) canonical_policy: CanonicalUtilitiesConfig,
     /// Candidate CSS and signatures scoped to the resolved inputs above.
     pub(super) canonical_previews: RefCell<BTreeMap<LeanStr, Option<Arc<CanonicalPreview>>>>,
+    /// Previews shared by the queries that
+    /// [`DesignSystemQuery::shared`](crate::DesignSystemQuery::shared) creates. `None`
+    /// keeps previews in [`Self::canonical_previews`] only.
+    pub(super) shared_previews: Option<SharedPreviewCache>,
 }
 
 impl QueryContext {
@@ -44,6 +52,7 @@ impl QueryContext {
             options,
             canonical_policy,
             canonical_previews: RefCell::new(BTreeMap::new()),
+            shared_previews: None,
         }
     }
 
@@ -101,6 +110,7 @@ impl QueryInputs {
             options: self.options.clone(),
             canonical_policy: self.canonical_policy.clone(),
             canonical_previews: RefCell::new(BTreeMap::new()),
+            shared_previews: None,
         }
     }
 }

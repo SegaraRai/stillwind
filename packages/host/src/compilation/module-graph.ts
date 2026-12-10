@@ -17,6 +17,7 @@ import {
   TypeFactsError,
   type TypeFactsBackend,
   type TypeFactSource,
+  type UnverifiedRange,
 } from "../semantics/backend.ts";
 import { loadSource, type CompilerHost } from "./host.ts";
 import { byteToUtf16, cleanModuleId } from "./module-source.ts";
@@ -111,6 +112,9 @@ export function formatReport(
   const heading = `${report.code}: ${report.message}`;
   return [options.primaryLocation === false ? heading : `${at}: ${heading}`, ...details].join("\n");
 }
+
+/** Result of host resolution for one import. Null records an import the host does not resolve. */
+type HostResolution = Awaited<ReturnType<CompilerHost["resolve"]>>;
 
 /** Modules that one ordering import reaches. */
 interface OrderingReach {
@@ -292,12 +296,31 @@ export class ModuleGraph {
       if (!summary || !this.#needsTypeFacts) {
         continue;
       }
-      const semanticResolutions = await this.#semanticResolutions(source);
-      for (const dependency of semanticDependencies(summary, requested)) {
+      const dependencies = semanticDependencies(summary, requested);
+      // Host resolutions are independent of each other, so they run together. Checker
+      // resolution runs once, only for the specifiers that the host leaves unresolved.
+      const hostResolutions = await Promise.allSettled(
+        dependencies.map((dependency) => this.#resolveWithHost(source, dependency.source)),
+      );
+      const unresolved = new Set(
+        dependencies
+          .filter((_, index) => {
+            const resolution = hostResolutions[index];
+            return resolution.status === "fulfilled" && !resolution.value;
+          })
+          .map((dependency) => dependency.source),
+      );
+      let semanticResolutions: Promise<ReadonlyMap<string, string> | undefined> | undefined;
+      const semanticId = async (specifier: string) =>
+        (await (semanticResolutions ??= this.#semanticResolutions(source, unresolved)))?.get(
+          specifier,
+        );
+      for (const [index, dependency] of dependencies.entries()) {
         const next = await this.#followDependency(
           source,
           dependency.source,
-          semanticResolutions?.get(dependency.source),
+          hostResolutions[index],
+          semanticId,
         );
         if (next) {
           pending.push(
@@ -566,11 +589,13 @@ export class ModuleGraph {
    * Requests checker resolutions when the host enables them, recording failures as unverified probes.
    *
    * @param source - Importing source whose resolver identity selects the returned map.
+   * @param specifiers - Authored specifiers to resolve. Undefined resolves every import of `source`.
    * @returns Authored specifiers mapped to host identities, or undefined when disabled or unavailable.
    * @throws If resolution fails outside analysis mode.
    */
   async #semanticResolutions(
     source: PreparedSource,
+    specifiers?: ReadonlySet<string>,
   ): Promise<ReadonlyMap<string, string> | undefined> {
     if (!this.host.typeFactsResolution) {
       return undefined;
@@ -582,11 +607,21 @@ export class ModuleGraph {
       }
       const end = startPhase("semantic-resolution");
       const sources = this.#checkerSources();
+      // The checker reads imports of `source` only, so other sources need no answers.
+      const own = sources.filter((item) => item.resolverId === source.resolverId);
+      const selected = own.length > 0 ? own : sources;
       const resolutions =
         this.project && this.project.revision === this.#projectRevision
-          ? await this.project.resolve(backend, sources, this.options.typeFactsInputs)
-          : await backend.resolveModules(sources, this.#assets(), this.options.typeFactsInputs);
-      end(sources.length);
+          ? await this.project.resolve(backend, selected, this.options.typeFactsInputs, specifiers)
+          : await backend.resolveModules(
+              selected,
+              this.#assets(),
+              this.options.typeFactsInputs,
+              specifiers
+                ? new Map(selected.map((item) => [item.resolverId, specifiers]))
+                : undefined,
+            );
+      end(selected.length);
       return resolutions.get(source.resolverId);
     } catch (error) {
       if (!this.analysis) {
@@ -602,18 +637,18 @@ export class ModuleGraph {
    *
    * @param source - Registered importing source.
    * @param specifier - Authored module request.
-   * @param semanticId - Optional checker fallback used when the host returns no resolution.
+   * @param hostResolution - Settled result of {@link #resolveWithHost} for `specifier`.
+   * @param semanticId - Checker fallback used when the host returns no resolution.
    * @returns Registered dependency source, or undefined for external, unresolved, or unsupported requests.
    * @throws If strict loading fails. Analysis mode records loading failures and available diagnostics.
    */
   async #followDependency(
     source: PreparedSource,
     specifier: string,
-    semanticId?: string,
+    hostResolution: PromiseSettledResult<HostResolution>,
+    semanticId: (specifier: string) => Promise<string | undefined>,
   ): Promise<PreparedSource | undefined> {
-    const resolved = await tracePhase("resolve", 1, () =>
-      this.#resolveDependency(source, specifier, semanticId),
-    );
+    const resolved = await this.#resolveDependency(specifier, hostResolution, semanticId);
     const observed: SemanticDependency = {
       importer: source.resolverId,
       specifier,
@@ -904,22 +939,47 @@ export class ModuleGraph {
   }
 
   /**
-   * Uses host resolution first and a checker identity only when the host returns null.
+   * Resolves an import with the host, through the project's cache when one is attached.
    *
    * @param source - Importer whose full resolver identity is passed to the host.
    * @param specifier - Authored module request.
-   * @param semanticId - Optional identity supplied by checker resolution.
-   * @returns A resolution, or null when unavailable. Analysis mode converts host exceptions to null.
-   * @throws If host resolution fails in strict mode.
+   * @returns The host resolution, or null when the host has none.
+   * @throws If host resolution fails.
    */
-  async #resolveDependency(source: PreparedSource, specifier: string, semanticId?: string) {
+  #resolveWithHost(source: PreparedSource, specifier: string): Promise<HostResolution> {
+    return tracePhase("resolve", 1, () =>
+      this.project
+        ? this.project.resolveImport(this.host, specifier, source.resolverId)
+        : this.host.resolve(specifier, source.resolverId, { skipSelf: true }),
+    );
+  }
+
+  /**
+   * Uses host resolution first and a checker identity only when the host returns null.
+   *
+   * @param specifier - Authored module request.
+   * @param hostResolution - Settled result of {@link #resolveWithHost} for `specifier`.
+   * @param semanticId - Checker fallback used when the host returns no resolution.
+   * @returns A resolution, or null when unavailable. Analysis mode converts host exceptions to null.
+   * @throws If host resolution failed in strict mode.
+   */
+  async #resolveDependency(
+    specifier: string,
+    hostResolution: PromiseSettledResult<HostResolution>,
+    semanticId: (specifier: string) => Promise<string | undefined>,
+  ): Promise<HostResolution> {
+    if (hostResolution.status === "rejected") {
+      if (!this.analysis || hostResolution.reason instanceof ResolutionMismatchError) {
+        throw hostResolution.reason;
+      }
+      return null;
+    }
+    if (hostResolution.value) {
+      return hostResolution.value;
+    }
     try {
-      return (
-        (await (this.project
-          ? this.project.resolveImport(this.host, specifier, source.resolverId)
-          : this.host.resolve(specifier, source.resolverId, { skipSelf: true }))) ??
-        (semanticId ? { id: semanticId } : null)
-      );
+      const fallback = await semanticId(specifier);
+      return fallback ? { id: fallback } : null;
     } catch (error) {
       if (!this.analysis || error instanceof ResolutionMismatchError) {
         throw error;
@@ -999,6 +1059,49 @@ export class ModuleGraph {
   }
 
   /**
+   * Reuses available facts and unverified ranges that the project keeps and queries only missing sources.
+   *
+   * @param backend - Backend whose installed project contains the sources.
+   * @param project - Project that installed the sources for the current revision.
+   * @param sources - Checker sources that {@link CompilationProject.install} returned.
+   * @param unverified - Mutable list that receives the unverified ranges of `sources`.
+   * @returns Verified facts keyed by compiler identity.
+   */
+  async #collectAvailableWithRetainedFacts(
+    backend: TypeFactsBackend,
+    project: CompilationProject,
+    sources: readonly TypeFactSource[],
+    unverified: UnverifiedRange[],
+  ): Promise<Map<string, NativeTypeFact[]>> {
+    const facts = new Map<string, NativeTypeFact[]>();
+    const missing = sources.filter((source) => {
+      const retained = project.availableFacts(source);
+      if (retained) {
+        facts.set(source.moduleId, [...retained.facts]);
+        unverified.push(...retained.unverified);
+      }
+      return !retained;
+    });
+    if (missing.length === 0) {
+      return facts;
+    }
+    const available = await backend.collectAvailable(
+      missing,
+      this.#assets(),
+      this.options.typeFactsInputs,
+    );
+    const unverifiedByModule = Map.groupBy(available.unverified, (range) => range.moduleId);
+    for (const source of missing) {
+      const sourceFacts = available.facts.get(source.moduleId) ?? [];
+      const sourceUnverified = unverifiedByModule.get(source.moduleId) ?? [];
+      project.retainAvailableFacts(source, sourceFacts, sourceUnverified);
+      facts.set(source.moduleId, sourceFacts);
+      unverified.push(...sourceUnverified);
+    }
+    return facts;
+  }
+
+  /**
    * Collects available facts for retained sources when entry probes require semantic information.
    *
    * @param selected - Resolver identities of the sources that need facts. Omission selects all.
@@ -1029,6 +1132,14 @@ export class ModuleGraph {
         return await this.#collectWithRetainedFacts(backend, project, sources, selected);
       }
       if (this.analysis) {
+        if (project) {
+          return await this.#collectAvailableWithRetainedFacts(
+            backend,
+            project,
+            sources,
+            this.analysis.unverified,
+          );
+        }
         const available = await backend.collectAvailable(
           sources,
           this.#assets(),

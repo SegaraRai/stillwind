@@ -175,6 +175,7 @@ export interface TypeFactsBackend {
     sources: readonly TypeFactSource[],
     assets: ReadonlyMap<string, readonly NativeAssetRecord[]>,
     inputs?: SemanticInputs,
+    onlySpecifiers?: ReadonlyMap<string, ReadonlySet<string>>,
   ):
     | ReadonlyMap<string, ReadonlyMap<string, string>>
     | Promise<ReadonlyMap<string, ReadonlyMap<string, string>>>;

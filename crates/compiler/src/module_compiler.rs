@@ -53,18 +53,27 @@ impl ModuleCompiler {
     /// helpers. Each capture retains its analysis and settings for later queries.
     /// Failed occurrences remain as invalid sites, and an empty iterator returns an
     /// empty vector.
+    ///
+    /// When `render_previews` is `false`, the batch reserves no display names and its
+    /// sites carry no CSS: style, stored-variant, and input sites are invalid, and the
+    /// sites of ref and container wrappers are omitted. Site spans, kinds, identities,
+    /// and input contexts stay the same. Capture the batch again with previews before
+    /// reading CSS or replacement previews.
     pub fn editors<'a>(
         &self,
         modules: impl IntoIterator<Item = &'a ModuleAnalysis>,
         identifiers: &Identifiers,
+        render_previews: bool,
     ) -> Vec<ModuleEditor> {
         let modules: BTreeMap<_, _> = modules
             .into_iter()
             .map(|module| (&module.module_id, module))
             .collect();
         let names = Rc::new(RefCell::new(PreviewNames::default()));
-        for module in modules.values() {
-            reserve_preview_names(module, &mut names.borrow_mut());
+        if render_previews {
+            for module in modules.values() {
+                reserve_preview_names(module, &mut names.borrow_mut());
+            }
         }
         modules
             .values()
@@ -85,6 +94,7 @@ impl ModuleCompiler {
                         .to_lean_string(),
                     ),
                     Rc::clone(&names),
+                    render_previews,
                 )
             })
             .collect()

@@ -1,12 +1,19 @@
 import type {
   NativeAssetRecord,
+  NativeDesignSystemLoader,
   NativeModuleSummary,
   NativeProjectSession,
   NativeTypeFact,
+  ProjectModuleOutput,
 } from "@stillwind/native";
 import { checkerEnvironment, prepareSource, type PreparedSource } from "@stillwind/projection";
 
-import type { SemanticInputs, TypeFactSource, TypeFactsBackend } from "../semantics/backend.ts";
+import type {
+  SemanticInputs,
+  TypeFactSource,
+  TypeFactsBackend,
+  UnverifiedRange,
+} from "../semantics/backend.ts";
 import { loadSource, type CompilerHost } from "./host.ts";
 import { sourceSupport } from "./module-graph.ts";
 
@@ -24,6 +31,32 @@ interface CapturedSource {
   verified: Set<string | undefined>;
   /** Created on the first semantic query. Framework dependencies may fail to load. */
   checker?: TypeFactSource;
+}
+
+/** Prepared sources and the import links between them. */
+export interface PreparedGraph {
+  /** Prepared sources. */
+  sources: PreparedSource[];
+  /** Import links by importer resolver ID, authored specifier, and resolved ID. */
+  dependencies: { importer: string; specifier: string; id: string }[];
+}
+
+/** Checker answers for the imports of one source. */
+interface ImportAnswers {
+  /** Whether every import of the source has been asked. */
+  complete: boolean;
+  /** Resolved identities keyed by authored specifier. Unresolved specifiers are absent. */
+  resolved: Map<string, string>;
+  /** Authored specifiers asked so far, including unresolved ones. Unused when `complete`. */
+  asked: Set<string>;
+}
+
+/** Available facts collected for one source, with the ranges whose facts are unverified. */
+interface AvailableFacts {
+  /** Verified facts of the source. */
+  facts: NativeTypeFact[];
+  /** Ranges of the source whose facts could not be verified. */
+  unverified: UnverifiedRange[];
 }
 
 /**
@@ -61,6 +94,14 @@ export class CompilationProject {
   readonly #sources = new Map<string, CapturedSource>();
   /** Collected facts keyed by normalized resolver ID. Present only when sources stay unchanged. */
   readonly #facts?: Map<string, NativeTypeFact[]>;
+  /** Collected available facts and unverified ranges keyed by normalized resolver ID. */
+  readonly #availableFacts?: Map<string, AvailableFacts>;
+  /** Compiled module outputs cached for one fixed-source session and active design-system loader. */
+  #compiledOutputs?: {
+    session: NativeProjectSession;
+    loader: NativeDesignSystemLoader | undefined;
+    outputs: Map<string, ProjectModuleOutput>;
+  };
   /**
    * Host import resolutions keyed by importer resolver ID and specifier. Present only when sources
    * stay unchanged.
@@ -73,8 +114,8 @@ export class CompilationProject {
       domains: Set<string | undefined>;
     }
   >;
-  /** Import answers for the currently installed checker inputs. */
-  #resolutions?: ReadonlyMap<string, ReadonlyMap<string, string>>;
+  /** Import answers cached per resolver ID for the currently installed checker inputs. */
+  #resolutions?: Map<string, ImportAnswers>;
   /**
    * Export descriptions of sources that {@link invalidateFile} removed after a content change,
    * keyed by normalized resolver ID. Undefined records a source whose exports could not be
@@ -115,6 +156,7 @@ export class CompilationProject {
    */
   constructor(fixedSources = false) {
     this.#facts = fixedSources ? new Map() : undefined;
+    this.#availableFacts = fixedSources ? new Map() : undefined;
     this.#imports = fixedSources ? new Map() : undefined;
   }
 
@@ -154,6 +196,72 @@ export class CompilationProject {
    */
   source(id: string): PreparedSource | undefined {
     return this.#sources.get(sourceKey(id))?.source;
+  }
+
+  /**
+   * Collects the prepared sources that editor bindings may read: sources with macro imports, assets,
+   * or lint comments, and every source connected to one of them through stored import links in
+   * either direction.
+   *
+   * @returns The sources in no particular order and their links whose authored specifier is known.
+   * The sources are the project's owned copies. Do not mutate them.
+   */
+  preparedGraph(): PreparedGraph {
+    const linked = new Map<string, Set<string>>();
+    const link = (from: string, to: string) => {
+      const targets = linked.get(from);
+      if (targets) {
+        targets.add(to);
+      } else {
+        linked.set(from, new Set([to]));
+      }
+    };
+    const relevant = new Set<string>();
+    for (const [key, record] of this.#sources) {
+      const { summary } = record;
+      if (
+        summary.macroImports > 0 ||
+        summary.assets.length > 0 ||
+        summary.lintComments.length > 0
+      ) {
+        relevant.add(key);
+      }
+      for (const resolution of record.resolutions) {
+        const target = sourceKey(resolution.id);
+        if (this.#sources.has(target)) {
+          link(key, target);
+          link(target, key);
+        }
+      }
+    }
+    const pending = [...relevant];
+    while (pending.length > 0) {
+      for (const next of linked.get(pending.pop()!) ?? []) {
+        if (!relevant.has(next)) {
+          relevant.add(next);
+          pending.push(next);
+        }
+      }
+    }
+    const graph: PreparedGraph = { sources: [], dependencies: [] };
+    for (const key of relevant) {
+      const record = this.#sources.get(key)!;
+      graph.sources.push(record.source);
+      const specifiers = new Map(
+        record.summary.moduleSpecifiers.map((item) => [`${item.start}:${item.end}`, item.source]),
+      );
+      for (const resolution of record.resolutions) {
+        const specifier = specifiers.get(`${resolution.start}:${resolution.end}`);
+        if (specifier !== undefined) {
+          graph.dependencies.push({
+            importer: record.source.resolverId,
+            specifier,
+            id: resolution.id,
+          });
+        }
+      }
+    }
+    return graph;
   }
 
   /** Returns the normalized identities of the prepared sources, as {@link sourceKey} defines them. */
@@ -217,6 +325,111 @@ export class CompilationProject {
    */
   retainFacts(source: TypeFactSource, facts: NativeTypeFact[]): void {
     this.#facts?.set(sourceKey(source.resolverId), facts);
+  }
+
+  /**
+   * Finds available facts and unverified ranges that an earlier analysis collected for a source.
+   *
+   * @param source - Checker source that {@link install} returned.
+   * @returns Shared facts and unverified ranges, or undefined when they are not kept.
+   */
+  availableFacts(source: TypeFactSource): Readonly<AvailableFacts> | undefined {
+    return this.#availableFacts?.get(sourceKey(source.resolverId));
+  }
+
+  /**
+   * Keeps collected available facts and unverified ranges for reuse when sources are fixed.
+   *
+   * @param source - Checker source that {@link install} returned for the current revision.
+   * @param facts - Verified facts collected for that source.
+   * @param unverified - Unverified ranges collected for that source.
+   */
+  retainAvailableFacts(
+    source: TypeFactSource,
+    facts: NativeTypeFact[],
+    unverified: UnverifiedRange[],
+  ): void {
+    this.#availableFacts?.set(sourceKey(source.resolverId), { facts, unverified });
+  }
+
+  /**
+   * Finds a compiled module output cached for the same session and active design-system loader.
+   *
+   * @param session - Session that compiled the output.
+   * @param loader - Design-system loader that the session used.
+   * @param moduleId - Full compiler module identity.
+   * @returns A copy that the caller may change, or undefined when no clean output is kept.
+   */
+  compiledOutput(
+    session: NativeProjectSession,
+    loader: NativeDesignSystemLoader | undefined,
+    moduleId: string,
+  ): ProjectModuleOutput | undefined {
+    if (!this.#availableFacts) {
+      return undefined;
+    }
+    if (this.#compiledOutputs?.session !== session || this.#compiledOutputs.loader !== loader) {
+      return undefined;
+    }
+    const output = this.#compiledOutputs.outputs.get(moduleId);
+    return output && structuredClone(output);
+  }
+
+  /**
+   * Stores a copy of a clean compiled module output for reuse by later analyses in the same
+   * fixed-source revision. Outputs with diagnostics are not kept.
+   *
+   * @param session - Session that compiled the output.
+   * @param loader - Design-system loader that the session used.
+   * @param output - Output before analysis records its reports. Later changes do not affect the copy.
+   */
+  retainCompiledOutput(
+    session: NativeProjectSession,
+    loader: NativeDesignSystemLoader | undefined,
+    output: ProjectModuleOutput,
+  ): void {
+    if (!this.#availableFacts || output.diagnostics.length > 0) {
+      return;
+    }
+    if (this.#compiledOutputs?.session !== session || this.#compiledOutputs.loader !== loader) {
+      this.#compiledOutputs = { session, loader, outputs: new Map() };
+    }
+    this.#compiledOutputs.outputs.set(output.moduleId, structuredClone(output));
+  }
+
+  /**
+   * Tests whether `fromResolverId` transitively reaches `targetResolverId` through stored import links.
+   *
+   * @param fromResolverId - Resolver ID of the importing source to start from.
+   * @param targetResolverId - Resolver ID of the source to find.
+   * @returns Whether a chain of one or more stored links leads to the target. Links of sources that
+   * are not prepared are not followed.
+   */
+  reaches(fromResolverId: string, targetResolverId: string): boolean {
+    const targetKey = sourceKey(targetResolverId);
+    const visited = new Set<string>();
+    const stack = [sourceKey(fromResolverId)];
+    while (stack.length > 0) {
+      const current = stack.pop()!;
+      if (visited.has(current)) {
+        continue;
+      }
+      visited.add(current);
+      const record = this.#sources.get(current);
+      if (!record) {
+        continue;
+      }
+      for (const resolution of record.resolutions) {
+        const next = sourceKey(resolution.id);
+        if (next === targetKey) {
+          return true;
+        }
+        if (!visited.has(next)) {
+          stack.push(next);
+        }
+      }
+    }
+    return false;
   }
 
   /**
@@ -385,6 +598,8 @@ export class CompilationProject {
   invalidate(ids?: string | Iterable<string>): void {
     this.#revision++;
     this.#facts?.clear();
+    this.#availableFacts?.clear();
+    this.#compiledOutputs = undefined;
     this.#imports?.clear();
     this.#interfaces.clear();
     if (ids === undefined) {
@@ -434,6 +649,8 @@ export class CompilationProject {
     }
     this.#revision++;
     this.#facts?.clear();
+    this.#availableFacts?.clear();
+    this.#compiledOutputs = undefined;
     for (const importKey of this.#imports?.keys() ?? []) {
       const importer = sourceKey(importKey.slice(0, importKey.indexOf("\0")));
       if (importer === key || importer.startsWith(`${key}?`)) {
@@ -547,6 +764,16 @@ ${exports}`;
       }
       return checker;
     });
+    // The inventory below creates checker inputs for every prepared source, so it is built only
+    // when the backend needs a new installation.
+    if (
+      this.#installed?.backend === backend &&
+      this.#installed.generation === this.#generation &&
+      sameFiles(this.#installed.inputs?.overlayFiles, inputs?.overlayFiles) &&
+      sameFiles(this.#installed.inputs?.ambientDeclarations, inputs?.ambientDeclarations)
+    ) {
+      return requested;
+    }
     const all = new Map<string, TypeFactSource>();
     for (const [id, record] of this.#sources) {
       try {
@@ -558,21 +785,14 @@ ${exports}`;
     for (const source of requested) {
       all.set(sourceKey(source.resolverId), source);
     }
-    if (
-      this.#installed?.backend !== backend ||
-      this.#installed.generation !== this.#generation ||
-      !sameFiles(this.#installed.inputs?.overlayFiles, inputs?.overlayFiles) ||
-      !sameFiles(this.#installed.inputs?.ambientDeclarations, inputs?.ambientDeclarations)
-    ) {
-      const inventory = [...all.values()].sort((a, b) => {
-        const left = sourceKey(a.resolverId);
-        const right = sourceKey(b.resolverId);
-        return left < right ? -1 : left > right ? 1 : 0;
-      });
-      backend.setProjectSources?.(inventory, this.assets(), inputs);
-      this.#installed = { backend, generation: this.#generation, inputs, sources: inventory };
-      this.#resolutions = undefined;
-    }
+    const inventory = [...all.values()].sort((a, b) => {
+      const left = sourceKey(a.resolverId);
+      const right = sourceKey(b.resolverId);
+      return left < right ? -1 : left > right ? 1 : 0;
+    });
+    backend.setProjectSources?.(inventory, this.assets(), inputs);
+    this.#installed = { backend, generation: this.#generation, inputs, sources: inventory };
+    this.#resolutions = undefined;
     return requested;
   }
 
@@ -591,6 +811,8 @@ ${exports}`;
    * @param backend - Backend that resolves imports. Backends without setProjectSources query only sources.
    * @param sources - Sources requested by the current analysis, with any known import resolutions.
    * @param inputs - File overlays and ambient declarations for this analysis.
+   * @param specifiers - Authored specifiers to resolve in each source. Undefined resolves every import.
+   * The result may also contain answers for other specifiers.
    * @returns Shared maps from resolver ID to authored specifier and resolved ID. Do not mutate them.
    * @throws If checker input preparation, installation, or import resolution fails.
    */
@@ -598,24 +820,69 @@ ${exports}`;
     backend: TypeFactsBackend,
     sources: readonly TypeFactSource[],
     inputs?: SemanticInputs,
+    specifiers?: ReadonlySet<string>,
   ): Promise<ReadonlyMap<string, ReadonlyMap<string, string>>> {
     if (!backend.setProjectSources) {
-      return backend.resolveModules(sources, this.assets(), inputs);
+      const onlySpecifiers = specifiers
+        ? new Map(sources.map((source) => [source.resolverId, specifiers]))
+        : undefined;
+      return backend.resolveModules(sources, this.assets(), inputs, onlySpecifiers);
     }
-    this.install(backend, sources, inputs);
-    if (!this.#resolutions) {
-      const generation = this.#generation;
-      const resolutions = await backend.resolveModules(
-        this.#installed!.sources,
-        this.assets(),
-        inputs,
-      );
-      if (generation === this.#generation) {
-        this.#resolutions = resolutions;
+    const requested = this.install(backend, sources, inputs);
+    const cache = this.#resolutions ?? new Map<string, ImportAnswers>();
+    const missing: TypeFactSource[] = [];
+    const onlySpecifiers = specifiers ? new Map<string, Set<string>>() : undefined;
+    for (const source of requested) {
+      const answers = cache.get(source.resolverId);
+      if (answers?.complete) {
+        continue;
       }
-      return resolutions;
+      if (!specifiers || !onlySpecifiers) {
+        missing.push(source);
+        continue;
+      }
+      const unasked = new Set(
+        [...specifiers].filter((specifier) => !answers?.asked.has(specifier)),
+      );
+      if (unasked.size > 0) {
+        missing.push(source);
+        onlySpecifiers.set(source.resolverId, unasked);
+      }
     }
-    return this.#resolutions;
+    if (missing.length > 0) {
+      const generation = this.#generation;
+      const resolved = await backend.resolveModules(missing, this.assets(), inputs, onlySpecifiers);
+      if (generation !== this.#generation) {
+        return resolved;
+      }
+      for (const source of missing) {
+        let answers = cache.get(source.resolverId);
+        if (!answers) {
+          answers = { complete: false, resolved: new Map(), asked: new Set() };
+          cache.set(source.resolverId, answers);
+        }
+        for (const [specifier, id] of resolved.get(source.resolverId) ?? []) {
+          answers.resolved.set(specifier, id);
+        }
+        const asked = onlySpecifiers?.get(source.resolverId);
+        if (asked) {
+          for (const specifier of asked) {
+            answers.asked.add(specifier);
+          }
+        } else {
+          answers.complete = true;
+        }
+      }
+      this.#resolutions = cache;
+    }
+    const result = new Map<string, ReadonlyMap<string, string>>();
+    for (const source of requested) {
+      const answers = cache.get(source.resolverId);
+      if (answers) {
+        result.set(source.resolverId, answers.resolved);
+      }
+    }
+    return result;
   }
 
   /**

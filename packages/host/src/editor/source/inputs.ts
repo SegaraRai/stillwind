@@ -9,7 +9,7 @@ import ts from "typescript-6";
 
 import type { ModuleAnalysis } from "../../compilation/request.ts";
 import { GeneratedPreviews, type PreviewSite } from "../previews.ts";
-import { SourceBindings, walk } from "./bindings.ts";
+import { SourceBindings, walk, type BindingsCache } from "./bindings.ts";
 import { decodeLiteral, type UtilityLiteral } from "./literal.ts";
 import { classifyInput, type InputOrder } from "./order.ts";
 
@@ -21,6 +21,23 @@ export interface StyleInputContainer {
   source: PreparedSource;
   /** Checker AST node. Use `SourceIndex.range` to obtain original document coordinates. */
   node: ts.ArrayLiteralExpression | ts.CallExpression | ts.ObjectLiteralExpression;
+}
+
+/**
+ * Shared editor state that {@link SourceIndex} reads and fills, in addition to the binder state.
+ * Passing a cache also defers CSS preview rendering until a query needs it.
+ */
+export interface SourceIndexCache extends BindingsCache {
+  /** Literals and containers indexed per module, with the original buffer and checker AST. */
+  indexed?: Map<
+    string,
+    {
+      code: string;
+      ast: ts.SourceFile;
+      literals: UtilityLiteral[];
+      containers: StyleInputContainer[];
+    }
+  >;
 }
 
 /**
@@ -44,7 +61,8 @@ export class SourceIndex {
   readonly #bindings: SourceBindings;
 
   /**
-   * Captures generated previews, rescans graph sources for producer records, and binds aliases.
+   * Captures generated previews, rescans graph sources for producer records unless the cache keeps
+   * their scans, and binds aliases.
    * Checker ASTs use projected text when present. Editor ranges address original buffers.
    * Source scanning updates the session's source registry and can replace reports for a failed scan.
    *
@@ -53,17 +71,34 @@ export class SourceIndex {
    * @param session - Session whose analyses for modules match these revisions. Captures are taken
    * before rescanning, and later queries use the captured plans and the in-memory ASTs.
    * @param modules - Module IDs successfully compiled from these buffers. Failed scans have no capture.
+   * @param cache - Editor state shared with other indexes of the same project revision. With a cache,
+   * previews are captured without CSS until {@link GeneratedPreviews.ensureRendered} runs.
    * @throws If source transport, a projection map, or an original UTF-8 boundary is invalid.
    */
   constructor(
     graph: Pick<ModuleAnalysis, "sources" | "dependencies">,
     session: NativeProjectSession,
     modules: readonly string[],
+    cache?: SourceIndexCache,
   ) {
-    this.previews = new GeneratedPreviews(graph, session, modules);
-    this.#bindings = new SourceBindings(graph, session);
+    this.previews = new GeneratedPreviews(graph, session, modules, !cache);
+    this.#bindings = new SourceBindings(graph, session, cache);
 
     for (const { source, ast } of this.#bindings.files.values()) {
+      // A shared AST with the same buffer yields the same literals. Copies take this graph's
+      // prepared source.
+      const cachedIndex = cache?.indexed?.get(source.moduleId);
+      if (cachedIndex && cachedIndex.code === source.document.code && cachedIndex.ast === ast) {
+        for (const literal of cachedIndex.literals) {
+          this.#literals.push({ ...literal, source });
+        }
+        for (const container of cachedIndex.containers) {
+          this.#containers.push({ ...container, source });
+        }
+        continue;
+      }
+      const literalStart = this.#literals.length;
+      const containerStart = this.#containers.length;
       walk(ast, (node) => {
         if (
           ts.isTaggedTemplateExpression(node) &&
@@ -183,15 +218,29 @@ export class SourceIndex {
         }
       });
 
-      walk(ast, (node) => {
-        if (!ts.isStringLiteralLike(node) && !ts.isTemplateLiteralToken(node)) {
-          return;
-        }
-        const range = this.range(source, node);
-        const site = range && this.previews.input(source, ...range);
-        if (site?.native.context) {
-          this.#literal(source, node, "", site.native.context, site);
-        }
+      // Only literals at a captured input site with a context are recorded, so a module without
+      // such a site needs no walk.
+      if (
+        this.previews
+          .sites(source)
+          .some((site) => site.native.kind === "input" && site.native.context)
+      ) {
+        walk(ast, (node) => {
+          if (!ts.isStringLiteralLike(node) && !ts.isTemplateLiteralToken(node)) {
+            return;
+          }
+          const range = this.range(source, node);
+          const site = range && this.previews.input(source, ...range);
+          if (site?.native.context) {
+            this.#literal(source, node, "", site.native.context, site);
+          }
+        });
+      }
+      cache?.indexed?.set(source.moduleId, {
+        code: source.document.code,
+        ast,
+        literals: this.#literals.slice(literalStart),
+        containers: this.#containers.slice(containerStart),
       });
     }
 

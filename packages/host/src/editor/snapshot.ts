@@ -21,8 +21,21 @@ import { pluginLoader } from "../css/plugins/session.ts";
 import { CandidateQueries } from "./candidates.ts";
 import { editorResult, type EditorEdit, type EditorRequest, type EditorResult } from "./request.ts";
 import { sortSource } from "./sort.ts";
-import { SourceIndex } from "./source/inputs.ts";
+import { SourceIndex, type SourceIndexCache } from "./source/inputs.ts";
 import { SourceQueries } from "./source/query.ts";
+
+/**
+ * Editor state shared by the snapshots of one unchanged project revision and design-system
+ * loader. The owner must replace it when either changes.
+ */
+export interface EditorSnapshotCache extends SourceIndexCache {
+  /** Editor query of the active loader, created by the first snapshot. */
+  query?: NativeEditorQuery;
+  /** Candidate queries over `query`, created by the first snapshot. */
+  candidates?: CandidateQueries;
+  /** Sorting reports keyed by full compiler module identity, including empty results. */
+  sortReports?: Map<string, BindingReport[]>;
+}
 
 /**
  * Runs source editor requests and sorting diagnostics against captured compiler output.
@@ -35,7 +48,16 @@ export class EditorSnapshot {
   readonly #fixes: readonly (readonly BindingEdit[])[];
 
   /** Checker ASTs, stable aliases, and captured emission plans for the graph's sources. */
-  readonly #index: SourceIndex;
+  #index?: SourceIndex;
+  /** Inputs for building `#index` on first use. Present only while `#withoutStillwind` defers it. */
+  readonly #indexInit?: {
+    inputs: Pick<ModuleAnalysis, "sources" | "dependencies">;
+    session: NativeProjectSession;
+    moduleIds: string[];
+    cache: EditorSnapshotCache;
+  };
+  /** Whether the retained scans show that no source has macro imports, assets, or lint comments. */
+  readonly #withoutStillwind: boolean;
 
   /** Native design system and effective lint policy captured during construction. */
   readonly #query: NativeEditorQuery;
@@ -52,12 +74,22 @@ export class EditorSnapshot {
   /** Sorting reports cached by full compiler module identity, including empty results. */
   readonly #reports = new Map<string, BindingReport[]>();
 
-  /** Completion, hover, and color queries over the same captured sources. */
-  readonly #queries: SourceQueries;
+  /** Sorting reports shared with other snapshots through the cache, keyed like `#reports`. */
+  readonly #sharedSortReports?: Map<string, BindingReport[]>;
+
+  /** Completion, hover, and color queries, built lazily after preview CSS is rendered. */
+  #queries?: SourceQueries;
+  /** Inputs for building `#queries` on first use. */
+  readonly #queryInit: {
+    config: BaseConfig & { preview?: PreviewOptions };
+    catalog: readonly string[];
+    plugins?: PluginRuntime;
+  };
 
   /**
    * Captures recognized producers and compiler output for one set of source revisions.
-   * Copies source metadata, dependencies, fix actions, and sorting settings before indexing them.
+   * Without a cache, copies source metadata, dependencies, fix actions, and sorting settings before
+   * indexing them.
    * Building the source index also scans graph sources in the session.
    *
    * @param graph - Original sources, demanded dependencies, emitted CSS, and lint reports.
@@ -67,6 +99,9 @@ export class EditorSnapshot {
    * from the loader.
    * @param catalog - Finite plugin candidates offered without running their callbacks.
    * @param plugins - Runtime for resolving selected plugin completions without changing the session.
+   * @param cache - Editor state shared with other snapshots of the same project revision and loader.
+   * With a cache, the snapshot keeps the sources, dependencies, and fixes of `graph` without copying
+   * them, so the caller must not change them, and previews render on the first query that needs them.
    * @throws If source transport, a projection map, or an original UTF-8 boundary is invalid.
    */
   constructor(
@@ -78,21 +113,44 @@ export class EditorSnapshot {
     },
     catalog: readonly string[] = [],
     plugins?: PluginRuntime,
+    cache?: EditorSnapshotCache,
   ) {
-    const inputs = structuredClone({
-      sources: graph.sources,
-      dependencies: graph.dependencies,
-    });
+    const inputs = cache
+      ? {
+          sources: graph.sources,
+          dependencies: graph.dependencies,
+        }
+      : structuredClone({
+          sources: graph.sources,
+          dependencies: graph.dependencies,
+        });
     this.#sources = inputs.sources;
-    this.#fixes = structuredClone(graph.fixes);
-    this.#index = new SourceIndex(
-      inputs,
-      session,
-      graph.modules.map((module) => module.moduleId),
-    );
+    this.#fixes = cache ? graph.fixes : structuredClone(graph.fixes);
+    this.#withoutStillwind =
+      cache !== undefined &&
+      inputs.sources.length > 0 &&
+      inputs.sources.every((source) => {
+        const summary = cache.summary?.(source);
+        return (
+          summary !== undefined &&
+          summary.macroImports === 0 &&
+          summary.assets.length === 0 &&
+          summary.lintComments.length === 0
+        );
+      });
+    const moduleIds = graph.modules.map((module) => module.moduleId);
+    if (cache && this.#withoutStillwind) {
+      this.#indexInit = { inputs, session, moduleIds, cache };
+    } else {
+      this.#index = new SourceIndex(inputs, session, moduleIds, cache);
+    }
     // Plugin definitions added during compilation live in the session's latest loader.
-    this.#query = (pluginLoader(session) ?? loader).editorQuery();
-    this.#candidates = new CandidateQueries(this.#query);
+    const activeLoader = pluginLoader(session) ?? loader;
+    this.#query = cache ? (cache.query ??= activeLoader.editorQuery()) : activeLoader.editorQuery();
+    this.#candidates = cache
+      ? (cache.candidates ??= new CandidateQueries(this.#query))
+      : new CandidateQueries(this.#query);
+    this.#sharedSortReports = cache?.sortReports;
     const css = this.#query.lintSettings();
     this.#sort =
       config.sort === false
@@ -102,19 +160,7 @@ export class EditorSnapshot {
             arrays: config.sort?.arrays ?? true,
           };
     this.#sortSeverity = (css["prefer-sorted-utilities"] as LintSeverity) ?? "off";
-    const annotations = {
-      ...config.preview,
-    };
-    const revision = fingerprint(JSON.stringify([this.#index.previews.revision, config]));
-    this.#queries = new SourceQueries(
-      this.#index,
-      this.#query,
-      this.#candidates,
-      revision,
-      annotations,
-      catalog,
-      plugins,
-    );
+    this.#queryInit = { config, catalog, plugins };
   }
 
   /**
@@ -130,7 +176,12 @@ export class EditorSnapshot {
    */
   async prepare(id: string, request: EditorRequest): Promise<void> {
     const source = this.#sources.find((source) => sourceKey(source.resolverId) === sourceKey(id));
-    await this.#queries.prepare(source, request);
+    // Only completion and resolution requests load plugin answers. Other requests must not build
+    // the queries, because building them renders every preview.
+    if (request.kind !== "completion" && request.kind !== "resolve") {
+      return;
+    }
+    await this.#ensureQueries().prepare(source, request);
   }
 
   /**
@@ -199,10 +250,10 @@ export class EditorSnapshot {
             )
           : [];
       result.edits =
-        request.kind === "sort" || this.#sortSeverity !== "off"
+        !this.#withoutStillwind && (request.kind === "sort" || this.#sortSeverity !== "off")
           ? sortSource(
               source,
-              this.#index,
+              this.#ensureIndex(),
               this.#candidates,
               this.#sort,
               seed,
@@ -219,13 +270,54 @@ export class EditorSnapshot {
                       bytes(source.document.code, start),
                       bytes(source.document.code, end),
                       "prefer-sorted-utilities",
-                      this.#index.lintComments(source),
+                      this.#ensureIndex().lintComments(source),
                     ),
             )
           : seed;
       return result;
     }
-    return this.#queries.query(source, request, result);
+    return this.#ensureQueries().query(source, request, result);
+  }
+
+  /**
+   * Builds the source index on first use when the constructor deferred it.
+   *
+   * @returns The snapshot's source index.
+   * @throws If source transport, a projection map, or an original UTF-8 boundary is invalid.
+   */
+  #ensureIndex(): SourceIndex {
+    if (!this.#index) {
+      const { inputs, session, moduleIds, cache } = this.#indexInit!;
+      this.#index = new SourceIndex(inputs, session, moduleIds, cache);
+    }
+    return this.#index;
+  }
+
+  /**
+   * Renders the previews of the source index and builds the completion, hover, and color queries
+   * on first use.
+   *
+   * @returns The snapshot's source queries.
+   * @throws If source transport, a projection map, or an original UTF-8 boundary is invalid.
+   */
+  #ensureQueries(): SourceQueries {
+    if (!this.#queries) {
+      const index = this.#ensureIndex();
+      index.previews.ensureRendered();
+      const { config, catalog, plugins } = this.#queryInit;
+      const annotations = { ...config.preview };
+      const revision = fingerprint(JSON.stringify([index.previews.revision, config]));
+      this.#queries = new SourceQueries(
+        index,
+        this.#query,
+        this.#candidates,
+        revision,
+        annotations,
+        catalog,
+        plugins,
+      );
+    }
+    return this.#queries;
   }
 
   /**
@@ -240,11 +332,19 @@ export class EditorSnapshot {
     if (this.#reports.has(source.moduleId)) {
       return;
     }
+    const cached = this.#sharedSortReports?.get(source.moduleId);
+    if (cached) {
+      this.#reports.set(source.moduleId, cached);
+      return;
+    }
 
-    const edits =
-      this.#sortSeverity === "off"
-        ? []
-        : sortSource(source, this.#index, this.#candidates, this.#sort);
+    if (this.#withoutStillwind || this.#sortSeverity === "off") {
+      this.#reports.set(source.moduleId, []);
+      this.#sharedSortReports?.set(source.moduleId, []);
+      return;
+    }
+    const index = this.#ensureIndex();
+    const edits = sortSource(source, index, this.#candidates, this.#sort);
     const reports = this.#query.reportSortEdits(
       source.document.uri,
       source.document.code,
@@ -253,9 +353,10 @@ export class EditorSnapshot {
         end: bytes(source.document.code, edit.end),
         replacement: edit.newText,
       })),
-      this.#index.lintComments(source),
+      index.lintComments(source),
     );
     this.#reports.set(source.moduleId, reports);
+    this.#sharedSortReports?.set(source.moduleId, reports);
   }
 }
 

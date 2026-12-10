@@ -141,6 +141,12 @@ impl Sides {
 /// `horizontal-tb` because the `ltr` direction maps the start to the left.
 #[must_use]
 pub fn properties_interfere_in(left: &str, right: &str, modes: &[WritingMode]) -> bool {
+    if left.eq_ignore_ascii_case(right) {
+        return true;
+    }
+    if left.starts_with("--") || right.starts_with("--") {
+        return false;
+    }
     if !properties_interfere(left, right) {
         return false;
     }

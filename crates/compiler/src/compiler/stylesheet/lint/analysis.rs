@@ -1,5 +1,6 @@
 //! Stylesheet lint for one design-system snapshot and its effective options.
 
+use std::cell::OnceCell;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -24,7 +25,7 @@ use super::tailwind_features::{check_tailwind_features, check_theme_paths};
 use super::theme_references::{check_theme_references, check_utility_namespaces};
 use super::theme_values::check_theme_values;
 use super::variant::check_variant_block;
-use super::variant_directive::{check_variant_directives, variant_directive_index};
+use super::variant_directive::check_variant_directives;
 use crate::compiler::apply_candidates;
 use crate::{CompilerOptions, DesignSystemQuery};
 
@@ -66,7 +67,7 @@ fn analyze(snapshot: &DesignSystemSnapshot, options: CompilerOptions) -> Stylesh
         } else {
             Vec::new()
         };
-        let variant_index = variant_directive_index(&query, snapshot.theme(), &lint_settings);
+        let variant_index = OnceCell::new();
         for source in snapshot
             .sources()
             .sources
@@ -124,9 +125,7 @@ fn analyze(snapshot: &DesignSystemSnapshot, options: CompilerOptions) -> Stylesh
             check_tailwind_features(&mut checker, source.source.text());
             check_theme_paths(&mut checker, &nodes);
             check_theme_references(&mut checker, &nodes, false);
-            if let Some(index) = &variant_index {
-                check_variant_directives(&mut checker, index, &nodes);
-            }
+            check_variant_directives(&mut checker, &variant_index, &nodes);
             checker.report_all(
                 shadowed
                     .iter()

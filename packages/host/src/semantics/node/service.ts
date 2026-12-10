@@ -1,5 +1,5 @@
 import type { NativeAssetRecord, NativeTypeFact } from "@stillwind/native";
-import type { Node } from "tsrs/ast";
+import type { Node, StringLiteral } from "tsrs/ast";
 import {
   isCallExpression,
   isExportDeclaration,
@@ -20,7 +20,7 @@ import { type CheckerSource, checkerId, withRequestedProbes } from "../checker-s
 import { NodeChecker, type TypeScriptFactsStats } from "./checker.ts";
 import { AssetTypeDecoder } from "./decoder.ts";
 import { exportInterface } from "./export-interface.ts";
-import { visit, diagnosticText, producerArgumentDiagnostic, factsForSource } from "./facts.ts";
+import { diagnosticText, producerArgumentDiagnostic, factsForSource } from "./facts.ts";
 import {
   normalize,
   type CheckerSourceCache,
@@ -62,6 +62,10 @@ export class TypeScriptFactsService implements TypeFactsBackend {
     decoder: AssetTypeDecoder;
     /** Checker filenames whose producers the decoder has registered. */
     registered: Set<string>;
+    /** Import specifiers of files whose producers the decoder has seen, as authored. */
+    seenImports: Set<string>;
+    /** Mappings of `prepared` grouped by resolver identity. */
+    bySource: Map<string, CheckerSource[]>;
   };
 
   /** Checker buffers of earlier preparations, reused while their inputs stay the same. */
@@ -176,6 +180,7 @@ export class TypeScriptFactsService implements TypeFactsBackend {
     sources: readonly TypeFactSource[],
     assetsByModuleId: ReadonlyMap<string, readonly AssetRecord[]>,
     inputs: TypeFactsInputs = {},
+    onlySpecifiers?: ReadonlyMap<string, ReadonlySet<string>>,
   ): Map<string, Map<string, string>> {
     if (this.#closed) {
       throw new Error("TypeScript facts service is closed");
@@ -183,41 +188,56 @@ export class TypeScriptFactsService implements TypeFactsBackend {
     const inventory = this.#installed?.sources ?? sources;
     const prepared = this.#prepare(sources, assetsByModuleId, inputs, true);
     const project = this.#checker.updateProject(prepared);
+    const byCheckerFile = new Map(
+      inventory.map((source) => [normalize(checkerId(source)), source]),
+    );
+    const selected = new Set(sources.map((source) => source.resolverId));
     const result = new Map<string, Map<string, string>>();
     for (const mapping of prepared.mappings) {
+      if (!selected.has(mapping.source.resolverId)) {
+        continue;
+      }
       const file = project.program.getSourceFile(mapping.id);
       if (!file) {
         continue;
       }
       const resolutions = result.get(mapping.source.resolverId) ?? new Map<string, string>();
       result.set(mapping.source.resolverId, resolutions);
-      visit(file, (node) => {
+      const specifiers: StringLiteral[] = [];
+      for (const node of file.statements ?? []) {
         if (
-          !(isImportDeclaration(node) || isExportDeclaration(node)) ||
-          !node.moduleSpecifier ||
-          !isStringLiteral(node.moduleSpecifier)
+          (isImportDeclaration(node) || isExportDeclaration(node)) &&
+          node.moduleSpecifier &&
+          isStringLiteral(node.moduleSpecifier)
         ) {
-          return;
+          specifiers.push(node.moduleSpecifier);
         }
-        const symbol = project.checker.getSymbolAtLocation(node.moduleSpecifier);
-        const declaration = symbol?.declarations.find((declaration) => {
-          const node = declaration.resolve(project);
-          return (
-            node !== undefined && (isSourceFile(node) || node.getSourceFile().isDeclarationFile)
-          );
-        });
-        if (declaration) {
-          const fileName = declaration.resolve(project)!.getSourceFile().fileName;
-          const original = inventory.find(
-            (source) => normalize(checkerId(source)) === normalize(fileName),
-          );
-          const key = `${node.moduleSpecifier.getStart(file)}:${node.moduleSpecifier.end}`;
-          resolutions.set(
-            mapping.moduleSpecifiers.get(key) ?? node.moduleSpecifier.text,
-            original?.resolverId ?? fileName,
-          );
+      }
+      const wanted = onlySpecifiers?.get(mapping.source.resolverId);
+      for (const specifier of specifiers) {
+        const key = `${specifier.getStart(file)}:${specifier.end}`;
+        const authored = mapping.moduleSpecifiers.get(key) ?? specifier.text;
+        if (wanted && !wanted.has(authored)) {
+          continue;
         }
-      });
+        const symbol = project.checker.getSymbolAtLocation(specifier);
+        let resolvedNode: Node | undefined;
+        for (const declaration of symbol?.declarations ?? []) {
+          const resolved = declaration.resolve(project);
+          if (
+            resolved !== undefined &&
+            (isSourceFile(resolved) || resolved.getSourceFile().isDeclarationFile)
+          ) {
+            resolvedNode = resolved;
+            break;
+          }
+        }
+        if (resolvedNode) {
+          const fileName = resolvedNode.getSourceFile().fileName;
+          const original = byCheckerFile.get(normalize(fileName));
+          resolutions.set(authored, original?.resolverId ?? fileName);
+        }
+      }
     }
     return result;
   }
@@ -386,6 +406,15 @@ export class TypeScriptFactsService implements TypeFactsBackend {
     selected: readonly CheckerSource[],
   ): AssetTypeDecoder {
     if (this.#decoder?.snapshot !== this.stats.snapshots || this.#decoder.prepared !== prepared) {
+      const bySource = new Map<string, CheckerSource[]>();
+      for (const mapping of prepared.mappings) {
+        const mappings = bySource.get(mapping.source.resolverId);
+        if (mappings) {
+          mappings.push(mapping);
+        } else {
+          bySource.set(mapping.source.resolverId, [mapping]);
+        }
+      }
       this.#decoder = {
         snapshot: this.stats.snapshots,
         prepared,
@@ -395,14 +424,11 @@ export class TypeScriptFactsService implements TypeFactsBackend {
           this.#checker.properties,
         ),
         registered: new Set(),
+        seenImports: new Set(),
+        bySource,
       };
     }
-    const { decoder, registered } = this.#decoder;
-    const bySource = new Map<string, CheckerSource[]>();
-    for (const mapping of prepared.mappings) {
-      const key = mapping.source.resolverId;
-      bySource.set(key, [...(bySource.get(key) ?? []), mapping]);
-    }
+    const { decoder, registered, seenImports, bySource } = this.#decoder;
     const pending = [...selected];
     const reached = new Set<string>();
     const unregistered: CheckerSource[] = [];
@@ -422,29 +448,59 @@ export class TypeScriptFactsService implements TypeFactsBackend {
     if (unregistered.length === 0) {
       return decoder;
     }
+    // Registering a producer type inspects its declaring module, which reveals the brands of that
+    // module. The first producer of a file that imports a new specifier usually reaches every macro
+    // module, so the decoder registers the other producers only when decoding needs them.
     const end = startPhase("checker-producers");
-    const producers: Node[] = [];
+    const eager: Node[] = [];
+    const deferred: Node[] = [];
     for (const mapping of unregistered) {
       registered.add(mapping.id);
+      if (mapping.producers.size === 0) {
+        continue;
+      }
       const file = project.program.getSourceFile(mapping.id);
       if (!file) {
         continue;
       }
-      producers.push(
-        ...this.#checker
-          .expressions(file)
-          .filter(
-            (node) =>
-              isCallExpression(node) && mapping.producers.has(`${node.getStart(file)}:${node.end}`),
-          ),
-      );
+      let importsNewSpecifier = false;
+      for (const statement of file.statements ?? []) {
+        if (
+          isImportDeclaration(statement) &&
+          statement.moduleSpecifier &&
+          isStringLiteral(statement.moduleSpecifier) &&
+          !seenImports.has(statement.moduleSpecifier.text)
+        ) {
+          seenImports.add(statement.moduleSpecifier.text);
+          importsNewSpecifier = true;
+        }
+      }
+      const [first, ...rest] = this.#checker
+        .expressions(file)
+        .filter(
+          (node) =>
+            isCallExpression(node) && mapping.producers.has(`${node.getStart(file)}:${node.end}`),
+        );
+      if (first && importsNewSpecifier) {
+        eager.push(first);
+        deferred.push(...rest);
+      } else if (first) {
+        deferred.push(first, ...rest);
+      }
     }
-    for (const type of this.#checker.types(project.checker, producers)) {
+    for (const type of this.#checker.types(project.checker, eager)) {
       if (type) {
         decoder.register(type);
       }
     }
-    end(producers.length);
+    if (deferred.length > 0) {
+      decoder.registerLazy(() =>
+        this.#checker
+          .types(project.checker, deferred)
+          .filter((type): type is NonNullable<typeof type> => type !== undefined),
+      );
+    }
+    end(eager.length);
     return decoder;
   }
 
@@ -495,15 +551,38 @@ export class TypeScriptFactsService implements TypeFactsBackend {
     const unverified: UnverifiedRange[] = [];
     const result = new Map<string, TypeFact[]>();
     const decoder = this.#producers(project, prepared, selected);
+    const selectedSources: {
+      mapping: CheckerSource;
+      sourceFile: NonNullable<ReturnType<typeof project.program.getSourceFile>>;
+      expressions: readonly Node[];
+    }[] = [];
+    const probes: Node[] = [];
     for (const mapping of selected) {
       const sourceFile = project.program.getSourceFile(mapping.id);
       if (!sourceFile) {
         throw new Error(`tsrs omitted ${mapping.id}`);
       }
+      const expressions = this.#checker.expressions(sourceFile);
+      selectedSources.push({ mapping, sourceFile, expressions });
+      if (mapping.probes.size > 0) {
+        for (const node of expressions) {
+          if (mapping.probes.has(`${node.getStart(sourceFile)}:${node.end}`)) {
+            probes.push(node);
+          }
+        }
+      }
+    }
+    // One checker call for the probes of every selected file costs less than one call per file.
+    // The checker keeps the types, so the per-file fact queries below read them without IPC.
+    if (probes.length > 0 && selectedSources.length > 1) {
+      tracePhase("checker-facts", selectedSources.length, () =>
+        this.#checker.types(project.checker, probes),
+      );
+    }
+    for (const { mapping, sourceFile, expressions } of selectedSources) {
       let diagnostics = this.#checker.diagnostics.get(mapping.id);
       if (!diagnostics) {
         diagnostics = tracePhase("checker-diagnostics", 1, () => [
-          ...project.program.getSyntacticDiagnostics(mapping.id),
           ...project.program.getSemanticDiagnostics(mapping.id),
         ]);
         this.#checker.diagnostics.set(mapping.id, diagnostics);
@@ -539,7 +618,7 @@ export class TypeScriptFactsService implements TypeFactsBackend {
           sourceFile,
           mapping,
           decoder,
-          this.#checker.expressions(sourceFile),
+          expressions,
           (nodes) => this.#checker.types(project.checker, nodes),
           available ? unverified : undefined,
         ),

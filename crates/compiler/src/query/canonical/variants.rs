@@ -92,7 +92,7 @@ impl VariantIndex {
     /// Builds the index from the variants of the snapshot of `query`.
     pub(super) fn prepare(query: &QueryContext) -> Self {
         let mut index = Self::default();
-        let exact: BTreeSet<_> = query
+        let exact: Vec<_> = query
             .design_system
             .variants()
             .iter()
@@ -102,38 +102,54 @@ impl VariantIndex {
                     .any(|definition| definition.wildcard.is_none())
             })
             .map(|(name, _)| name.to_lean_str())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
             .collect();
-        for name in &exact {
-            let name = name.as_str();
-            let raw = format_args!("{name}:{PROBE}").to_lean_string();
-            if let Some(parsed) = parse_candidate(&raw)
-                && parsed
-                    .variants
-                    .first()
-                    .and_then(|variant| resolve_variant(variant, query.design_system.theme()).ok())
-                    .is_some_and(|application| contextual(&application))
-            {
-                index.contextual.push(name.to_lean_str());
+        // Probes of different variants are independent of each other, so threads resolve
+        // and render them with their own contexts. The index receives them in name order.
+        let inputs = query.inputs();
+        let relation_suffix = format!("*{{{}}}", probe_declaration());
+        let probes = super::parallel::map_with_state(
+            &exact,
+            || inputs.context(),
+            |context, name| {
+                let raw = format_args!("{name}:{PROBE}").to_lean_string();
+                let is_contextual = parse_candidate(&raw)
+                    .and_then(|parsed| {
+                        parsed.variants.first().and_then(|variant| {
+                            resolve_variant(variant, context.design_system.theme()).ok()
+                        })
+                    })
+                    .is_some_and(|application| contextual(&application));
+                let signature =
+                    context
+                        .canonical_preview(&raw)
+                        .ok()
+                        .flatten()
+                        .and_then(|preview| {
+                            preview.signature(&[], &BTreeSet::new(), context.options.root_font_size)
+                        });
+                let relation = test_css(context, name).and_then(|css| {
+                    css.strip_suffix(&relation_suffix)
+                        .filter(|before| relation_start(before))
+                        .map(LeanStr::from)
+                });
+                (is_contextual, signature, relation)
+            },
+        );
+        for (name, (is_contextual, signature, relation)) in exact.into_iter().zip(probes) {
+            if is_contextual {
+                index.contextual.push(name.clone());
             }
-            if let Ok(Some(preview)) = query.canonical_preview(&raw)
-                && let Some(signature) =
-                    preview.signature(&[], &BTreeSet::new(), query.options.root_font_size)
-            {
+            if let Some(signature) = signature {
                 index
                     .signatures
                     .entry(signature)
                     .or_default()
-                    .push(name.to_lean_str());
+                    .push(name.clone());
             }
-            if let Some(css) = test_css(query, name)
-                && let Some(before) = css
-                    .strip_suffix(&format!("*{{{}}}", probe_declaration()))
-                    .filter(|before| relation_start(before))
-            {
-                index.relations.push(VariantRelation {
-                    name: name.to_lean_str(),
-                    before: before.into(),
-                });
+            if let Some(before) = relation {
+                index.relations.push(VariantRelation { name, before });
             }
         }
         let mut seen = BTreeSet::new();

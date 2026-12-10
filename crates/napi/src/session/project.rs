@@ -122,9 +122,17 @@ impl NativeProjectSession {
     /// callbacks for later queries. Host callbacks run in the current Node-API
     /// environment during capture. This operation does not publish or replace project
     /// artifacts.
+    ///
+    /// When `render_previews` is `false`, captures record sites and input contexts but
+    /// no CSS previews. A missing value renders previews.
     #[napi]
     #[allow(clippy::needless_pass_by_value)] // Node-API supplies owned strings.
-    pub fn editor_modules(&self, env: Env, module_ids: Vec<String>) -> Vec<NativeModuleEditor> {
+    pub fn editor_modules(
+        &self,
+        env: Env,
+        module_ids: Vec<String>,
+        render_previews: Option<bool>,
+    ) -> Vec<NativeModuleEditor> {
         let _naming = self.naming.as_ref().map(|naming| naming.enter(&env));
         let compiler = ModuleCompiler::new(self.session.snapshot(), self.session.options().clone());
         let modules = module_ids.iter().filter_map(|id| {
@@ -134,7 +142,11 @@ impl NativeProjectSession {
                 .map(AsRef::as_ref)
         });
         compiler
-            .editors(modules, self.session.identifiers())
+            .editors(
+                modules,
+                self.session.identifiers(),
+                render_previews.unwrap_or(true),
+            )
             .into_iter()
             .map(|editor| NativeModuleEditor::new(editor, self.naming.clone()))
             .collect()
@@ -608,68 +620,70 @@ impl NativeProjectSession {
                 "Unknown Stillwind producer: {producer}"
             )));
         }
+        let analyses = Self::analyze_sources(self.source_lint, &mut self.session, &sources)?;
+        let validated = ModuleAnalysis::validate_composition_batch_arc(&analyses);
+        if validated
+            .iter()
+            .all(|analysis| same_analysis(&self.session, analysis))
+        {
+            let selected = Self::selected_modules(&validated, producer.as_ref());
+            let diagnostic_sources = self
+                .session
+                .diagnostic_sources()
+                .map_err(|error| Error::from_reason(error.to_string()))?;
+            let modules = Self::linked_outputs(&self.session, selected, &diagnostic_sources)?;
+            return Ok(ProjectBindingOutput { modules });
+        }
         let mut transaction = self.session.clone();
-        let analyses = self.analyze_sources(&mut transaction, &sources)?;
-        let mut modules = Vec::new();
-        let mut attempted = Vec::new();
-        // Modules whose stored analysis still applies, with no output built yet.
+        let mut failed_updates = Vec::new();
         let mut unchanged = Vec::new();
-        let diagnostic_sources = transaction
-            .diagnostic_sources()
-            .map_err(|error| Error::from_reason(error.to_string()))?;
-        for module_analysis in ModuleAnalysis::validate_composition_batch(&analyses) {
+        let mut changed_modules = Vec::new();
+        for module_analysis in &validated {
             let module_id = module_analysis.module_id.clone();
             let source = module_analysis.source.clone();
-            if same_analysis(&self.session, &module_analysis) {
-                attempted.push(module_analysis);
+            if same_analysis(&self.session, module_analysis) {
                 unchanged.push((module_id, source));
                 continue;
             }
-            let update = transaction.update_module(module_analysis.clone());
-            attempted.push(module_analysis);
-            let result = if update.diagnostics.is_empty() {
-                transaction
-                    .artifacts()
-                    .get(&module_id)
-                    .map_or_default(|artifact| transaction.linked_output(artifact))
+            let update = transaction.update_module_arc(Arc::clone(module_analysis));
+            if update.diagnostics.is_empty() {
+                changed_modules.push((module_id, source));
             } else {
-                CompileResult {
-                    diagnostics: update.diagnostics,
-                    lint_settings: self.session.options().lint_settings(),
-                    ..CompileResult::default()
-                }
-            };
-            let (output, batch) = binding_output_with_batch(result, &source, &diagnostic_sources)?;
-            transaction.publish_diagnostic_batch(module_id.clone(), batch);
-            modules.push(ProjectModuleOutput::new(module_id, output));
+                failed_updates.push((module_id, source, update.diagnostics));
+            }
         }
-        if modules.iter().all(|module| module.diagnostics.is_empty()) {
+        let modules = if failed_updates.is_empty() {
             Self::refresh_batches_since(&mut transaction, Some(&self.session))?;
             let final_sources = transaction
                 .diagnostic_sources()
                 .map_err(|error| Error::from_reason(error.to_string()))?;
-            let selected = attempted
-                .iter()
-                .filter(|analysis| {
-                    producer
-                        .as_ref()
-                        .is_none_or(|producer| *producer == analysis.module_id)
-                })
-                .map(|analysis| (analysis.module_id.clone(), analysis.source.clone()))
-                .collect();
-            modules = Self::linked_outputs(&transaction, selected, &final_sources)?;
-            self.session = transaction;
+            let selected = Self::selected_modules(&validated, producer.as_ref());
+            let outputs = Self::linked_outputs(&transaction, selected, &final_sources)?;
+            if outputs.iter().all(|module| module.diagnostics.is_empty()) {
+                self.session = transaction;
+                outputs
+            } else {
+                let all = validated
+                    .iter()
+                    .map(|analysis| (analysis.module_id.clone(), analysis.source.clone()))
+                    .collect();
+                let modules = Self::linked_outputs(&transaction, all, &final_sources)?;
+                self.session.reject_updates_arc(validated);
+                self.session.retain_attempted_sources(&transaction);
+                self.session.retain_attempted_diagnostics(&transaction);
+                Self::refresh_batches(&mut self.session)?;
+                modules
+            }
         } else {
-            modules.extend(Self::linked_outputs(
-                &transaction,
+            Self::reject_failed_compile(
+                &mut self.session,
+                &mut transaction,
+                validated,
+                failed_updates,
+                changed_modules,
                 unchanged,
-                &diagnostic_sources,
-            )?);
-            self.session.reject_updates(attempted);
-            self.session.retain_attempted_sources(&transaction);
-            self.session.retain_attempted_diagnostics(&transaction);
-            Self::refresh_batches(&mut self.session)?;
-        }
+            )?
+        };
         Ok(ProjectBindingOutput { modules })
     }
 }
@@ -685,7 +699,8 @@ fn same_analysis(session: &ProjectSession, analysis: &ModuleAnalysis) -> bool {
     let Some(previous) = session.analyses().get(&analysis.module_id) else {
         return false;
     };
-    session.current_artifact(&analysis.module_id).is_some()
+    !session.is_rejected(&analysis.module_id)
+        && session.current_artifact(&analysis.module_id).is_some()
         && Arc::ptr_eq(&previous.source, &analysis.source)
         && previous.semantic_revision == analysis.semantic_revision
         && previous.diagnostics == analysis.diagnostics
@@ -730,6 +745,67 @@ enum PendingAnalysis {
 }
 
 impl NativeProjectSession {
+    /// Selects the modules whose outputs [`Self::compile`] returns.
+    fn selected_modules(
+        validated: &[Arc<ModuleAnalysis>],
+        producer: Option<&ModuleId>,
+    ) -> Vec<(ModuleId, Arc<SourceFile>)> {
+        validated
+            .iter()
+            .filter(|analysis| producer.is_none_or(|producer| *producer == analysis.module_id))
+            .map(|analysis| (analysis.module_id.clone(), analysis.source.clone()))
+            .collect()
+    }
+
+    /// Builds outputs for a failed compile transaction, publishes attempted reports,
+    /// and rolls back watch state while retaining attempted analyses and diagnostics.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if diagnostic source resolution or output conversion fails.
+    fn reject_failed_compile(
+        session: &mut ProjectSession,
+        transaction: &mut ProjectSession,
+        validated: Vec<Arc<ModuleAnalysis>>,
+        failed_updates: Vec<(ModuleId, Arc<SourceFile>, Vec<CompileError>)>,
+        changed_modules: Vec<(ModuleId, Arc<SourceFile>)>,
+        unchanged: Vec<(ModuleId, Arc<SourceFile>)>,
+    ) -> napi::Result<Vec<ProjectModuleOutput>> {
+        let diagnostic_sources = transaction
+            .diagnostic_sources()
+            .map_err(|error| Error::from_reason(error.to_string()))?;
+        let mut modules = Vec::with_capacity(validated.len());
+        for (module_id, source, diagnostics) in failed_updates {
+            let result = CompileResult {
+                diagnostics,
+                lint_settings: session.options().lint_settings(),
+                ..CompileResult::default()
+            };
+            let (output, batch) = binding_output_with_batch(result, &source, &diagnostic_sources)?;
+            transaction.publish_diagnostic_batch(module_id.clone(), batch);
+            modules.push(ProjectModuleOutput::new(module_id, output));
+        }
+        for (module_id, source) in changed_modules {
+            let result = transaction
+                .artifacts()
+                .get(&module_id)
+                .map_or_default(|artifact| transaction.linked_output(artifact));
+            let (output, batch) = binding_output_with_batch(result, &source, &diagnostic_sources)?;
+            transaction.publish_diagnostic_batch(module_id.clone(), batch);
+            modules.push(ProjectModuleOutput::new(module_id, output));
+        }
+        modules.extend(Self::linked_outputs(
+            transaction,
+            unchanged,
+            &diagnostic_sources,
+        )?);
+        session.reject_updates_arc(validated);
+        session.retain_attempted_sources(transaction);
+        session.retain_attempted_diagnostics(transaction);
+        Self::refresh_batches(session)?;
+        Ok(modules)
+    }
+
     /// Builds outputs from the published artifacts of `modules` in `transaction`.
     /// A module without an artifact gets an empty output.
     ///
@@ -756,8 +832,8 @@ impl NativeProjectSession {
 
     /// Analyzes `sources` for a compile transaction, in source order.
     ///
-    /// A source with an unchanged input and unchanged facts receives a copy of its
-    /// module's latest analysis in `transaction`, because analysis of the same input
+    /// A source with an unchanged input and unchanged facts reuses its module's latest
+    /// shared [`Arc`] analysis without cloning its IR, because analysis of the same input
     /// with the same facts gives the same result. Other sources are scanned and
     /// finalized with the host facts.
     ///
@@ -765,12 +841,12 @@ impl NativeProjectSession {
     ///
     /// Returns the errors of [`Self::scan_sources`].
     fn analyze_sources(
-        &self,
-        transaction: &mut ProjectSession,
+        source_lint: bool,
+        session: &mut ProjectSession,
         sources: &[HostPreparedSource],
-    ) -> napi::Result<Vec<ModuleAnalysis>> {
-        let analyzer = OxcSourceAnalyzer::with_lint(self.source_lint);
-        let pending = Self::scan_sources(&analyzer, transaction, sources)?;
+    ) -> napi::Result<Vec<Arc<ModuleAnalysis>>> {
+        let analyzer = OxcSourceAnalyzer::with_lint(source_lint);
+        let pending = Self::scan_sources(&analyzer, session, sources)?;
         let facts =
             ProvidedTypeScriptFacts::new(sources).modules(pending.iter().map(
                 |pending| match pending {
@@ -789,16 +865,18 @@ impl NativeProjectSession {
             .map(|pending| match pending {
                 PendingAnalysis::Scanned(scan) => {
                     let facts = facts.get(&scan.module_id);
-                    analyzer.finalize(*scan, facts)
+                    Arc::new(analyzer.finalize(*scan, facts))
                 }
                 PendingAnalysis::Stored(analysis) => {
                     let facts = facts.get(&analysis.module_id);
                     if analysis.semantic_revision.as_ref()
                         == facts.map(|facts| &facts.semantic_revision)
                     {
-                        analysis.as_ref().clone()
+                        analysis
                     } else {
-                        analyzer.finalize(analyzer.scan_input(analysis.input.clone()), facts)
+                        Arc::new(
+                            analyzer.finalize(analyzer.scan_input(analysis.input.clone()), facts),
+                        )
                     }
                 }
             })
@@ -878,10 +956,11 @@ impl NativeProjectSession {
     ) -> napi::Result<()> {
         let reported = |module: &ModuleId, analysis: &ModuleAnalysis| {
             previous.is_some_and(|previous| {
-                previous
-                    .analyses()
-                    .get(module)
-                    .is_some_and(|reported| Arc::ptr_eq(&reported.source, &analysis.source))
+                !previous.is_rejected(module)
+                    && previous
+                        .analyses()
+                        .get(module)
+                        .is_some_and(|reported| Arc::ptr_eq(&reported.source, &analysis.source))
                     && previous
                         .artifacts()
                         .get(module)
@@ -909,12 +988,14 @@ impl NativeProjectSession {
                 })
             })
             .collect::<Vec<_>>();
-        let diagnostic_sources = session
-            .diagnostic_sources()
-            .map_err(|error| Error::from_reason(error.to_string()))?;
-        for (module, source, result) in refreshed {
-            let (_, batch) = binding_output_with_batch(result, &source, &diagnostic_sources)?;
-            session.publish_diagnostic_batch(module, batch);
+        if !refreshed.is_empty() {
+            let diagnostic_sources = session
+                .diagnostic_sources()
+                .map_err(|error| Error::from_reason(error.to_string()))?;
+            for (module, source, result) in refreshed {
+                let (_, batch) = binding_output_with_batch(result, &source, &diagnostic_sources)?;
+                session.publish_diagnostic_batch(module, batch);
+            }
         }
         session
             .prune_sources()

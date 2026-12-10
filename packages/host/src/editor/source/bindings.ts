@@ -1,9 +1,50 @@
-import type { NativeAssetRecord, NativeLintComment, NativeProjectSession } from "@stillwind/native";
+import type {
+  NativeAssetRecord,
+  NativeLintComment,
+  NativeModuleSummary,
+  NativeProjectSession,
+} from "@stillwind/native";
 import type { PreparedSource } from "@stillwind/projection";
 import ts from "typescript-6";
 
+import type { PreparedGraph } from "../../compilation/project.ts";
 import type { ModuleAnalysis } from "../../compilation/request.ts";
 import { projectionPoints } from "../../semantics/checker-source.ts";
+
+/** In-memory binder program over fixed sources, with the symbols that assignments change. */
+export interface BindingsProgram {
+  /** Parsed checker ASTs keyed by checker filename, with the text each was parsed from. */
+  files: Map<string, { text: string; ast: ts.SourceFile }>;
+  /** Binder for the files above. */
+  checker: ts.TypeChecker;
+  /** Symbols found in assignment or increment/decrement targets in any file of the program. */
+  mutated: Set<ts.Symbol>;
+}
+
+/**
+ * Scan results and a binder program that editor snapshots of one unchanged project revision
+ * share. Maps are keyed by full compiler module identity, and each entry records the text it
+ * was built from, so a changed text builds the entry again.
+ */
+export interface BindingsCache {
+  /** Asset ranges and `swlint-*` comments of each source, with its original buffer. */
+  scans: Map<
+    string,
+    { code: string; assets: Map<string, NativeAssetRecord>; lintComments: NativeLintComment[] }
+  >;
+  /** Projection points of each source, with its checker text. */
+  points: Map<string, { code: string; points: Map<number, number | null> }>;
+  /** Returns the scan summary that the project keeps for a source, or undefined. */
+  summary?: (source: PreparedSource) => NativeModuleSummary | undefined;
+  /** Returns the project's prepared sources and import links for building `program`. */
+  projectGraph?: () => PreparedGraph;
+  /**
+   * Binder over the whole project graph. A binder uses it only when every one of its source
+   * texts matches. Assignments in any file of the project graph then exclude a symbol from
+   * stable aliases.
+   */
+  program?: BindingsProgram;
+}
 
 /**
  * Resolves declaration identities and original ranges in a fixed source graph.
@@ -36,119 +77,91 @@ export class SourceBindings {
   readonly #checker: ts.TypeChecker;
 
   /** Symbols found in assignment or increment/decrement targets, excluded from stable aliases. */
-  readonly #mutated = new Set<ts.Symbol>();
+  readonly #mutated: Set<ts.Symbol>;
 
   /**
    * Parses sources, scans declaration records, and binds imports without reading disk.
    *
    * @param graph - Fixed sources and resolved dependencies from one analysis. Do not mutate its sources.
    * @param session - Session used to scan those sources. Capture previews before constructing this binder.
+   * @param cache - Scan results and binder program shared with other binders of the same project
+   * revision. A source whose scan the cache or the project keeps is not scanned again.
    * @throws If source scanning or projection mapping fails.
    */
   constructor(
     graph: Pick<ModuleAnalysis, "sources" | "dependencies">,
     session: NativeProjectSession,
+    cache?: BindingsCache,
   ) {
     for (const source of graph.sources) {
       const text = source.kind === "direct" ? source.document.code : source.projection.code;
+      const cachedPoints = cache?.points.get(source.moduleId);
+      if (cachedPoints && cachedPoints.code === text) {
+        this.#points.set(source.moduleId, cachedPoints.points);
+      } else {
+        const points = projectionPoints(source);
+        this.#points.set(source.moduleId, points);
+        cache?.points.set(source.moduleId, { code: text, points });
+      }
+      const cachedScan = cache?.scans.get(source.moduleId);
+      if (cachedScan && cachedScan.code === source.document.code) {
+        this.#assets.set(source.moduleId, cachedScan.assets);
+        this.#lintComments.set(source.moduleId, cachedScan.lintComments);
+      } else {
+        const retained = cache?.summary?.(source);
+        const summary =
+          retained ??
+          (() => {
+            const scan = session.scanSource(source);
+            return scan.kind === "ready" ? scan.summary : undefined;
+          })();
+        const assets = assetRanges(source.document.code, summary ? summary.assets : []);
+        const lintComments = summary ? summary.lintComments : [];
+        this.#assets.set(source.moduleId, assets);
+        this.#lintComments.set(source.moduleId, lintComments);
+        cache?.scans.set(source.moduleId, { code: source.document.code, assets, lintComments });
+      }
+    }
+
+    if (cache?.projectGraph && !cache.program) {
+      const full = cache.projectGraph();
+      if (full.sources.length > 0) {
+        cache.program = buildBindingsProgram(full.sources, full.dependencies);
+      }
+    }
+
+    const shared = cache?.program;
+    const canReuseShared =
+      shared !== undefined &&
+      graph.sources.every((source) => {
+        const text = source.kind === "direct" ? source.document.code : source.projection.code;
+        const entry = shared.files.get(checkerName(source.checkerFileName));
+        return entry !== undefined && entry.text === text;
+      });
+
+    if (canReuseShared) {
+      for (const source of graph.sources) {
+        const fileName = checkerName(source.checkerFileName);
+        this.files.set(fileName, {
+          source,
+          ast: shared.files.get(fileName)!.ast,
+        });
+      }
+      this.#checker = shared.checker;
+      this.#mutated = shared.mutated;
+      return;
+    }
+
+    const built = buildBindingsProgram(graph.sources, graph.dependencies);
+    for (const source of graph.sources) {
       const fileName = checkerName(source.checkerFileName);
-      const ast = ts.createSourceFile(
-        fileName,
-        text,
-        ts.ScriptTarget.Latest,
-        true,
-        ts.ScriptKind.TSX,
-      );
       this.files.set(fileName, {
         source,
-        ast,
-      });
-      this.#points.set(source.moduleId, projectionPoints(source));
-      const scan = session.scanSource(source);
-      this.#assets.set(
-        source.moduleId,
-        assetRanges(source.document.code, scan.kind === "ready" ? scan.summary.assets : []),
-      );
-      this.#lintComments.set(
-        source.moduleId,
-        scan.kind === "ready" ? scan.summary.lintComments : [],
-      );
-    }
-
-    const host: ts.CompilerHost = {
-      getSourceFile: (name) => this.files.get(checkerName(name))?.ast,
-      getDefaultLibFileName: () => "lib.d.ts",
-      writeFile: () => {},
-      getCurrentDirectory: () => "/",
-      getDirectories: () => [],
-      fileExists: (name) => this.files.has(checkerName(name)),
-      readFile: (name) => this.files.get(checkerName(name))?.ast.text,
-      getCanonicalFileName: checkerName,
-      useCaseSensitiveFileNames: () => true,
-      getNewLine: () => "\n",
-      resolveModuleNames: (names, containingFile) =>
-        names.map((name) => {
-          const source = this.files.get(checkerName(containingFile))?.source;
-          const dependency = graph.dependencies.find(
-            (item) => item.importer === source?.resolverId && item.specifier === name,
-          );
-          const target = graph.sources.find((item) => item.resolverId === dependency?.id);
-          return target
-            ? { resolvedFileName: checkerName(target.checkerFileName), extension: ts.Extension.Tsx }
-            : undefined;
-        }),
-    };
-    const program = ts.createProgram(
-      [...this.files.keys()],
-      {
-        noLib: true,
-        allowJs: true,
-      },
-      host,
-    );
-    this.#checker = program.getTypeChecker();
-
-    for (const { ast } of this.files.values()) {
-      walk(ast, (node) => {
-        const target =
-          ts.isBinaryExpression(node) &&
-          node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-          node.operatorToken.kind <= ts.SyntaxKind.LastAssignment
-            ? node.left
-            : (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
-                [ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken].includes(node.operator)
-              ? node.operand
-              : undefined;
-        if (target) {
-          /**
-           * Records symbols in assignment targets that can contain identifier bindings.
-           * Property accesses do not mark their receiver as a reassigned binding.
-           *
-           * @param node - Identifier or supported destructuring subtree of the target.
-           * Recognized symbols are added to `#mutated`, including nested pattern members.
-           */
-          const mark = (node: ts.Node): void => {
-            if (ts.isIdentifier(node)) {
-              const symbol = this.#checker.getSymbolAtLocation(node);
-              if (symbol) {
-                this.#mutated.add(symbol);
-              }
-            } else if (
-              ts.isArrayLiteralExpression(node) ||
-              ts.isObjectLiteralExpression(node) ||
-              ts.isPropertyAssignment(node) ||
-              ts.isShorthandPropertyAssignment(node) ||
-              ts.isSpreadAssignment(node) ||
-              ts.isSpreadElement(node) ||
-              ts.isParenthesizedExpression(node)
-            ) {
-              ts.forEachChild(node, mark);
-            }
-          };
-          mark(target);
-        }
+        ast: built.files.get(fileName)!.ast,
       });
     }
+    this.#checker = built.checker;
+    this.#mutated = built.mutated;
   }
 
   /**
@@ -483,4 +496,120 @@ function checkerName(name: string): string {
 export function walk(node: ts.Node, visit: (node: ts.Node) => void): void {
   visit(node);
   ts.forEachChild(node, (child) => walk(child, visit));
+}
+
+/**
+ * Builds an in-memory TypeScript program, type checker, and mutated symbol set for a fixed graph.
+ *
+ * @param sources - Prepared sources. Checker ASTs use projected text when present.
+ * @param dependencies - Import links. The first link for an importer and specifier wins, and links
+ * without an identity or to a source outside `sources` resolve to nothing.
+ * @returns The program parts for `sources`, keyed by checker filename.
+ */
+function buildBindingsProgram(
+  sources: readonly PreparedSource[],
+  dependencies: readonly { importer: string; specifier: string; id?: string }[],
+): BindingsProgram {
+  const files = new Map<string, { text: string; ast: ts.SourceFile; source: PreparedSource }>();
+  const byResolverId = new Map<string, string>();
+  for (const source of sources) {
+    const text = source.kind === "direct" ? source.document.code : source.projection.code;
+    const fileName = checkerName(source.checkerFileName);
+    const ast = ts.createSourceFile(
+      fileName,
+      text,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX,
+    );
+    files.set(fileName, { text, ast, source });
+    byResolverId.set(source.resolverId, fileName);
+  }
+  const targets = new Map<string, Map<string, string>>();
+  for (const dependency of dependencies) {
+    if (!dependency.id) {
+      continue;
+    }
+    let bySpecifier = targets.get(dependency.importer);
+    if (!bySpecifier) {
+      bySpecifier = new Map();
+      targets.set(dependency.importer, bySpecifier);
+    }
+    if (!bySpecifier.has(dependency.specifier)) {
+      bySpecifier.set(dependency.specifier, dependency.id);
+    }
+  }
+  const host: ts.CompilerHost = {
+    getSourceFile: (name) => files.get(checkerName(name))?.ast,
+    getDefaultLibFileName: () => "lib.d.ts",
+    writeFile: () => {},
+    getCurrentDirectory: () => "/",
+    getDirectories: () => [],
+    fileExists: (name) => files.has(checkerName(name)),
+    readFile: (name) => files.get(checkerName(name))?.ast.text,
+    getCanonicalFileName: checkerName,
+    useCaseSensitiveFileNames: () => true,
+    getNewLine: () => "\n",
+    resolveModuleNames: (names, containingFile) => {
+      const source = files.get(checkerName(containingFile))?.source;
+      const bySpecifier = source ? targets.get(source.resolverId) : undefined;
+      return names.map((name) => {
+        const targetId = bySpecifier?.get(name);
+        const resolvedFileName = targetId ? byResolverId.get(targetId) : undefined;
+        return resolvedFileName ? { resolvedFileName, extension: ts.Extension.Tsx } : undefined;
+      });
+    },
+  };
+  const program = ts.createProgram(
+    [...files.keys()],
+    {
+      noLib: true,
+      allowJs: true,
+    },
+    host,
+  );
+  const checker = program.getTypeChecker();
+  const mutated = new Set<ts.Symbol>();
+  for (const { ast } of files.values()) {
+    walk(ast, (node) => {
+      const target =
+        ts.isBinaryExpression(node) &&
+        node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+        node.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+          ? node.left
+          : (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
+              [ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken].includes(node.operator)
+            ? node.operand
+            : undefined;
+      if (target) {
+        /**
+         * Records symbols in assignment targets that can contain identifier bindings.
+         * Property accesses do not mark their receiver as a reassigned binding.
+         *
+         * @param node - Identifier or supported destructuring subtree of the target.
+         * Recognized symbols are added to `mutated`, including nested pattern members.
+         */
+        const mark = (node: ts.Node): void => {
+          if (ts.isIdentifier(node)) {
+            const symbol = checker.getSymbolAtLocation(node);
+            if (symbol) {
+              mutated.add(symbol);
+            }
+          } else if (
+            ts.isArrayLiteralExpression(node) ||
+            ts.isObjectLiteralExpression(node) ||
+            ts.isPropertyAssignment(node) ||
+            ts.isShorthandPropertyAssignment(node) ||
+            ts.isSpreadAssignment(node) ||
+            ts.isSpreadElement(node) ||
+            ts.isParenthesizedExpression(node)
+          ) {
+            ts.forEachChild(node, mark);
+          }
+        };
+        mark(target);
+      }
+    });
+  }
+  return { files, checker, mutated };
 }

@@ -290,15 +290,25 @@ export class PluginRuntime {
    *
    * @param loader - Loader of the completed original load. With Tailwind plugins or settings, it
    * can skip its canonical spelling index, as {@link PluginRuntime.tailwind} allows.
-   * @returns `loader` when no plugin adds CSS, and otherwise a loader with the added CSS.
+   * @param deferReplay - True skips the loads that apply added CSS when the runtime is dynamic. A
+   * session attached at generation 0 then replays the added CSS on its first sync, and
+   * {@link snapshot} replays it on first use. A runtime that is not dynamic loads the CSS as usual.
+   * @returns `loader` when no plugin adds CSS or the load was deferred, and otherwise a loader with
+   * the added CSS.
    * @throws If the Tailwind configuration is rejected or invalid, a plugin, a handler, or a
    * callback fails, or the native loader rejects the generated CSS.
    */
-  async initialize(loader: NativeDesignSystemLoader): Promise<NativeDesignSystemLoader> {
+  async initialize(
+    loader: NativeDesignSystemLoader,
+    deferReplay = false,
+  ): Promise<NativeDesignSystemLoader> {
     this.#loader = loader;
+    // Only sessions of a dynamic runtime are attached, so only they can replay deferred CSS.
+    const defer = deferReplay && this.dynamic;
     const instances = this.#orderedInstances().filter((instance) => instance.tailwind);
     const project = await this.#projectConfig();
     let current = loader;
+    let deferred = false;
     if (instances.length || project) {
       this.#tailwindInstances = instances;
       const { TailwindRuntime } = await import("./tailwind/plugin.ts");
@@ -313,30 +323,39 @@ export class PluginRuntime {
         await this.resolve(this.previous.#requested);
       }
       this.#updateTailwindCss();
-      current = this.replay(undefined, true);
+      if (defer) {
+        deferred = true;
+      } else {
+        current = this.replay(undefined, true);
+      }
     }
-    if (!this.dynamic) {
+    if (this.dynamic) {
+      // Only `@apply` and `@variant` uses count. A scan of the whole text would also report the
+      // names in definition headers and registry metadata, such as `@stillwind-utility duration-*`,
+      // so every graph that imports Stillwind would load once more.
+      const query = current.editorQuery();
+      const sources = [
+        this.#root?.content ?? "",
+        ...[...this.#answers.values()].map((a) => a.content),
+      ];
+      if (await this.resolve(sources.flatMap((css) => query.stylesheetDynamicCandidates(css)))) {
+        if (defer) {
+          deferred = true;
+        } else {
+          current = this.replay(undefined, true);
+        }
+      }
+    }
+    if (deferred) {
+      // Tailwind CSS changes no definition generation by itself. A new generation makes sessions
+      // attached at generation 0 and `snapshot()` replay the added CSS when they first need it.
+      this.#generation++;
+    } else {
       this.#snapshot = {
         generation: this.#generation,
         loader: current,
       };
-      return current;
     }
-    // Only `@apply` and `@variant` uses count. A scan of the whole text would also report the
-    // names in definition headers and registry metadata, such as `@stillwind-utility duration-*`,
-    // so every graph that imports Stillwind would load once more.
-    const query = current.editorQuery();
-    const sources = [
-      this.#root?.content ?? "",
-      ...[...this.#answers.values()].map((a) => a.content),
-    ];
-    if (await this.resolve(sources.flatMap((css) => query.stylesheetDynamicCandidates(css)))) {
-      current = this.replay(undefined, true);
-    }
-    this.#snapshot = {
-      generation: this.#generation,
-      loader: current,
-    };
     return current;
   }
 

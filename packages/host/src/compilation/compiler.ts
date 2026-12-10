@@ -2,6 +2,7 @@ import type {
   BindingDiagnostic,
   BindingRejectedIdentifier,
   BindingReport,
+  NativeDesignSystemLoader,
   NativeDiagnosticBatch,
   NativeModuleSummary,
   NativePreparedSource,
@@ -10,7 +11,7 @@ import type {
 } from "@stillwind/native";
 import type { PreparedSource, ProjectInput } from "@stillwind/projection";
 
-import { compileWithPlugins } from "../css/plugins/session.ts";
+import { compileWithPlugins, pluginLoader } from "../css/plugins/session.ts";
 import type { TypeFactsBackend, TypeFactsInputs, UnverifiedRange } from "../semantics/index.ts";
 import { loadSource, type CompilerHost } from "./host.ts";
 import { CompilationFailure, displayUri, ModuleGraph } from "./module-graph.ts";
@@ -187,10 +188,45 @@ async function compileGraph(
           : source;
       }),
     );
-    const producer = analysis ? undefined : entrySource.moduleId;
-    const projectOutput = await tracePhase("native-compile", typedSources.length, () =>
+    const loaderBefore = pluginLoader(session);
+    const cachedDependencies =
+      analysis && project
+        ? cachedDependencyOutputs(project, session, loaderBefore, typedSources, entrySource)
+        : undefined;
+    const producer = analysis && !cachedDependencies ? undefined : entrySource.moduleId;
+    let projectOutput = await tracePhase("native-compile", typedSources.length, () =>
       compileWithPlugins(session, () => session.compile(typedSources, producer), PLUGIN_ROUNDS),
     );
+    if (analysis && cachedDependencies) {
+      const entryOutput = projectOutput.modules.find(
+        (module) => module.moduleId === entrySource.moduleId,
+      );
+      // Plugin rounds can define new utilities, which change dependency outputs that
+      // were compiled with the earlier loader.
+      if (!entryOutput || pluginLoader(session) !== loaderBefore) {
+        projectOutput = await tracePhase("native-compile", typedSources.length, () =>
+          compileWithPlugins(
+            session,
+            () => session.compile(typedSources, undefined),
+            PLUGIN_ROUNDS,
+          ),
+        );
+      } else {
+        projectOutput = {
+          modules: typedSources.map((source) =>
+            source.moduleId === entrySource.moduleId
+              ? entryOutput
+              : cachedDependencies.get(source.moduleId)!,
+          ),
+        };
+      }
+    }
+    if (analysis && project) {
+      const currentLoader = pluginLoader(session);
+      for (const module of projectOutput.modules) {
+        project.retainCompiledOutput(session, currentLoader, module);
+      }
+    }
     if (analysis) {
       recordAnalysis(analysis, projectOutput.modules, session, typedSources, graph);
     }
@@ -262,6 +298,43 @@ function entryOutput(
     compositionModules,
     compositionTopology,
   };
+}
+
+/**
+ * Finds kept outputs for every dependency of an entry, so that compilation can produce only the
+ * entry.
+ *
+ * @param project - Project that kept outputs of earlier analyses in the same fixed-source revision.
+ * @param session - Session that will compile `sources`.
+ * @param loader - Design-system loader of `session` before compilation.
+ * @param sources - Prepared sources of the compilation, including the entry.
+ * @param entry - Entry source of the compilation.
+ * @returns Copies of the dependency outputs keyed by module ID, or undefined when the entry has no
+ * dependency, any dependency has no kept output, or a dependency imports the entry. Such a
+ * dependency compiles with the entry's current analysis, so a kept output can be stale.
+ */
+function cachedDependencyOutputs(
+  project: CompilationProject,
+  session: NativeProjectSession,
+  loader: NativeDesignSystemLoader | undefined,
+  sources: readonly PreparedSource[],
+  entry: PreparedSource,
+): Map<string, ProjectModuleOutput> | undefined {
+  if (sources.length < 2) {
+    return undefined;
+  }
+  const outputs = new Map<string, ProjectModuleOutput>();
+  for (const source of sources) {
+    if (source.moduleId === entry.moduleId) {
+      continue;
+    }
+    const output = project.compiledOutput(session, loader, source.moduleId);
+    if (!output || project.reaches(source.resolverId, entry.resolverId)) {
+      return undefined;
+    }
+    outputs.set(source.moduleId, output);
+  }
+  return outputs;
 }
 
 /**

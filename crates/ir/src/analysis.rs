@@ -191,27 +191,43 @@ impl ModuleAnalysis {
     /// This method checks the graph once for the whole batch instead of once per module.
     /// It leaves `inputs` unchanged.
     pub fn validate_composition_batch(inputs: &[Self]) -> Vec<Self> {
-        let incompatible = IncompatibleComposition::find(&inputs.iter().collect::<Vec<_>>());
-        let mut lowered = inputs.to_vec();
+        let shared: Vec<_> = inputs.iter().cloned().map(Arc::new).collect();
+        Self::validate_composition_batch_arc(&shared)
+            .into_iter()
+            .map(Arc::unwrap_or_clone)
+            .collect()
+    }
+
+    /// Reports incompatible composition bases and invalid composition graphs while
+    /// sharing unchanged [`Arc`] analyses without deep-cloning their IR.
+    ///
+    /// Behaves identically to [`Self::validate_composition_batch`], cloning an entry
+    /// only when new lint findings or composition errors are appended to it.
+    pub fn validate_composition_batch_arc(inputs: &[Arc<Self>]) -> Vec<Arc<Self>> {
+        let refs: Vec<&Self> = inputs.iter().map(Arc::as_ref).collect();
+        let incompatible = IncompatibleComposition::find(&refs);
+        let mut lowered: Vec<Arc<Self>> = inputs.to_vec();
         for analysis in &mut lowered {
             let findings = incompatible.findings(analysis);
-            analysis.lint_findings.extend(findings);
+            if !findings.is_empty() {
+                Arc::make_mut(analysis).lint_findings.extend(findings);
+            }
         }
-        let modules: Vec<_> = lowered.iter().collect();
+        let modules: Vec<&Self> = lowered.iter().map(Arc::as_ref).collect();
         let diagnostics = inputs.first().map_or_else(Vec::new, |input| {
             validate_composition(&modules, input.source.full_span(), true)
         });
-        lowered
-            .into_iter()
-            .map(|mut analysis| {
+        if !diagnostics.is_empty() {
+            for analysis in &mut lowered {
+                let target = Arc::make_mut(analysis);
+                let full_span = target.source.full_span();
                 for error in &diagnostics {
-                    analysis.diagnostics.push(CompileError::new(
-                        error.diagnostic.clone(),
-                        analysis.source.full_span(),
-                    ));
+                    target
+                        .diagnostics
+                        .push(CompileError::new(error.diagnostic.clone(), full_span));
                 }
-                analysis
-            })
-            .collect()
+            }
+        }
+        lowered
     }
 }

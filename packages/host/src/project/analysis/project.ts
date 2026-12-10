@@ -1,12 +1,12 @@
 import path from "node:path";
 
-import type { BindingReport } from "@stillwind/native";
+import type { BindingReport, NativeDesignSystemLoader } from "@stillwind/native";
 
 import { analyzeModule, type ModuleAnalysis } from "../../compilation/index.ts";
 import { CompilationProject, sourceKey } from "../../compilation/project.ts";
 import { isStylesheet } from "../../css/index.ts";
 import { queryPluginPaths } from "../../css/plugins/paths.ts";
-import { prepareSourcePlugins } from "../../css/plugins/session.ts";
+import { pluginLoader, prepareSourcePlugins } from "../../css/plugins/session.ts";
 import {
   EditorSnapshot,
   queryDesignSystem,
@@ -15,6 +15,7 @@ import {
   type EditorRequest,
   type EditorResult,
 } from "../../editor/index.ts";
+import type { EditorSnapshotCache } from "../../editor/snapshot.ts";
 import {
   TypeScriptFactsService,
   type TypeFactsBackend,
@@ -50,7 +51,7 @@ export interface AnalysisResult {
  */
 export class AnalysisProject {
   /** Prepared sources shared by analyses of different entries. */
-  readonly #compilation = new CompilationProject();
+  readonly #compilation = new CompilationProject(true);
 
   /** CSS state and dependencies owned by this project. */
   readonly #css: AnalysisCss;
@@ -90,6 +91,12 @@ export class AnalysisProject {
 
   /** Change counter used to discard pending analyses and editor answers. */
   #revision = 0;
+
+  /** Shared editor state for one project revision and its active design-system loader. */
+  #editorCache?: EditorSnapshotCache & {
+    revision: number;
+    loader: NativeDesignSystemLoader;
+  };
 
   /** Serializes transactions and absorbs failures before subsequent work. */
   #queue: Promise<unknown> = Promise.resolve();
@@ -232,7 +239,7 @@ export class AnalysisProject {
       if (editor) {
         return [...(await this.#css.editor()).lintSources];
       }
-      await this.#css.load();
+      await this.#css.load(true);
       return [...this.#css.lintSources];
     });
     this.#queue = task.catch(() => {});
@@ -289,7 +296,7 @@ export class AnalysisProject {
           return;
         }
 
-        const loader = await this.#css.load();
+        const loader = await this.#css.load(true);
         if (this.#discardReason(revision)) {
           return;
         }
@@ -509,6 +516,19 @@ export class AnalysisProject {
         graph.sources,
         (id) => this.host.read(id),
       );
+      const activeLoader = pluginLoader(session) ?? loader;
+      if (this.#editorCache?.revision !== revision || this.#editorCache.loader !== activeLoader) {
+        this.#editorCache = {
+          revision,
+          loader: activeLoader,
+          scans: new Map(),
+          points: new Map(),
+          sortReports: new Map(),
+          summary: (source) => this.#compilation.summary(source),
+          projectGraph: () => this.#compilation.preparedGraph(),
+          indexed: new Map(),
+        };
+      }
       const editor = new EditorSnapshot(
         graph,
         session,
@@ -516,6 +536,7 @@ export class AnalysisProject {
         this.host.config,
         (await this.#css.plugins?.catalog()) ?? [],
         this.#css.plugins,
+        this.#editorCache,
       );
       result.reports.push(...editor.reports());
       this.#editors.set(entry, {

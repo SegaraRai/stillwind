@@ -16,6 +16,7 @@ import {
   loadCssGraph,
   loadEditorCssGraph,
   pluginLoader,
+  syncSessionPlugins,
   type CssHost,
   type CssPluginInputs,
   type EditorCssGraph,
@@ -99,6 +100,9 @@ export class AnalysisCss {
   /** Identities that the retained loader marked for stylesheet lint, in load order. */
   #lintSources: string[] = [];
 
+  /** Stylesheet lint reports of the session's active loader, kept until that loader changes. */
+  #stylesheetReports?: { loader: NativeDesignSystemLoader; reports: BindingReport[] };
+
   /**
    * Plugin runtime of the retained loader. A CSS update keeps it as the previous runtime of the
    * next load, so definitions of unchanged plugins survive.
@@ -170,6 +174,7 @@ export class AnalysisCss {
     this.#loader = undefined;
     this.#session = undefined;
     this.#editorCss = undefined;
+    this.#stylesheetReports = undefined;
   }
 
   /**
@@ -183,10 +188,13 @@ export class AnalysisCss {
   /**
    * Loads the configured CSS graph once until CSS invalidation clears it.
    *
+   * @param deferPluginReplay - True leaves CSS that dynamic plugins add out of the returned loader,
+   * as {@link PluginRuntime.initialize} describes. The retained session replays it on its first
+   * compilation or {@link syncSessionPlugins} call. Ignored when the graph is already loaded.
    * @returns The retained loader with compiler options applied.
    * @throws If resolving, reading, or loading the CSS graph fails.
    */
-  async load(): Promise<NativeDesignSystemLoader> {
+  async load(deferPluginReplay = false): Promise<NativeDesignSystemLoader> {
     if (!this.#loader) {
       const css = path.resolve(this.#host.root, cssEntrypoint(this.#host.config));
       const loaded = await loadCssGraph(
@@ -196,6 +204,7 @@ export class AnalysisCss {
         undefined,
         undefined,
         this.#pluginInputs(),
+        deferPluginReplay,
       );
       this.#loader = loaded.loader;
       this.#lintSources = loaded.lintSources;
@@ -206,7 +215,11 @@ export class AnalysisCss {
         "development",
         this.#host.config.naming,
       );
-      attachPlugins(this.#session, this.#plugins, this.#plugins?.generation);
+      attachPlugins(
+        this.#session,
+        this.#plugins,
+        deferPluginReplay ? 0 : this.#plugins?.generation,
+      );
     }
     return this.#loader;
   }
@@ -280,7 +293,16 @@ export class AnalysisCss {
     entry: string,
   ): Promise<{ reports: BindingReport[]; snapshot: StylesheetEditor }> {
     const loader = await this.load();
-    const reports = loader.stylesheetReports().filter((report) => {
+    syncSessionPlugins(this.#session!);
+    const activeLoader = pluginLoader(this.#session!) ?? loader;
+    if (this.#stylesheetReports?.loader !== activeLoader) {
+      this.#stylesheetReports = {
+        loader: activeLoader,
+        reports: activeLoader.stylesheetReports(),
+      };
+    }
+    const allReports = this.#stylesheetReports.reports;
+    const reports = allReports.filter((report) => {
       const uri = report.primary.location.uri;
       return uri.startsWith("file:")
         ? sameFile(fileURLToPath(uri), entry)
@@ -292,7 +314,7 @@ export class AnalysisCss {
         entry,
         await this.#host.css.read(entry),
         reports,
-        loader.editorQuery(),
+        activeLoader.editorQuery(),
         this.#host.config,
         (await this.#plugins?.catalog()) ?? [],
         this.#plugins,
@@ -314,11 +336,14 @@ export class AnalysisCss {
     if (!graph.lintSources.some((source) => sameFile(source, entry))) {
       return undefined;
     }
-    const reports = graph.recovered
+    const allReports = graph.recovered
       ? []
-      : graph.loader
-          .stylesheetReports()
-          .filter((report) => report.primary.location.uri === this.#host.css.documentUri(entry));
+      : this.#stylesheetReports?.loader === graph.loader
+        ? this.#stylesheetReports.reports
+        : graph.loader.stylesheetReports();
+    const reports = allReports.filter(
+      (report) => report.primary.location.uri === this.#host.css.documentUri(entry),
+    );
     return {
       recovered: graph.recovered,
       snapshot: new StylesheetEditor(

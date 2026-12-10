@@ -294,7 +294,7 @@ impl ProjectSession {
                 key.optimized,
                 key.part_layers,
                 &producers,
-                &source_modules,
+                source_modules,
             )?);
             self.stylesheet_cache().store(key, Arc::clone(&render));
             render
@@ -416,14 +416,6 @@ impl ProjectSession {
             rejected_names,
             detached_symbols: renderer.take_detached_symbols(),
         })
-    }
-
-    /// Returns the module of each analyzed source file.
-    fn source_modules(&self) -> BTreeMap<FileId, ModuleId> {
-        self.analyses()
-            .values()
-            .map(|analysis| (analysis.source.id(), analysis.module_id.clone()))
-            .collect()
     }
 
     fn validate_producers(&self, modules: &BTreeSet<ModuleId>) -> Result<(), StylesheetPlanError> {

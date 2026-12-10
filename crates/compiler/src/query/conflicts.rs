@@ -9,6 +9,8 @@
 //! physical ones, and it offers nothing when the `writingModes` option of the rule
 //! leaves out `horizontal-tb`.
 
+use std::collections::HashMap;
+
 use lean_string::{LeanStr, ToLeanStr};
 
 use stillwind_css::{
@@ -29,6 +31,11 @@ struct LogicalReplacement {
     /// spelling of [`writing_mode_note`] for both property orders.
     group_notes: Vec<LeanStr>,
 }
+
+/// Results of [`DesignSystemQuery::plain_declarations`] keyed by the utility part of a
+/// candidate, kept while one call explains its findings. `None` records a utility
+/// without plain declarations.
+type PlainDeclarations = HashMap<LeanStr, Option<Vec<(LeanStr, LeanStr)>>>;
 
 impl DesignSystemQuery {
     /// Explains how to use logical properties for each `conflicting-utilities` finding
@@ -52,6 +59,7 @@ impl DesignSystemQuery {
         {
             return;
         }
+        let mut declarations_cache = PlainDeclarations::new();
         for finding in findings {
             let LintDiagnostic::ConflictingUtilities {
                 previous, utility, ..
@@ -61,7 +69,9 @@ impl DesignSystemQuery {
             };
             let (previous, utility) = (previous.clone(), utility.clone());
             for (physical, other) in [(&previous, &utility), (&utility, &previous)] {
-                let Ok(Some(replacement)) = self.logical_replacement(physical, other) else {
+                let Ok(Some(replacement)) =
+                    self.logical_replacement(physical, other, &mut declarations_cache)
+                else {
                     continue;
                 };
                 let notes = &mut finding.info.notes;
@@ -86,25 +96,29 @@ impl DesignSystemQuery {
         &self,
         physical: &str,
         other: &str,
+        declarations_cache: &mut PlainDeclarations,
     ) -> Result<Option<LogicalReplacement>, UtilityResolutionError> {
-        let Some(declarations) = self.plain_declarations(physical)? else {
-            return Ok(None);
-        };
-        let [(property, value)] = declarations.as_slice() else {
-            return Ok(None);
-        };
-        let Some(logical) = horizontal_logical_counterpart(property) else {
+        let Some((property, value, logical)) = self
+            .cached_plain_declarations(physical, declarations_cache)?
+            .and_then(|declarations| match declarations {
+                [(property, value)] => {
+                    let logical = horizontal_logical_counterpart(property)?;
+                    Some((property.clone(), value.clone(), logical))
+                }
+                _ => None,
+            })
+        else {
             return Ok(None);
         };
         let group_notes: Vec<_> = self
-            .plain_declarations(other)?
-            .unwrap_or_default()
+            .cached_plain_declarations(other, declarations_cache)?
+            .unwrap_or(&[])
             .iter()
             .filter_map(|(other, _)| {
-                let group = writing_mode_group(property, other)?;
+                let group = writing_mode_group(&property, other)?;
                 Some([
-                    writing_mode_note(property, other, group),
-                    writing_mode_note(other, property, group),
+                    writing_mode_note(&property, other, group),
+                    writing_mode_note(other, &property, group),
                 ])
             })
             .flatten()
@@ -113,7 +127,7 @@ impl DesignSystemQuery {
             return Ok(None);
         }
         let variants = &physical[..CandidatePrefix::variant_end(physical)];
-        let arbitrary = format!("{variants}[{logical}:{}]", print_arbitrary_value(value));
+        let arbitrary = format!("{variants}[{logical}:{}]", print_arbitrary_value(&value));
         let Some(replacement) = self.canonical_candidate(&arbitrary)? else {
             return Ok(None);
         };
@@ -129,14 +143,27 @@ impl DesignSystemQuery {
         }))
     }
 
-    /// Returns the declarations of the utility part of `candidate` without custom
-    /// properties, or `None` when the utility does not resolve, has `!`, or writes
-    /// anything other than base declarations on its own class.
-    fn plain_declarations(
+    /// Returns cached [`Self::plain_declarations`] for the utility part of `candidate`.
+    fn cached_plain_declarations<'a>(
         &self,
         candidate: &str,
-    ) -> Result<Option<Vec<(LeanStr, LeanStr)>>, UtilityResolutionError> {
+        cache: &'a mut PlainDeclarations,
+    ) -> Result<Option<&'a [(LeanStr, LeanStr)]>, UtilityResolutionError> {
         let utility = &candidate[CandidatePrefix::variant_end(candidate)..];
+        if !cache.contains_key(utility) {
+            let declarations = self.plain_declarations(utility)?;
+            cache.insert(utility.to_lean_str(), declarations);
+        }
+        Ok(cache.get(utility).and_then(Option::as_deref))
+    }
+
+    /// Returns the declarations of `utility` without custom properties, or `None` when
+    /// the utility does not resolve, has `!`, or writes anything other than base
+    /// declarations on its own class.
+    fn plain_declarations(
+        &self,
+        utility: &str,
+    ) -> Result<Option<Vec<(LeanStr, LeanStr)>>, UtilityResolutionError> {
         let Ok(resolved) = resolve_utility(utility, self.context.design_system.theme())? else {
             return Ok(None);
         };

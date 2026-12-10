@@ -62,6 +62,7 @@ impl DesignSystemQuery {
                 });
             };
             let mut replacement = None;
+            let mut replaced_cache: BTreeMap<Vec<usize>, Option<CanonicalSet>> = BTreeMap::new();
             for proposal in proposals {
                 let Some(properties) = self.candidate_declarations(&proposal) else {
                     continue;
@@ -97,6 +98,7 @@ impl DesignSystemQuery {
                     &proposal,
                     &selected,
                     &reference,
+                    &mut replaced_cache,
                     *next_position,
                 )?
                 else {
@@ -138,6 +140,7 @@ impl DesignSystemQuery {
         proposal: &LeanStr,
         selected: &[usize],
         reference: &CanonicalSet,
+        replaced_cache: &mut BTreeMap<Vec<usize>, Option<CanonicalSet>>,
         next_position: usize,
     ) -> Result<Option<Group>, UtilityResolutionError> {
         // Comparing the whole group for every proposal takes seconds when one call
@@ -145,17 +148,30 @@ impl DesignSystemQuery {
         // the replaced utilities alone produce its CSS. The whole group comparison
         // below still decides the replacement, because other utilities in the group
         // may override the same properties.
-        let replaced: Vec<_> = selected
-            .iter()
-            .map(|index| group.decorate(&group.values[*index]))
-            .collect();
-        let Some(replaced) = self.canonical_set(&replaced)? else {
+        // When the proposal replaces every utility, `reference` is already the CSS of
+        // the replaced utilities, and the replacement group contains only the proposal,
+        // so the whole group comparison below would repeat the match.
+        let replaces_all = selected.len() == group.values.len();
+        let replaced = if replaces_all {
+            Some(reference)
+        } else {
+            if !replaced_cache.contains_key(selected) {
+                let subset: Vec<_> = selected
+                    .iter()
+                    .map(|index| group.decorate(&group.values[*index]))
+                    .collect();
+                let set = self.canonical_set(&subset)?;
+                replaced_cache.insert(selected.to_vec(), set);
+            }
+            replaced_cache.get(selected).and_then(Option::as_ref)
+        };
+        let Some(replaced) = replaced else {
             return Ok(None);
         };
-        if !self
-            .canonical_set(&[group.decorate(proposal)])?
-            .is_some_and(|proposal| replaced.matches(&proposal))
-        {
+        let Some(proposal_set) = self.canonical_set(&[group.decorate(proposal)])? else {
+            return Ok(None);
+        };
+        if !replaced.matches(&proposal_set) {
             return Ok(None);
         }
         let keeps_css = |target: &Group| -> Result<bool, UtilityResolutionError> {
@@ -164,7 +180,7 @@ impl DesignSystemQuery {
                 .is_some_and(|after| reference.matches(&after)))
         };
         let target = group.replacement(proposal, selected, next_position);
-        if !keeps_css(&target)? {
+        if !replaces_all && !keeps_css(&target)? {
             return Ok(None);
         }
         let canonical = self

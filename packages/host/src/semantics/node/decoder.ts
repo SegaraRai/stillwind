@@ -25,6 +25,12 @@ type DecodedType =
       kind: "nonAsset" | "unbranded" | "unverified";
     };
 
+/**
+ * Property names of the unique-symbol brands that {@link AssetTypeDecoder.register} discovers,
+ * such as `__@refIdentity@123`.
+ */
+const brandName = /^__@(?:ref|keyframes|viewTransition|storedVariant)Identity@/;
+
 /** Types whose values cannot be Stillwind assets. */
 const primitiveTypeFlags =
   TypeFlags.StringLike |
@@ -130,6 +136,11 @@ export class AssetTypeDecoder {
   readonly #brands = new Map<string, IdentityId["kind"]>();
   /** Registered producer call types, used to detect object types that may hold a widened asset. */
   readonly #producers: Type[] = [];
+  /**
+   * Deferred producer loaders. Checks of widened object types and of unknown brand properties
+   * register them before they read `#producers`, `#modules`, or `#brands`.
+   */
+  readonly #lazyProducers: (() => readonly Type[])[] = [];
 
   /**
    * Creates a decoder for one checker snapshot and declaration table.
@@ -213,6 +224,27 @@ export class AssetTypeDecoder {
   }
 
   /**
+   * Registers a deferred producer type loader evaluated only if widened-asset checks are needed.
+   *
+   * @param loader - Callback returning producer call types from this decoder's checker snapshot.
+   */
+  registerLazy(loader: () => readonly Type[]): void {
+    this.#lazyProducers.push(loader);
+  }
+
+  /**
+   * Materializes all deferred producer types before checking widened unbranded assignability.
+   */
+  #materializeProducers(): void {
+    while (this.#lazyProducers.length > 0) {
+      const loader = this.#lazyProducers.pop()!;
+      for (const type of loader()) {
+        this.register(type);
+      }
+    }
+  }
+
+  /**
    * Tests whether a type alias is declared by a registered macro module. Such a type describes a
    * macro use or declaration, not an author's widened asset.
    *
@@ -255,7 +287,13 @@ export class AssetTypeDecoder {
         identityType = this.#checker.getTypeOfSymbol(style);
       } else {
         for (const brand of this.#allProperties(constituent)) {
-          const candidateKind = this.#brands.get(brand.name);
+          let candidateKind = this.#brands.get(brand.name);
+          if (!candidateKind && this.#lazyProducers.length > 0 && brandName.test(brand.name)) {
+            // Only registered producers reveal the brands of their module, so a deferred
+            // producer can be the only source of this brand.
+            this.#materializeProducers();
+            candidateKind = this.#brands.get(brand.name);
+          }
           if (!candidateKind) {
             continue;
           }
@@ -325,8 +363,14 @@ export class AssetTypeDecoder {
           kind: "unverified",
         };
       }
-      const widened =
+      const hasNonPrimitive =
         !recognitionOnly &&
+        constituents.some((constituent) => !(constituent.flags & primitiveTypeFlags));
+      if (hasNonPrimitive && this.#lazyProducers.length > 0) {
+        this.#materializeProducers();
+      }
+      const widened =
+        hasNonPrimitive &&
         constituents.some(
           (constituent) =>
             !(constituent.flags & primitiveTypeFlags) &&

@@ -107,6 +107,8 @@ export class NodeChecker {
    * Current normalized filename overlay read dynamically by the checker API filesystem callbacks.
    */
   #virtualFiles = new Map<string, string>();
+  /** Ancestor directories of `#virtualFiles` keys for O(1) `directoryExists` lookups. */
+  #virtualDirs = new Set<string>();
 
   /**
    * Starts a checker API for a project root without creating its first snapshot.
@@ -207,17 +209,20 @@ export class NodeChecker {
       return [];
     }
     const previous = this.#virtualFiles;
+    const previousDirs = this.#virtualDirs;
     this.#virtualFiles = new Map(
       [...(inputs.overlayFiles ?? []), ...(inputs.ambientDeclarations ?? [])].map(
         ([name, text]) => [normalize(name), text],
       ),
     );
+    this.#virtualDirs = virtualDirectories(this.#virtualFiles.keys());
     try {
       return this.#api
         .parseConfigFile(this.#project.configPath)
         .fileNames.filter((file) => /\.d\.[cm]?ts$/i.test(file));
     } finally {
       this.#virtualFiles = previous;
+      this.#virtualDirs = previousDirs;
     }
   }
 
@@ -237,10 +242,8 @@ export class NodeChecker {
           collectTiming: true,
           fs: {
             directoryExists: (directoryName) => {
-              const prefix = normalize(directoryName).replace(/\/$/, "") + "/";
-              return [...this.#virtualFiles.keys()].some((name) => name.startsWith(prefix))
-                ? true
-                : serverFS.useOS;
+              const dir = normalize(directoryName).replace(/\/$/, "");
+              return this.#virtualDirs.has(dir) ? true : serverFS.useOS;
             },
             fileExists: (fileName) => {
               this.dependencies.add(fileName);
@@ -326,6 +329,7 @@ export class NodeChecker {
       }
     }
     this.#virtualFiles = prepared.virtualFiles;
+    this.#virtualDirs = virtualDirectories(this.#virtualFiles.keys());
 
     if (this.#snapshot && changed.length === 0 && created.length === 0 && deleted.length === 0) {
       const project = this.#snapshot.getConfiguredProject(this.#shadowTsconfigPath);
@@ -367,4 +371,23 @@ export class NodeChecker {
   close(): void {
     this.#disposeApi();
   }
+}
+
+/**
+ * Collects all normalized ancestor directory paths of the supplied virtual filenames.
+ */
+function virtualDirectories(fileNames: Iterable<string>): Set<string> {
+  const dirs = new Set<string>();
+  for (const name of fileNames) {
+    let slash = name.lastIndexOf("/");
+    while (slash > 0) {
+      const dir = name.slice(0, slash);
+      if (dirs.has(dir)) {
+        break;
+      }
+      dirs.add(dir);
+      slash = name.lastIndexOf("/", slash - 1);
+    }
+  }
+  return dirs;
 }

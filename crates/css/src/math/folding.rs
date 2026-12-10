@@ -8,6 +8,8 @@
 
 use lean_string::{LeanString, ToLeanStr, ToLeanString};
 
+use stillwind_source::AsciiCase;
+
 use super::expression::{MathExpression, MathValue};
 use super::parser::MathParser;
 use crate::functions::find_css_functions;
@@ -39,6 +41,11 @@ pub(crate) fn fold_calc_expressions_dividing_exactly(value: &str) -> LeanString 
 }
 
 fn fold_calls(value: &str, zero_unit: Option<&str>, divide_exactly: bool) -> LeanString {
+    // Most values contain no `calc()`. Copying them directly skips the output buffer
+    // that the loop below fills.
+    if !value.contains('(') || !value.contains_ignore_ascii_case("calc") {
+        return LeanString::from(value);
+    }
     let mut output = LeanString::with_capacity(value.len());
     let mut cursor = 0;
     for found in find_css_functions(value, &["calc"], 0) {
