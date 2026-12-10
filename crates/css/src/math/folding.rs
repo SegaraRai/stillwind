@@ -39,6 +39,15 @@ pub(crate) fn fold_calc_expressions_dividing_exactly(value: &str) -> LeanString 
 }
 
 fn fold_calls(value: &str, zero_unit: Option<&str>, divide_exactly: bool) -> LeanString {
+    if !value.contains('(')
+        || (!value.contains('\\')
+            && !value
+                .as_bytes()
+                .windows(5)
+                .any(|window| window.eq_ignore_ascii_case(b"calc(")))
+    {
+        return LeanString::from(value);
+    }
     let mut output = LeanString::with_capacity(value.len());
     let mut cursor = 0;
     for found in find_css_functions(value, &["calc"], 0) {

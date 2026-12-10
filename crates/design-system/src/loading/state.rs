@@ -16,16 +16,16 @@
 //! loader error. An invalid import or directive, and an import that closes a cycle, are
 //! skipped and recorded in [`CssSourceGraph::skipped`] instead.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::ops::Range;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use lean_string::LeanStr;
 
 use stillwind_diagnostics::{CompileDiagnostic, CompileError};
 use stillwind_source::{
-    CssSourceName, FileId, SourceError, SourceFile, SourceRegistry, SourceRegistryError, SourceUri,
-    Span,
+    CssSourceName, FileId, Fingerprint, SourceError, SourceFile, SourceRegistry,
+    SourceRegistryError, SourceUri, Span,
 };
 
 use super::expansion::ExpandedSource;
@@ -648,7 +648,7 @@ impl DesignSystemLoader {
                 String::from_utf8_lossy(&text).as_ref(),
             )?)
         };
-        parse_theme_builder(&validated, &name, &[], &[])?;
+        validate_source_theme(&validated, &name)?;
         if index == 0
             && let Some(specifier) = self.trailing_plugin.take()
         {
@@ -916,4 +916,31 @@ mod tests {
         ));
         assert_eq!(loader.next_id, u32::MAX);
     }
+}
+
+const MAX_VALIDATED_SOURCES: usize = 1024;
+
+fn validated_source_cache() -> &'static Mutex<HashSet<Fingerprint>> {
+    static CACHE: OnceLock<Mutex<HashSet<Fingerprint>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+fn validate_source_theme(source: &SourceFile, name: &CssSourceName) -> Result<(), CompileError> {
+    let key = Fingerprint::of(source.text());
+    if validated_source_cache()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .contains(&key)
+    {
+        return Ok(());
+    }
+    parse_theme_builder(source, name, &[], &[])?;
+    let mut cache = validated_source_cache()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if cache.len() >= MAX_VALIDATED_SOURCES {
+        cache.clear();
+    }
+    cache.insert(key);
+    Ok(())
 }

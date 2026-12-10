@@ -103,37 +103,51 @@ impl VariantIndex {
             })
             .map(|(name, _)| name.to_lean_str())
             .collect();
-        for name in &exact {
-            let name = name.as_str();
-            let raw = format_args!("{name}:{PROBE}").to_lean_string();
-            if let Some(parsed) = parse_candidate(&raw)
-                && parsed
-                    .variants
-                    .first()
-                    .and_then(|variant| resolve_variant(variant, query.design_system.theme()).ok())
-                    .is_some_and(|application| contextual(&application))
-            {
-                index.contextual.push(name.to_lean_str());
+        let exact_vec: Vec<_> = exact.into_iter().collect();
+        let inputs = query.inputs();
+        let star_suffix = format!("*{{{}}}", probe_declaration());
+        let exact_results = super::parallel::map_with_state(
+            &exact_vec,
+            || inputs.context(),
+            |context, name| {
+                let raw = format_args!("{}:{PROBE}", name.as_str()).to_lean_string();
+                let is_contextual = parse_candidate(&raw)
+                    .and_then(|parsed| {
+                        parsed.variants.first().and_then(|variant| {
+                            resolve_variant(variant, context.design_system.theme()).ok()
+                        })
+                    })
+                    .is_some_and(|application| contextual(&application));
+                let preview = context.canonical_preview(&raw).ok().flatten();
+                let signature = preview.as_ref().and_then(|preview| {
+                    preview.signature(&[], &BTreeSet::new(), context.options.root_font_size)
+                });
+                let relation = preview
+                    .as_ref()
+                    .filter(|preview| preview.css.contains('*'))
+                    .and_then(|preview| {
+                        let css = compact_combinators(&selector_signatures(&preview.css, false, 0));
+                        css.strip_suffix(&star_suffix)
+                            .filter(|before| relation_start(before))
+                            .map(LeanStr::from)
+                    });
+                (is_contextual, signature, relation)
+            },
+        );
+        for (name, (is_contextual, signature, relation)) in exact_vec.into_iter().zip(exact_results)
+        {
+            if is_contextual {
+                index.contextual.push(name.clone());
             }
-            if let Ok(Some(preview)) = query.canonical_preview(&raw)
-                && let Some(signature) =
-                    preview.signature(&[], &BTreeSet::new(), query.options.root_font_size)
-            {
+            if let Some(signature) = signature {
                 index
                     .signatures
                     .entry(signature)
                     .or_default()
-                    .push(name.to_lean_str());
+                    .push(name.clone());
             }
-            if let Some(css) = test_css(query, name)
-                && let Some(before) = css
-                    .strip_suffix(&format!("*{{{}}}", probe_declaration()))
-                    .filter(|before| relation_start(before))
-            {
-                index.relations.push(VariantRelation {
-                    name: name.to_lean_str(),
-                    before: before.into(),
-                });
+            if let Some(before) = relation {
+                index.relations.push(VariantRelation { name, before });
             }
         }
         let mut seen = BTreeSet::new();

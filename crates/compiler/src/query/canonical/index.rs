@@ -72,22 +72,47 @@ impl CanonicalIndex {
                 !index.values.covers(label) || query.design_system.utilities().get(label).is_some()
             })
             .collect();
-        // Previews are independent of each other, so threads render them with their own
-        // contexts. The index receives them in label order.
+        // Previews and signatures are independent of each other, so threads render and
+        // normalize them with their own contexts. The index receives them in label order.
         let inputs = query.inputs();
-        let previews = parallel::map_with_state(
+        let options = query.canonical_options();
+        let scales = query.theme_scales();
+        let root_font_size = query.options.root_font_size;
+        let computed = parallel::map_with_state(
             &pending,
             || inputs.context(),
-            |context, label| context.canonical_preview(label),
+            |context, label| {
+                let Some(preview) = context.canonical_preview(label)? else {
+                    return Ok(None);
+                };
+                let normalization = policy(&preview.css, &options, &scales);
+                let signature =
+                    preview.signature(&scales, &normalization.properties, root_font_size);
+                Ok(signature.map(|css| {
+                    (
+                        normalization,
+                        Signature {
+                            css,
+                            required: preview.required_properties.clone(),
+                        },
+                    )
+                }))
+            },
         );
-        for (label, preview) in pending.into_iter().zip(previews) {
-            match preview {
-                Ok(Some(preview)) => {
-                    index.insert(query, label, &preview);
+        for (label, entry) in pending.into_iter().zip(computed) {
+            match entry {
+                Ok(Some((normalization, signature))) => {
+                    index
+                        .policies
+                        .entry(normalization)
+                        .or_default()
+                        .entry(signature)
+                        .or_default()
+                        .push(label);
                 }
                 Ok(None) => {}
                 Err(error) => {
-                    index.errors.push(((label), error));
+                    index.errors.push((label, error));
                 }
             }
         }
@@ -100,28 +125,6 @@ impl CanonicalIndex {
             .errors
             .sort_by(|(left, _), (right, _)| rank(left, right));
         index
-    }
-
-    fn insert(&mut self, query: &QueryContext, label: LeanStr, preview: &CanonicalPreview) {
-        let options = query.canonical_options();
-        let scales = query.theme_scales();
-        let normalization = policy(&preview.css, &options, &scales);
-        let signature = preview.signature(
-            &scales,
-            &normalization.properties,
-            query.options.root_font_size,
-        );
-        if let Some(css) = signature {
-            self.policies
-                .entry(normalization)
-                .or_default()
-                .entry(Signature {
-                    css,
-                    required: preview.required_properties.clone(),
-                })
-                .or_default()
-                .push(label);
-        }
     }
 
     pub(super) fn modifier_preserves_value(&self, roots: &BTreeSet<LeanStr>, suffix: &str) -> bool {
