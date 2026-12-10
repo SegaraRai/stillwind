@@ -577,7 +577,6 @@ export class TypeScriptFactsService implements TypeFactsBackend {
       let diagnostics = this.#checker.diagnostics.get(mapping.id);
       if (!diagnostics) {
         diagnostics = tracePhase("checker-diagnostics", 1, () => [
-          ...project.program.getSyntacticDiagnostics(mapping.id),
           ...project.program.getSemanticDiagnostics(mapping.id),
         ]);
         this.#checker.diagnostics.set(mapping.id, diagnostics);
