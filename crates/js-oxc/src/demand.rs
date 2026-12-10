@@ -113,52 +113,82 @@ pub(crate) fn collect(
     exports: &[(SymbolId, LeanStr)],
     summary: &mut ModuleSummary,
 ) {
-    let mut dependencies = HashMap::<SymbolId, Vec<SymbolId>>::new();
+    if probes.is_empty() && exports.is_empty() {
+        summary.probe_imports.clear();
+        return;
+    }
+    let mut statement_symbols = Vec::<Vec<SymbolId>>::new();
+    let mut symbol_statements = HashMap::<SymbolId, Vec<usize>>::new();
     let mut imports = HashMap::<SymbolId, ImportBinding>::new();
     let mut roots = Vec::new();
     for statement in &program.body {
         let mut references = StatementReads::default();
         references.visit_statement(statement);
-        let symbols: Vec<_> = references
+        let mut symbols: Vec<_> = references
             .references
             .iter()
             .filter_map(|(_, reference)| scoping.get_reference(*reference).symbol_id())
             .collect();
-        for (span, reference) in &references.references {
-            if probes
-                .iter()
-                .any(|probe| probe.start <= span.start && span.end <= probe.end)
-                && let Some(symbol) = scoping.get_reference(*reference).symbol_id()
-            {
-                roots.push(symbol);
+        symbols.sort_unstable();
+        symbols.dedup();
+        if !probes.is_empty() {
+            for (span, reference) in &references.references {
+                if probes
+                    .iter()
+                    .any(|probe| probe.start <= span.start && span.end <= probe.end)
+                    && let Some(symbol) = scoping.get_reference(*reference).symbol_id()
+                {
+                    roots.push(symbol);
+                }
             }
         }
-        for (_, reference) in &references.references {
-            let reference = scoping.get_reference(*reference);
-            if (reference.is_write() || references.bindings.is_empty())
-                && let Some(symbol) = reference.symbol_id()
-            {
-                dependencies.entry(symbol).or_default().extend(&symbols);
+        if !symbols.is_empty() {
+            let stmt_idx = statement_symbols.len();
+            let mut linked = false;
+            for (_, reference) in &references.references {
+                let reference = scoping.get_reference(*reference);
+                if (reference.is_write() || references.bindings.is_empty())
+                    && let Some(symbol) = reference.symbol_id()
+                {
+                    let list = symbol_statements.entry(symbol).or_default();
+                    if list.last() != Some(&stmt_idx) {
+                        list.push(stmt_idx);
+                    }
+                    linked = true;
+                }
+            }
+            for (_, symbol) in &references.bindings {
+                let list = symbol_statements.entry(*symbol).or_default();
+                if list.last() != Some(&stmt_idx) {
+                    list.push(stmt_idx);
+                }
+                linked = true;
+            }
+            if linked {
+                statement_symbols.push(symbols);
             }
         }
         imports.extend(references.imports);
-        for (_, symbol) in references.bindings {
-            dependencies.entry(symbol).or_default().extend(&symbols);
-        }
     }
     let slice = |roots: Vec<SymbolId>| {
         let mut pending = roots;
-        let mut visited = HashSet::new();
+        let mut visited_symbols = HashSet::new();
+        let mut visited_stmts = vec![false; statement_symbols.len()];
         let mut result = Vec::new();
         while let Some(symbol) = pending.pop() {
-            if !visited.insert(symbol) {
+            if !visited_symbols.insert(symbol) {
                 continue;
             }
             if let Some(import) = imports.get(&symbol) {
                 result.push(import.clone());
             }
-            if let Some(references) = dependencies.get(&symbol) {
-                pending.extend(references);
+            if let Some(stmts) = symbol_statements.get(&symbol) {
+                for &stmt_idx in stmts {
+                    if !visited_stmts[stmt_idx] {
+                        visited_stmts[stmt_idx] = true;
+                        pending.extend(&statement_symbols[stmt_idx]);
+                    }
+                }
             }
         }
         result.sort_by(|a, b| {

@@ -4,8 +4,8 @@
 //! derived values in the snapshot, so no cached index retains its owning snapshot.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, Mutex};
 
 use lean_string::{LeanStr, ToLeanString};
 
@@ -17,6 +17,9 @@ use super::canonical::{CanonicalIndex, CanonicalPreview};
 use crate::CompilerOptions;
 
 /// Resolved inputs and temporary candidate previews for one evaluation scope.
+/// Cross-module canonical preview cache shared by queries in one snapshot.
+pub(super) type SharedPreviewCache = Arc<Mutex<HashMap<LeanStr, Option<Arc<CanonicalPreview>>>>>;
+
 #[derive(Clone, Debug)]
 pub(super) struct QueryContext {
     /// Immutable definitions and sources used by this evaluation.
@@ -27,6 +30,8 @@ pub(super) struct QueryContext {
     pub(super) canonical_policy: CanonicalUtilitiesConfig,
     /// Candidate CSS and signatures scoped to the resolved inputs above.
     pub(super) canonical_previews: RefCell<BTreeMap<LeanStr, Option<Arc<CanonicalPreview>>>>,
+    /// Optional cross-module preview cache shared by `DesignSystemQuery::shared`.
+    pub(super) shared_previews: Option<SharedPreviewCache>,
 }
 
 impl QueryContext {
@@ -44,6 +49,7 @@ impl QueryContext {
             options,
             canonical_policy,
             canonical_previews: RefCell::new(BTreeMap::new()),
+            shared_previews: None,
         }
     }
 
@@ -101,6 +107,7 @@ impl QueryInputs {
             options: self.options.clone(),
             canonical_policy: self.canonical_policy.clone(),
             canonical_previews: RefCell::new(BTreeMap::new()),
+            shared_previews: None,
         }
     }
 }

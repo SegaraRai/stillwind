@@ -11,7 +11,7 @@ use stillwind_diagnostics::LintSettings;
 use stillwind_source::Fingerprint;
 
 use super::canonical::CanonicalIndex;
-use super::context::QueryContext;
+use super::context::{QueryContext, SharedPreviewCache};
 use super::ordering::CandidateOrdering;
 use crate::CompilerOptions;
 
@@ -62,7 +62,7 @@ impl DesignSystemQuery {
     /// the compiler would compute the same canonical spellings again for every module
     /// and after every edit.
     pub(crate) fn shared(design_system: DesignSystemSnapshot, options: CompilerOptions) -> Self {
-        let query = Self::new(design_system, options);
+        let mut query = Self::new(design_system, options);
         let cache = query.context.design_system.analysis(
             Fingerprint::of(format!(
                 "canonical-candidates/v1\0{:?}",
@@ -70,6 +70,7 @@ impl DesignSystemQuery {
             )),
             CanonicalCache::default,
         );
+        query.context.shared_previews = Some(Arc::clone(&cache.previews));
         let _ = query.canonical_cache.set(cache);
         query
     }
@@ -107,6 +108,8 @@ pub(super) struct CanonicalCache {
     /// Results of `canonical_candidates`, keyed by the input candidates in source
     /// order.
     pub(super) sets: Mutex<BTreeMap<Vec<LeanStr>, Vec<LeanStr>>>,
+    /// Rendered canonical previews shared across module compilations in one snapshot.
+    pub(super) previews: SharedPreviewCache,
 }
 
 /// Prepares canonical spelling indexes for `design_system` and effective `options`.

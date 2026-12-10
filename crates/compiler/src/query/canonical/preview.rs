@@ -377,6 +377,18 @@ impl QueryContext {
         if let Some(cached) = self.canonical_previews.borrow().get(raw) {
             return Ok(cached.clone());
         }
+        if let Some(shared) = &self.shared_previews
+            && let Some(cached) = shared
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(raw)
+                .cloned()
+        {
+            self.canonical_previews
+                .borrow_mut()
+                .insert(raw.into(), cached.clone());
+            return Ok(cached);
+        }
         let result =
             self.resolve_with_selector::<FLATTEN_COLOR_COMPATIBILITY>(raw, Some("&"), false)?;
         let preview = result.failures.is_empty().then(|| {
@@ -401,9 +413,16 @@ impl QueryContext {
                 signatures: Mutex::new(BTreeMap::new()),
             })
         });
+        let key: LeanStr = raw.into();
+        if let Some(shared) = &self.shared_previews {
+            shared
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(key.clone(), preview.clone());
+        }
         self.canonical_previews
             .borrow_mut()
-            .insert(raw.into(), preview.clone());
+            .insert(key, preview.clone());
         Ok(preview)
     }
 }
