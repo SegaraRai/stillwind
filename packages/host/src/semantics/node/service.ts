@@ -178,6 +178,7 @@ export class TypeScriptFactsService implements TypeFactsBackend {
     sources: readonly TypeFactSource[],
     assetsByModuleId: ReadonlyMap<string, readonly AssetRecord[]>,
     inputs: TypeFactsInputs = {},
+    onlySpecifiers?: ReadonlyMap<string, ReadonlySet<string>>,
   ): Map<string, Map<string, string>> {
     if (this.#closed) {
       throw new Error("TypeScript facts service is closed");
@@ -210,7 +211,13 @@ export class TypeScriptFactsService implements TypeFactsBackend {
           specifiers.push(node.moduleSpecifier);
         }
       }
+      const wanted = onlySpecifiers?.get(mapping.source.resolverId);
       for (const specifier of specifiers) {
+        const key = `${specifier.getStart(file)}:${specifier.end}`;
+        const authored = mapping.moduleSpecifiers.get(key) ?? (specifier as { text: string }).text;
+        if (wanted && !wanted.has(authored)) {
+          continue;
+        }
         const symbol = project.checker.getSymbolAtLocation(specifier);
         let resolvedNode: Node | undefined;
         for (const declaration of symbol?.declarations ?? []) {
@@ -226,11 +233,7 @@ export class TypeScriptFactsService implements TypeFactsBackend {
         if (resolvedNode) {
           const fileName = resolvedNode.getSourceFile().fileName;
           const original = byCheckerFile.get(normalize(fileName));
-          const key = `${specifier.getStart(file)}:${specifier.end}`;
-          resolutions.set(
-            mapping.moduleSpecifiers.get(key) ?? (specifier as { text: string }).text,
-            original?.resolverId ?? fileName,
-          );
+          resolutions.set(authored, original?.resolverId ?? fileName);
         }
       }
     }

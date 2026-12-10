@@ -292,17 +292,48 @@ export class ModuleGraph {
       if (!summary || !this.#needsTypeFacts) {
         continue;
       }
+      const deps = semanticDependencies(summary, requested);
+      const hostResolvedList = await Promise.all(
+        deps.map(async (dependency) => {
+          try {
+            return {
+              ok: true as const,
+              resolved: await (this.project
+                ? this.project.resolveImport(this.host, dependency.source, source.resolverId)
+                : this.host.resolve(dependency.source, source.resolverId, { skipSelf: true })),
+            };
+          } catch (error) {
+            return { ok: false as const, error };
+          }
+        }),
+      );
+      const missingSpecifiers = new Set<string>();
+      for (let i = 0; i < deps.length; i++) {
+        const item = hostResolvedList[i];
+        if (item.ok && !item.resolved) {
+          missingSpecifiers.add(deps[i].source);
+        }
+      }
       let semanticResolutions: ReadonlyMap<string, string> | undefined;
       let semanticLoaded = false;
       const semanticId = async (specifier: string) => {
         if (!semanticLoaded) {
           semanticLoaded = true;
-          semanticResolutions = await this.#semanticResolutions(source);
+          semanticResolutions = await this.#semanticResolutions(
+            source,
+            missingSpecifiers.size > 0 ? missingSpecifiers : new Set([specifier]),
+          );
         }
         return semanticResolutions?.get(specifier);
       };
-      for (const dependency of semanticDependencies(summary, requested)) {
-        const next = await this.#followDependency(source, dependency.source, semanticId);
+      for (let i = 0; i < deps.length; i++) {
+        const dependency = deps[i];
+        const next = await this.#followDependency(
+          source,
+          dependency.source,
+          semanticId,
+          hostResolvedList[i],
+        );
         if (next) {
           pending.push(
             {
@@ -575,6 +606,7 @@ export class ModuleGraph {
    */
   async #semanticResolutions(
     source: PreparedSource,
+    specifiers?: ReadonlySet<string>,
   ): Promise<ReadonlyMap<string, string> | undefined> {
     if (!this.host.typeFactsResolution) {
       return undefined;
@@ -587,17 +619,17 @@ export class ModuleGraph {
       const end = startPhase("semantic-resolution");
       const sources = this.#checkerSources();
       const target = sources.filter((item) => item.resolverId === source.resolverId);
+      const selected = target.length > 0 ? target : sources;
       const resolutions =
         this.project && this.project.revision === this.#projectRevision
-          ? await this.project.resolve(
-              backend,
-              target.length > 0 ? target : sources,
-              this.options.typeFactsInputs,
-            )
+          ? await this.project.resolve(backend, selected, this.options.typeFactsInputs, specifiers)
           : await backend.resolveModules(
-              target.length > 0 ? target : sources,
+              selected,
               this.#assets(),
               this.options.typeFactsInputs,
+              specifiers
+                ? new Map(selected.map((item) => [item.resolverId, specifiers]))
+                : undefined,
             );
       end(sources.length);
       return resolutions.get(source.resolverId);
@@ -623,9 +655,12 @@ export class ModuleGraph {
     source: PreparedSource,
     specifier: string,
     semanticId?: (specifier: string) => Promise<string | undefined>,
+    preResolved?:
+      | { ok: true; resolved: Awaited<ReturnType<CompilerHost["resolve"]>> }
+      | { ok: false; error: unknown },
   ): Promise<PreparedSource | undefined> {
     const resolved = await tracePhase("resolve", 1, () =>
-      this.#resolveDependency(source, specifier, semanticId),
+      this.#resolveDependency(source, specifier, semanticId, preResolved),
     );
     const observed: SemanticDependency = {
       importer: source.resolverId,
@@ -929,11 +964,22 @@ export class ModuleGraph {
     source: PreparedSource,
     specifier: string,
     semanticId?: (specifier: string) => Promise<string | undefined>,
+    preResolved?:
+      | { ok: true; resolved: Awaited<ReturnType<CompilerHost["resolve"]>> }
+      | { ok: false; error: unknown },
   ) {
     try {
-      const hostResolved = await (this.project
-        ? this.project.resolveImport(this.host, specifier, source.resolverId)
-        : this.host.resolve(specifier, source.resolverId, { skipSelf: true }));
+      let hostResolved: Awaited<ReturnType<CompilerHost["resolve"]>>;
+      if (preResolved) {
+        if (!preResolved.ok) {
+          throw preResolved.error;
+        }
+        hostResolved = preResolved.resolved;
+      } else {
+        hostResolved = await (this.project
+          ? this.project.resolveImport(this.host, specifier, source.resolverId)
+          : this.host.resolve(specifier, source.resolverId, { skipSelf: true }));
+      }
       if (hostResolved) {
         return hostResolved;
       }

@@ -92,7 +92,7 @@ export class CompilationProject {
     }
   >;
   /** Import answers cached per resolver ID for the currently installed checker inputs. */
-  #resolutions?: Map<string, ReadonlyMap<string, string>>;
+  #resolutions?: Map<string, { all: boolean; map: Map<string, string>; checked: Set<string> }>;
   /**
    * Export descriptions of sources that {@link invalidateFile} removed after a content change,
    * keyed by normalized resolver ID. Undefined records a source whose exports could not be
@@ -182,9 +182,48 @@ export class CompilationProject {
     sources: PreparedSource[];
     dependencies: { importer: string; specifier: string; id: string }[];
   } {
+    const relevant = new Set<string>();
+    const neighbors = new Map<string, Set<string>>();
+    const stack: string[] = [];
+    for (const [key, record] of this.#sources) {
+      if (
+        record.summary.macroImports > 0 ||
+        record.summary.assets.length > 0 ||
+        record.summary.lintComments.length > 0
+      ) {
+        relevant.add(key);
+        stack.push(key);
+      }
+      for (const resolution of record.resolutions) {
+        const target = sourceKey(resolution.id);
+        if (!this.#sources.has(target)) {
+          continue;
+        }
+        let fwd = neighbors.get(key);
+        if (!fwd) {
+          neighbors.set(key, (fwd = new Set()));
+        }
+        fwd.add(target);
+        let rev = neighbors.get(target);
+        if (!rev) {
+          neighbors.set(target, (rev = new Set()));
+        }
+        rev.add(key);
+      }
+    }
+    while (stack.length > 0) {
+      const current = stack.pop()!;
+      for (const next of neighbors.get(current) ?? []) {
+        if (!relevant.has(next)) {
+          relevant.add(next);
+          stack.push(next);
+        }
+      }
+    }
     const sources: PreparedSource[] = [];
     const dependencies: { importer: string; specifier: string; id: string }[] = [];
-    for (const record of this.#sources.values()) {
+    for (const key of relevant) {
+      const record = this.#sources.get(key)!;
       sources.push(record.source);
       const specByRange = new Map(
         record.summary.moduleSpecifiers.map((item) => [`${item.start}:${item.end}`, item.source]),
@@ -691,6 +730,15 @@ ${exports}`;
       }
       return checker;
     });
+    if (
+      this.#installed?.backend === backend &&
+      this.#installed.generation === this.#generation &&
+      sameFiles(this.#installed.inputs?.overlayFiles, inputs?.overlayFiles) &&
+      sameFiles(this.#installed.inputs?.ambientDeclarations, inputs?.ambientDeclarations) &&
+      requested.every((source) => this.#sources.has(sourceKey(source.resolverId)))
+    ) {
+      return requested;
+    }
     const all = new Map<string, TypeFactSource>();
     for (const [id, record] of this.#sources) {
       try {
@@ -742,26 +790,78 @@ ${exports}`;
     backend: TypeFactsBackend,
     sources: readonly TypeFactSource[],
     inputs?: SemanticInputs,
+    specifiers?: ReadonlySet<string>,
   ): Promise<ReadonlyMap<string, ReadonlyMap<string, string>>> {
     if (!backend.setProjectSources) {
-      return backend.resolveModules(sources, this.assets(), inputs);
+      const onlySpecifiers = specifiers
+        ? new Map(sources.map((source) => [source.resolverId, specifiers]))
+        : undefined;
+      return backend.resolveModules(sources, this.assets(), inputs, onlySpecifiers);
     }
     const requested = this.install(backend, sources, inputs);
-    const cache = this.#resolutions ?? new Map<string, ReadonlyMap<string, string>>();
-    const missing = requested.filter((source) => !cache.has(source.resolverId));
+    const cache =
+      this.#resolutions ??
+      new Map<string, { all: boolean; map: Map<string, string>; checked: Set<string> }>();
+    const missing: TypeFactSource[] = [];
+    const onlySpecifiers = specifiers ? new Map<string, Set<string>>() : undefined;
+    for (const source of requested) {
+      const entry = cache.get(source.resolverId);
+      if (entry?.all) {
+        continue;
+      }
+      if (specifiers) {
+        const needed = new Set<string>();
+        for (const spec of specifiers) {
+          if (!entry?.checked.has(spec)) {
+            needed.add(spec);
+          }
+        }
+        if (needed.size > 0) {
+          missing.push(source);
+          onlySpecifiers!.set(source.resolverId, needed);
+        }
+      } else {
+        missing.push(source);
+      }
+    }
     if (missing.length > 0) {
       const generation = this.#generation;
-      const resolved = await backend.resolveModules(missing, this.assets(), inputs);
+      const resolved = await backend.resolveModules(missing, this.assets(), inputs, onlySpecifiers);
       if (generation === this.#generation) {
         for (const source of missing) {
-          cache.set(source.resolverId, resolved.get(source.resolverId) ?? new Map());
+          let entry = cache.get(source.resolverId);
+          if (!entry) {
+            entry = { all: false, map: new Map(), checked: new Set() };
+            cache.set(source.resolverId, entry);
+          }
+          const found = resolved.get(source.resolverId);
+          if (found) {
+            for (const [spec, id] of found) {
+              entry.map.set(spec, id);
+            }
+          }
+          const asked = onlySpecifiers?.get(source.resolverId);
+          if (asked) {
+            for (const spec of asked) {
+              entry.checked.add(spec);
+            }
+          } else {
+            entry.all = true;
+          }
         }
         this.#resolutions = cache;
       } else {
         return resolved;
       }
     }
-    return cache;
+    const result = new Map<string, ReadonlyMap<string, string>>();
+    for (const source of requested) {
+      const entry = cache.get(source.resolverId);
+      if (entry) {
+        result.set(source.resolverId, entry.map);
+      }
+    }
+    return result;
   }
 
   /**

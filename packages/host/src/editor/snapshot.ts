@@ -40,7 +40,16 @@ export class EditorSnapshot {
   readonly #fixes: readonly (readonly BindingEdit[])[];
 
   /** Checker ASTs, stable aliases, and captured emission plans for the graph's sources. */
-  readonly #index: SourceIndex;
+  #index?: SourceIndex;
+  /** Deferred inputs for constructing `#index` when all sources have no Stillwind syntax. */
+  readonly #indexInit?: {
+    inputs: Pick<ModuleAnalysis, "sources" | "dependencies">;
+    session: NativeProjectSession;
+    moduleIds: string[];
+    cache: ConstructorParameters<typeof SourceIndex>[3];
+  };
+  /** True when cached scans prove none of the snapshot's sources use Stillwind macros or directives. */
+  readonly #hasNoStillwind: boolean;
 
   /** Native design system and effective lint policy captured during construction. */
   readonly #query: NativeEditorQuery;
@@ -148,12 +157,24 @@ export class EditorSnapshot {
         });
     this.#sources = inputs.sources;
     this.#fixes = cache ? graph.fixes : structuredClone(graph.fixes);
-    this.#index = new SourceIndex(
-      inputs,
-      session,
-      graph.modules.map((module) => module.moduleId),
-      cache,
-    );
+    this.#hasNoStillwind =
+      cache !== undefined &&
+      inputs.sources.length > 0 &&
+      inputs.sources.every((source) => {
+        const summary = cache.summary?.(source);
+        return (
+          summary !== undefined &&
+          summary.macroImports === 0 &&
+          summary.assets.length === 0 &&
+          summary.lintComments.length === 0
+        );
+      });
+    const moduleIds = graph.modules.map((module) => module.moduleId);
+    if (this.#hasNoStillwind) {
+      this.#indexInit = { inputs, session, moduleIds, cache };
+    } else {
+      this.#index = new SourceIndex(inputs, session, moduleIds, cache);
+    }
     // Plugin definitions added during compilation live in the session's latest loader.
     const activeLoader = pluginLoader(session) ?? loader;
     this.#query = cache ? (cache.query ??= activeLoader.editorQuery()) : activeLoader.editorQuery();
@@ -263,10 +284,10 @@ export class EditorSnapshot {
             )
           : [];
       result.edits =
-        request.kind === "sort" || this.#sortSeverity !== "off"
+        !this.#hasNoStillwind && (request.kind === "sort" || this.#sortSeverity !== "off")
           ? sortSource(
               source,
-              this.#index,
+              this.#ensureIndex(),
               this.#candidates,
               this.#sort,
               seed,
@@ -283,7 +304,7 @@ export class EditorSnapshot {
                       bytes(source.document.code, start),
                       bytes(source.document.code, end),
                       "prefer-sorted-utilities",
-                      this.#index.lintComments(source),
+                      this.#ensureIndex().lintComments(source),
                     ),
             )
           : seed;
@@ -295,14 +316,23 @@ export class EditorSnapshot {
   /**
    * Ensures preview CSS is rendered and constructs `SourceQueries` on first non-sorting query.
    */
+  #ensureIndex(): SourceIndex {
+    if (!this.#index) {
+      const { inputs, session, moduleIds, cache } = this.#indexInit!;
+      this.#index = new SourceIndex(inputs, session, moduleIds, cache);
+    }
+    return this.#index;
+  }
+
   #ensureQueries(): SourceQueries {
     if (!this.#queries) {
-      this.#index.previews.ensureRendered();
+      const index = this.#ensureIndex();
+      index.previews.ensureRendered();
       const { config, catalog, plugins } = this.#queryInit;
       const annotations = { ...config.preview };
-      const revision = fingerprint(JSON.stringify([this.#index.previews.revision, config]));
+      const revision = fingerprint(JSON.stringify([index.previews.revision, config]));
       this.#queries = new SourceQueries(
-        this.#index,
+        index,
         this.#query,
         this.#candidates,
         revision,
@@ -332,10 +362,13 @@ export class EditorSnapshot {
       return;
     }
 
-    const edits =
-      this.#sortSeverity === "off"
-        ? []
-        : sortSource(source, this.#index, this.#candidates, this.#sort);
+    if (this.#hasNoStillwind || this.#sortSeverity === "off") {
+      this.#reports.set(source.moduleId, []);
+      this.#sharedSortReports?.set(source.moduleId, []);
+      return;
+    }
+    const index = this.#ensureIndex();
+    const edits = sortSource(source, index, this.#candidates, this.#sort);
     const reports = this.#query.reportSortEdits(
       source.document.uri,
       source.document.code,
@@ -344,7 +377,7 @@ export class EditorSnapshot {
         end: bytes(source.document.code, edit.end),
         replacement: edit.newText,
       })),
-      this.#index.lintComments(source),
+      index.lintComments(source),
     );
     this.#reports.set(source.moduleId, reports);
     this.#sharedSortReports?.set(source.moduleId, reports);
