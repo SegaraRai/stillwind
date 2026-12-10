@@ -10,6 +10,43 @@ import ts from "typescript-6";
 import type { ModuleAnalysis } from "../../compilation/request.ts";
 import { projectionPoints } from "../../semantics/checker-source.ts";
 
+/** In-memory binder program over fixed sources, with the symbols that assignments change. */
+export interface BindingsProgram {
+  /** Parsed checker ASTs keyed by checker filename, with the text each was parsed from. */
+  files: Map<string, { text: string; ast: ts.SourceFile }>;
+  /** Binder for the files above. */
+  checker: ts.TypeChecker;
+  /** Symbols found in assignment or increment/decrement targets in any file of the program. */
+  mutated: Set<ts.Symbol>;
+}
+
+/**
+ * Scan results and a binder program that editor snapshots of one unchanged project revision
+ * share. Maps are keyed by full compiler module identity, and each entry records the text it
+ * was built from, so a changed text builds the entry again.
+ */
+export interface BindingsCache {
+  /** Asset ranges and `swlint-*` comments of each source, with its original buffer. */
+  scans: Map<
+    string,
+    { code: string; assets: Map<string, NativeAssetRecord>; lintComments: NativeLintComment[] }
+  >;
+  /** Projection points of each source, with its checker text. */
+  points: Map<string, { code: string; points: Map<number, number | null> }>;
+  /** Returns the scan summary that the project keeps for a source, or undefined. */
+  summary?: (source: PreparedSource) => NativeModuleSummary | undefined;
+  /** Returns the project's prepared sources and import links for building `program`. */
+  projectGraph?: () => {
+    sources: PreparedSource[];
+    dependencies: { importer: string; specifier: string; id: string }[];
+  };
+  /**
+   * Binder over the whole project graph. A binder uses it only when every one of its source
+   * texts matches.
+   */
+  program?: BindingsProgram;
+}
+
 /**
  * Resolves declaration identities and original ranges in a fixed source graph.
  */
@@ -53,27 +90,7 @@ export class SourceBindings {
   constructor(
     graph: Pick<ModuleAnalysis, "sources" | "dependencies">,
     session: NativeProjectSession,
-    cache?: {
-      scans: Map<
-        string,
-        {
-          code: string;
-          assets: Map<string, NativeAssetRecord>;
-          lintComments: NativeLintComment[];
-        }
-      >;
-      points: Map<string, { code: string; points: Map<number, number | null> }>;
-      summary?: (source: PreparedSource) => NativeModuleSummary | undefined;
-      projectGraph?: () => {
-        sources: PreparedSource[];
-        dependencies: { importer: string; specifier: string; id: string }[];
-      };
-      program?: {
-        files: Map<string, { text: string; ast: ts.SourceFile }>;
-        checker: ts.TypeChecker;
-        mutated: Set<ts.Symbol>;
-      };
-    },
+    cache?: BindingsCache,
   ) {
     for (const source of graph.sources) {
       const text = source.kind === "direct" ? source.document.code : source.projection.code;
@@ -486,11 +503,7 @@ export function walk(node: ts.Node, visit: (node: ts.Node) => void): void {
 function buildBindingsProgram(
   sources: readonly PreparedSource[],
   dependencies: readonly { importer: string; specifier: string; id?: string }[],
-): {
-  files: Map<string, { text: string; ast: ts.SourceFile }>;
-  checker: ts.TypeChecker;
-  mutated: Set<ts.Symbol>;
-} {
+): BindingsProgram {
   const files = new Map<string, { text: string; ast: ts.SourceFile; source: PreparedSource }>();
   const byResolverId = new Map<string, string>();
   for (const source of sources) {

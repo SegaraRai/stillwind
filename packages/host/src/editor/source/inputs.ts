@@ -2,8 +2,6 @@ import type {
   NativeAssetRecord,
   NativeCandidateContext,
   NativeLintComment,
-  NativeModuleEditor,
-  NativeModuleSummary,
   NativeProjectSession,
 } from "@stillwind/native";
 import type { PreparedSource } from "@stillwind/projection";
@@ -11,7 +9,7 @@ import ts from "typescript-6";
 
 import type { ModuleAnalysis } from "../../compilation/request.ts";
 import { GeneratedPreviews, type PreviewSite } from "../previews.ts";
-import { SourceBindings, walk } from "./bindings.ts";
+import { SourceBindings, walk, type BindingsCache } from "./bindings.ts";
 import { decodeLiteral, type UtilityLiteral } from "./literal.ts";
 import { classifyInput, type InputOrder } from "./order.ts";
 
@@ -23,6 +21,23 @@ export interface StyleInputContainer {
   source: PreparedSource;
   /** Checker AST node. Use `SourceIndex.range` to obtain original document coordinates. */
   node: ts.ArrayLiteralExpression | ts.CallExpression | ts.ObjectLiteralExpression;
+}
+
+/**
+ * Shared editor state that {@link SourceIndex} reads and fills, in addition to the binder state.
+ * Passing a cache also defers CSS preview rendering until a query needs it.
+ */
+export interface SourceIndexCache extends BindingsCache {
+  /** Literals and containers indexed per module, with the original buffer and checker AST. */
+  indexed?: Map<
+    string,
+    {
+      code: string;
+      ast: ts.SourceFile;
+      literals: UtilityLiteral[];
+      containers: StyleInputContainer[];
+    }
+  >;
 }
 
 /**
@@ -61,49 +76,9 @@ export class SourceIndex {
     graph: Pick<ModuleAnalysis, "sources" | "dependencies">,
     session: NativeProjectSession,
     modules: readonly string[],
-    cache?: {
-      previews: Map<
-        string,
-        {
-          code: string;
-          codeFingerprint: string;
-          editor: NativeModuleEditor;
-          revision: string;
-          sites: readonly PreviewSite[];
-          rendered: boolean;
-        }
-      >;
-      scans: Map<
-        string,
-        {
-          code: string;
-          assets: Map<string, NativeAssetRecord>;
-          lintComments: NativeLintComment[];
-        }
-      >;
-      points: Map<string, { code: string; points: Map<number, number | null> }>;
-      summary?: (source: PreparedSource) => NativeModuleSummary | undefined;
-      projectGraph?: () => {
-        sources: PreparedSource[];
-        dependencies: { importer: string; specifier: string; id: string }[];
-      };
-      program?: {
-        files: Map<string, { text: string; ast: ts.SourceFile }>;
-        checker: ts.TypeChecker;
-        mutated: Set<ts.Symbol>;
-      };
-      indexed?: Map<
-        string,
-        {
-          code: string;
-          ast: ts.SourceFile;
-          literals: UtilityLiteral[];
-          containers: StyleInputContainer[];
-        }
-      >;
-    },
+    cache?: SourceIndexCache,
   ) {
-    this.previews = new GeneratedPreviews(graph, session, modules, cache?.previews, !cache);
+    this.previews = new GeneratedPreviews(graph, session, modules, !cache);
     this.#bindings = new SourceBindings(graph, session, cache);
 
     for (const { source, ast } of this.#bindings.files.values()) {

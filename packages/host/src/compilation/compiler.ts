@@ -209,9 +209,13 @@ async function compileGraph(
     let projectOutput = await tracePhase("native-compile", typedSources.length, () =>
       compileWithPlugins(session, () => session.compile(typedSources, producer), PLUGIN_ROUNDS),
     );
-    const loaderAfter = pluginLoader(session);
     if (analysis && cachedDeps) {
-      if (loaderAfter !== loaderBefore) {
+      const entryOutput = projectOutput.modules.find(
+        (module) => module.moduleId === entrySource.moduleId,
+      );
+      // Plugin rounds can define new utilities, which change dependency outputs that
+      // were compiled with the earlier loader.
+      if (!entryOutput || pluginLoader(session) !== loaderBefore) {
         projectOutput = await tracePhase("native-compile", typedSources.length, () =>
           compileWithPlugins(
             session,
@@ -219,13 +223,12 @@ async function compileGraph(
             PLUGIN_ROUNDS,
           ),
         );
-      } else if (projectOutput.modules.length === 1) {
-        const entryMod = projectOutput.modules[0];
+      } else {
         projectOutput = {
           modules: typedSources.map((source) =>
-            source.moduleId === entryMod.moduleId
-              ? entryMod
-              : (cachedDeps.get(source.moduleId) ?? entryMod),
+            source.moduleId === entrySource.moduleId
+              ? entryOutput
+              : cachedDeps.get(source.moduleId)!,
           ),
         };
       }

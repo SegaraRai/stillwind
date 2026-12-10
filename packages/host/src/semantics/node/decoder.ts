@@ -25,6 +25,12 @@ type DecodedType =
       kind: "nonAsset" | "unbranded" | "unverified";
     };
 
+/**
+ * Property names of the unique-symbol brands that {@link AssetTypeDecoder.register} discovers,
+ * such as `__@refIdentity@123`.
+ */
+const brandName = /^__@(?:ref|keyframes|viewTransition|storedVariant)Identity@/;
+
 /** Types whose values cannot be Stillwind assets. */
 const primitiveTypeFlags =
   TypeFlags.StringLike |
@@ -130,7 +136,10 @@ export class AssetTypeDecoder {
   readonly #brands = new Map<string, IdentityId["kind"]>();
   /** Registered producer call types, used to detect object types that may hold a widened asset. */
   readonly #producers: Type[] = [];
-  /** Deferred producer loaders materialized only when checking widened unbranded object types. */
+  /**
+   * Deferred producer loaders. Checks of widened object types and of unknown brand properties
+   * register them before they read `#producers`, `#modules`, or `#brands`.
+   */
   readonly #lazyProducers: (() => readonly Type[])[] = [];
 
   /**
@@ -278,7 +287,13 @@ export class AssetTypeDecoder {
         identityType = this.#checker.getTypeOfSymbol(style);
       } else {
         for (const brand of this.#allProperties(constituent)) {
-          const candidateKind = this.#brands.get(brand.name);
+          let candidateKind = this.#brands.get(brand.name);
+          if (!candidateKind && this.#lazyProducers.length > 0 && brandName.test(brand.name)) {
+            // Only registered producers reveal the brands of their module, so a deferred
+            // producer can be the only source of this brand.
+            this.#materializeProducers();
+            candidateKind = this.#brands.get(brand.name);
+          }
           if (!candidateKind) {
             continue;
           }

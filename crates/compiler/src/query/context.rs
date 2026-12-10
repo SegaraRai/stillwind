@@ -16,10 +16,11 @@ use stillwind_source::Fingerprint;
 use super::canonical::{CanonicalIndex, CanonicalPreview};
 use crate::CompilerOptions;
 
-/// Resolved inputs and temporary candidate previews for one evaluation scope.
-/// Cross-module canonical preview cache shared by queries in one snapshot.
+/// Canonical previews keyed by raw candidate, shared by the queries of one design
+/// system snapshot. `None` records a candidate without a preview.
 pub(super) type SharedPreviewCache = Arc<Mutex<HashMap<LeanStr, Option<Arc<CanonicalPreview>>>>>;
 
+/// Resolved inputs and temporary candidate previews for one evaluation scope.
 #[derive(Clone, Debug)]
 pub(super) struct QueryContext {
     /// Immutable definitions and sources used by this evaluation.

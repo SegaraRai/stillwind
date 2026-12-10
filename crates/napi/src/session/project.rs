@@ -122,6 +122,9 @@ impl NativeProjectSession {
     /// callbacks for later queries. Host callbacks run in the current Node-API
     /// environment during capture. This operation does not publish or replace project
     /// artifacts.
+    ///
+    /// When `render_previews` is `false`, captures record sites and input contexts but
+    /// no CSS previews. A missing value renders previews.
     #[napi]
     #[allow(clippy::needless_pass_by_value)] // Node-API supplies owned strings.
     pub fn editor_modules(
@@ -619,12 +622,13 @@ impl NativeProjectSession {
         }
         let mut transaction = self.session.clone();
         let analyses = self.analyze_sources(&mut transaction, &sources)?;
+        let mut modules = Vec::new();
         let mut attempted = Vec::new();
         // Modules whose stored analysis still applies, with no output built yet.
         let mut unchanged = Vec::new();
-        // Modules updated in this transaction, recording any immediate compilation diagnostics.
-        let mut updated = Vec::new();
-        let mut has_failures = false;
+        let diagnostic_sources = transaction
+            .diagnostic_sources()
+            .map_err(|error| Error::from_reason(error.to_string()))?;
         for module_analysis in ModuleAnalysis::validate_composition_batch(&analyses) {
             let module_id = module_analysis.module_id.clone();
             let source = module_analysis.source.clone();
@@ -635,47 +639,24 @@ impl NativeProjectSession {
             }
             let update = transaction.update_module(module_analysis.clone());
             attempted.push(module_analysis);
-            if !update.diagnostics.is_empty() {
-                has_failures = true;
-            }
-            updated.push((module_id, source, update.diagnostics));
+            let result = if update.diagnostics.is_empty() {
+                transaction
+                    .artifacts()
+                    .get(&module_id)
+                    .map_or_default(|artifact| transaction.linked_output(artifact))
+            } else {
+                CompileResult {
+                    diagnostics: update.diagnostics,
+                    lint_settings: self.session.options().lint_settings(),
+                    ..CompileResult::default()
+                }
+            };
+            let (output, batch) = binding_output_with_batch(result, &source, &diagnostic_sources)?;
+            transaction.publish_diagnostic_batch(module_id.clone(), batch);
+            modules.push(ProjectModuleOutput::new(module_id, output));
         }
-        let mut modules = Vec::new();
-        if !has_failures && Self::refresh_batches_since(&mut transaction, Some(&self.session))? {
-            has_failures = true;
-        }
-        if has_failures {
-            let diagnostic_sources = transaction
-                .diagnostic_sources()
-                .map_err(|error| Error::from_reason(error.to_string()))?;
-            for (module_id, source, diagnostics) in updated {
-                let result = if diagnostics.is_empty() {
-                    transaction
-                        .artifacts()
-                        .get(&module_id)
-                        .map_or_default(|artifact| transaction.linked_output(artifact))
-                } else {
-                    CompileResult {
-                        diagnostics,
-                        lint_settings: self.session.options().lint_settings(),
-                        ..CompileResult::default()
-                    }
-                };
-                let (output, batch) =
-                    binding_output_with_batch(result, &source, &diagnostic_sources)?;
-                transaction.publish_diagnostic_batch(module_id.clone(), batch);
-                modules.push(ProjectModuleOutput::new(module_id, output));
-            }
-            modules.extend(Self::linked_outputs(
-                &transaction,
-                unchanged,
-                &diagnostic_sources,
-            )?);
-            self.session.reject_updates(attempted);
-            self.session.retain_attempted_sources(&transaction);
-            self.session.retain_attempted_diagnostics(&transaction);
-            Self::refresh_batches(&mut self.session)?;
-        } else {
+        if modules.iter().all(|module| module.diagnostics.is_empty()) {
+            Self::refresh_batches_since(&mut transaction, Some(&self.session))?;
             let final_sources = transaction
                 .diagnostic_sources()
                 .map_err(|error| Error::from_reason(error.to_string()))?;
@@ -690,6 +671,16 @@ impl NativeProjectSession {
                 .collect();
             modules = Self::linked_outputs(&transaction, selected, &final_sources)?;
             self.session = transaction;
+        } else {
+            modules.extend(Self::linked_outputs(
+                &transaction,
+                unchanged,
+                &diagnostic_sources,
+            )?);
+            self.session.reject_updates(attempted);
+            self.session.retain_attempted_sources(&transaction);
+            self.session.retain_attempted_diagnostics(&transaction);
+            Self::refresh_batches(&mut self.session)?;
         }
         Ok(ProjectBindingOutput { modules })
     }
@@ -878,8 +869,7 @@ impl NativeProjectSession {
     /// Returns an error when a required source snapshot or diagnostic span cannot be
     /// resolved, or source pruning fails. Batches published before an error remain.
     fn refresh_batches(session: &mut ProjectSession) -> napi::Result<()> {
-        let _ = Self::refresh_batches_since(session, None)?;
-        Ok(())
+        Self::refresh_batches_since(session, None)
     }
 
     /// Updates diagnostic batches like [`Self::refresh_batches`], skipping modules that
@@ -897,7 +887,7 @@ impl NativeProjectSession {
     fn refresh_batches_since(
         session: &mut ProjectSession,
         previous: Option<&ProjectSession>,
-    ) -> napi::Result<bool> {
+    ) -> napi::Result<()> {
         let reported = |module: &ModuleId, analysis: &ModuleAnalysis| {
             previous.is_some_and(|previous| {
                 previous
@@ -934,17 +924,13 @@ impl NativeProjectSession {
         let diagnostic_sources = session
             .diagnostic_sources()
             .map_err(|error| Error::from_reason(error.to_string()))?;
-        let mut has_diagnostics = false;
         for (module, source, result) in refreshed {
-            let (output, batch) = binding_output_with_batch(result, &source, &diagnostic_sources)?;
-            if !output.diagnostics.is_empty() {
-                has_diagnostics = true;
-            }
+            let (_, batch) = binding_output_with_batch(result, &source, &diagnostic_sources)?;
             session.publish_diagnostic_batch(module, batch);
         }
         session
             .prune_sources()
             .map_err(|error| Error::from_reason(error.to_string()))?;
-        Ok(has_diagnostics)
+        Ok(())
     }
 }

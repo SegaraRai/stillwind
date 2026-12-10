@@ -8,12 +8,8 @@ import {
   fingerprint,
   type BindingEdit,
   type BindingReport,
-  type NativeAssetRecord,
   type NativeDesignSystemLoader,
   type NativeEditorQuery,
-  type NativeLintComment,
-  type NativeModuleEditor,
-  type NativeModuleSummary,
   type NativeProjectSession,
 } from "@stillwind/native";
 import type { PreparedSource } from "@stillwind/projection";
@@ -23,11 +19,23 @@ import type { ModuleAnalysis } from "../compilation/request.ts";
 import type { PluginRuntime } from "../css/plugins/runtime.ts";
 import { pluginLoader } from "../css/plugins/session.ts";
 import { CandidateQueries } from "./candidates.ts";
-import type { PreviewSite } from "./previews.ts";
 import { editorResult, type EditorEdit, type EditorRequest, type EditorResult } from "./request.ts";
 import { sortSource } from "./sort.ts";
-import { SourceIndex } from "./source/inputs.ts";
+import { SourceIndex, type SourceIndexCache } from "./source/inputs.ts";
 import { SourceQueries } from "./source/query.ts";
+
+/**
+ * Editor state shared by the snapshots of one unchanged project revision and design-system
+ * loader. The owner must replace it when either changes.
+ */
+export interface EditorSnapshotCache extends SourceIndexCache {
+  /** Editor query of the active loader, created by the first snapshot. */
+  query?: NativeEditorQuery;
+  /** Candidate queries over `query`, created by the first snapshot. */
+  candidates?: CandidateQueries;
+  /** Sorting reports keyed by full compiler module identity, including empty results. */
+  sortReports?: Map<string, BindingReport[]>;
+}
 
 /**
  * Runs source editor requests and sorting diagnostics against captured compiler output.
@@ -46,7 +54,7 @@ export class EditorSnapshot {
     inputs: Pick<ModuleAnalysis, "sources" | "dependencies">;
     session: NativeProjectSession;
     moduleIds: string[];
-    cache: ConstructorParameters<typeof SourceIndex>[3];
+    cache: EditorSnapshotCache;
   };
   /** True when cached scans prove none of the snapshot's sources use Stillwind macros or directives. */
   readonly #hasNoStillwind: boolean;
@@ -101,50 +109,7 @@ export class EditorSnapshot {
     },
     catalog: readonly string[] = [],
     plugins?: PluginRuntime,
-    cache?: {
-      previews: Map<
-        string,
-        {
-          code: string;
-          codeFingerprint: string;
-          editor: NativeModuleEditor;
-          revision: string;
-          sites: readonly PreviewSite[];
-          rendered: boolean;
-        }
-      >;
-      scans: Map<
-        string,
-        {
-          code: string;
-          assets: Map<string, NativeAssetRecord>;
-          lintComments: NativeLintComment[];
-        }
-      >;
-      points: Map<string, { code: string; points: Map<number, number | null> }>;
-      summary?: (source: PreparedSource) => NativeModuleSummary | undefined;
-      projectGraph?: () => {
-        sources: PreparedSource[];
-        dependencies: { importer: string; specifier: string; id: string }[];
-      };
-      program?: {
-        files: Map<string, { text: string; ast: import("typescript-6").SourceFile }>;
-        checker: import("typescript-6").TypeChecker;
-        mutated: Set<import("typescript-6").Symbol>;
-      };
-      indexed?: Map<
-        string,
-        {
-          code: string;
-          ast: import("typescript-6").SourceFile;
-          literals: import("./source/literal.ts").UtilityLiteral[];
-          containers: import("./source/inputs.ts").StyleInputContainer[];
-        }
-      >;
-      query?: NativeEditorQuery;
-      candidates?: CandidateQueries;
-      sortReports?: Map<string, BindingReport[]>;
-    },
+    cache?: EditorSnapshotCache,
   ) {
     const inputs = cache
       ? {
@@ -170,7 +135,7 @@ export class EditorSnapshot {
         );
       });
     const moduleIds = graph.modules.map((module) => module.moduleId);
-    if (this.#hasNoStillwind) {
+    if (cache && this.#hasNoStillwind) {
       this.#indexInit = { inputs, session, moduleIds, cache };
     } else {
       this.#index = new SourceIndex(inputs, session, moduleIds, cache);

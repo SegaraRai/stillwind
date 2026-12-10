@@ -1,5 +1,5 @@
 import type { NativeAssetRecord, NativeTypeFact } from "@stillwind/native";
-import type { Node } from "tsrs/ast";
+import type { Node, StringLiteral } from "tsrs/ast";
 import {
   isCallExpression,
   isExportDeclaration,
@@ -201,7 +201,7 @@ export class TypeScriptFactsService implements TypeFactsBackend {
       }
       const resolutions = result.get(mapping.source.resolverId) ?? new Map<string, string>();
       result.set(mapping.source.resolverId, resolutions);
-      const specifiers: Node[] = [];
+      const specifiers: StringLiteral[] = [];
       for (const node of file.statements ?? []) {
         if (
           (isImportDeclaration(node) || isExportDeclaration(node)) &&
@@ -214,7 +214,7 @@ export class TypeScriptFactsService implements TypeFactsBackend {
       const wanted = onlySpecifiers?.get(mapping.source.resolverId);
       for (const specifier of specifiers) {
         const key = `${specifier.getStart(file)}:${specifier.end}`;
-        const authored = mapping.moduleSpecifiers.get(key) ?? (specifier as { text: string }).text;
+        const authored = mapping.moduleSpecifiers.get(key) ?? specifier.text;
         if (wanted && !wanted.has(authored)) {
           continue;
         }
@@ -460,7 +460,7 @@ export class TypeScriptFactsService implements TypeFactsBackend {
           stmt.moduleSpecifier &&
           isStringLiteral(stmt.moduleSpecifier)
         ) {
-          const spec = (stmt.moduleSpecifier as { text: string }).text;
+          const spec = stmt.moduleSpecifier.text;
           if (!seenImports.has(spec)) {
             seenImports.add(spec);
             hasNewImport = true;

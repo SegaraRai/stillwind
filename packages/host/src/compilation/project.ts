@@ -336,6 +336,11 @@ export class CompilationProject {
 
   /**
    * Finds a compiled module output cached for the same session and active design-system loader.
+   *
+   * @param session - Session that compiled the output.
+   * @param loader - Design-system loader that the session used.
+   * @param moduleId - Full compiler module identity.
+   * @returns A copy that the caller may change, or undefined when no clean output is kept.
    */
   compiledOutput(
     session: NativeProjectSession,
@@ -348,11 +353,17 @@ export class CompilationProject {
     if (this.#compiledOutputs?.session !== session || this.#compiledOutputs.loader !== loader) {
       return undefined;
     }
-    return this.#compiledOutputs.outputs.get(moduleId);
+    const output = this.#compiledOutputs.outputs.get(moduleId);
+    return output && structuredClone(output);
   }
 
   /**
-   * Stores a clean compiled module output for reuse by later analyses in the same fixed-source revision.
+   * Stores a copy of a clean compiled module output for reuse by later analyses in the same
+   * fixed-source revision. Outputs with diagnostics are not kept.
+   *
+   * @param session - Session that compiled the output.
+   * @param loader - Design-system loader that the session used.
+   * @param output - Output before analysis records its reports. Later changes do not affect the copy.
    */
   retainCompiledOutput(
     session: NativeProjectSession,
@@ -365,7 +376,7 @@ export class CompilationProject {
     if (this.#compiledOutputs?.session !== session || this.#compiledOutputs.loader !== loader) {
       this.#compiledOutputs = { session, loader, outputs: new Map() };
     }
-    this.#compiledOutputs.outputs.set(output.moduleId, output);
+    this.#compiledOutputs.outputs.set(output.moduleId, structuredClone(output));
   }
 
   /**

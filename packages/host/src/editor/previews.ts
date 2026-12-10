@@ -45,30 +45,16 @@ export interface GeneratedPreview {
 export class GeneratedPreviews {
   /** Fingerprint of original buffers, capture revisions, and resolved graph dependencies. */
   #revision = "";
-  /** Whether site CSS previews have been rendered for this capture. */
-  #rendered: boolean;
-  /** Deferred capture inputs used to upgrade unrendered captures on first preview query. */
-  #upgrade?: {
+
+  /**
+   * Inputs for capturing the batch again with CSS previews. Present only while the current
+   * captures have no rendered CSS.
+   */
+  #deferred?: {
     graph: Pick<ModuleAnalysis, "sources" | "dependencies">;
     session: NativeProjectSession;
     modules: readonly string[];
-    cache?: Map<
-      string,
-      {
-        code: string;
-        codeFingerprint: string;
-        editor: NativeModuleEditor;
-        revision: string;
-        sites: readonly PreviewSite[];
-        rendered: boolean;
-      }
-    >;
   };
-
-  /** Fingerprint of original buffers, capture revisions, and resolved graph dependencies. */
-  get revision(): string {
-    return this.#revision;
-  }
 
   /** Captures and original UTF-16 sites, keyed by full compiler module identity. */
   readonly #modules = new Map<
@@ -92,111 +78,64 @@ export class GeneratedPreviews {
    * @param session - Session whose analyses for modules match the supplied buffers. Captures remain
    * usable after later session updates. Published sites are readonly.
    * @param modules - Module IDs successfully compiled from these buffers. Other retained analyses are skipped.
+   * @param renderPreviews - False captures sites and input contexts without CSS. Call
+   * {@link ensureRendered} before reading previews or the revision.
    * @throws If a captured UTF-8 range is invalid for its original buffer.
    */
   constructor(
     graph: Pick<ModuleAnalysis, "sources" | "dependencies">,
     session: NativeProjectSession,
     modules: readonly string[],
-    cache?: Map<
-      string,
-      {
-        code: string;
-        codeFingerprint: string;
-        editor: NativeModuleEditor;
-        revision: string;
-        sites: readonly PreviewSite[];
-        rendered: boolean;
-      }
-    >,
     renderPreviews = true,
   ) {
-    this.#rendered = renderPreviews;
     if (!renderPreviews) {
-      this.#upgrade = { graph, session, modules, cache };
+      this.#deferred = { graph, session, modules };
     }
-    this.#populate(graph, session, modules, cache, renderPreviews);
+    this.#capture(graph, session, modules, renderPreviews);
+  }
+
+  /** Fingerprint of original buffers, capture revisions, and resolved graph dependencies. */
+  get revision(): string {
+    return this.#revision;
   }
 
   /**
-   * Ensures CSS previews have been rendered for every module in this capture before answering
-   * hover, completion, color, or preview queries.
+   * Captures the whole batch again with CSS previews when the constructor skipped them. The new
+   * captures replace every module, so all sites share one name table.
+   *
+   * @throws If a captured UTF-8 range is invalid for its original buffer.
    */
   ensureRendered(): void {
-    if (this.#rendered || !this.#upgrade) {
+    if (!this.#deferred) {
       return;
     }
-    const { graph, session, modules, cache } = this.#upgrade;
-    this.#rendered = true;
-    this.#upgrade = undefined;
+    const { graph, session, modules } = this.#deferred;
+    this.#deferred = undefined;
     this.#modules.clear();
     this.#declarations.clear();
-    this.#populate(graph, session, modules, cache, true);
+    this.#capture(graph, session, modules, true);
   }
 
   /**
-   * Populates captured module editors and sites, reusing matching cache entries when available.
+   * Captures `modules` in one batch and records their sites and declarations.
+   *
+   * @throws If a captured UTF-8 range is invalid for its original buffer.
    */
-  #populate(
+  #capture(
     graph: Pick<ModuleAnalysis, "sources" | "dependencies">,
     session: NativeProjectSession,
     modules: readonly string[],
-    cache:
-      | Map<
-          string,
-          {
-            code: string;
-            codeFingerprint: string;
-            editor: NativeModuleEditor;
-            revision: string;
-            sites: readonly PreviewSite[];
-            rendered: boolean;
-          }
-        >
-      | undefined,
     renderPreviews: boolean,
   ): void {
     const revisions: string[] = [];
-    const sourceById = new Map(graph.sources.map((source) => [source.moduleId, source]));
-    const missing: string[] = [];
-    for (const moduleId of modules) {
-      const source = sourceById.get(moduleId);
-      const cached = cache?.get(moduleId);
-      if (
-        !cached ||
-        !source ||
-        cached.code !== source.document.code ||
-        (renderPreviews && !cached.rendered)
-      ) {
-        missing.push(moduleId);
-      }
-    }
-    const captures = missing.length
-      ? new Map(
-          session
-            .editorModules(missing, renderPreviews)
-            .map((editor) => [editor.moduleId(), editor]),
-        )
-      : new Map<string, NativeModuleEditor>();
+    const captures = new Map(
+      session
+        .editorModules([...modules], renderPreviews)
+        .map((editor) => [editor.moduleId(), editor]),
+    );
     for (const source of graph.sources) {
-      const cached = cache?.get(source.moduleId);
-      if (cached && cached.code === source.document.code && (!renderPreviews || cached.rendered)) {
-        revisions.push(source.moduleId, cached.codeFingerprint, cached.revision);
-        this.#modules.set(source.moduleId, {
-          editor: cached.editor,
-          sites: cached.sites,
-        });
-        for (const { native } of cached.sites) {
-          if (native.identity) {
-            this.#declarations.set(identityKey(native.identity), native);
-          }
-        }
-        continue;
-      }
       const editor = captures.get(source.moduleId);
-      const codeFingerprint = fingerprint(source.document.code);
-      const editorRevision = editor?.revision() ?? "";
-      revisions.push(source.moduleId, codeFingerprint, editorRevision);
+      revisions.push(source.moduleId, fingerprint(source.document.code), editor?.revision() ?? "");
       if (!editor) {
         continue;
       }
@@ -209,14 +148,6 @@ export class GeneratedPreviews {
       this.#modules.set(source.moduleId, {
         editor,
         sites,
-      });
-      cache?.set(source.moduleId, {
-        code: source.document.code,
-        codeFingerprint,
-        editor,
-        revision: editorRevision,
-        sites,
-        rendered: renderPreviews,
       });
       for (const { native } of sites) {
         if (native.identity) {
