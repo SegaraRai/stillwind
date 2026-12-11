@@ -1,5 +1,12 @@
 # @stillwind/plugin-iconify
 
+## 0.15.1
+
+### Patch Changes
+
+- Updated dependencies:
+  - @stillwind/config@0.15.1
+
 ## 0.15.0
 
 ### Patch Changes

@@ -1,5 +1,16 @@
 # @stillwind/analysis
 
+## 0.15.1
+
+### Patch Changes
+
+- `stillwind lint` and `stillwind fmt` finish sooner, especially in projects with many source files. The analysis reuses import resolutions, type-checker results, and editor previews between the files of one run, and renders previews only for requests that show them. Loading a CSS graph with `@plugin` statements or a Tailwind CSS configuration is also faster, which shortens builds, development server startup, and the first editor analysis. Diagnostics, fixes, and formatting output are unchanged.
+
+- Updated dependencies:
+  - @stillwind/config@0.15.1
+  - @stillwind/host@0.15.1
+  - @stillwind/native@0.15.1
+
 ## 0.15.0
 
 ### Patch Changes

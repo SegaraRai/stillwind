@@ -9,6 +9,10 @@
   dir: packages/analysis
   intents:
     - parallel-project-analysis
+"@stillwind/analysis@0.15.1":
+  dir: packages/analysis
+  intents:
+    - faster-lint-and-fmt
 "@stillwind/analysis@0.7.0":
   dir: packages/analysis
   intents:
@@ -38,6 +42,10 @@
     - ref-marker-hover
     - variant-preview-edge-cases
     - variant-preview-placeholder
+"@stillwind/cli@0.15.1":
+  dir: packages/cli
+  intents:
+    - faster-lint-and-fmt
 "@stillwind/cli@0.2.0":
   dir: packages/cli
   intents:
@@ -144,6 +152,10 @@
     - split-part-layers
     - split-route-selection
     - vite-batched-checker-sources
+"@stillwind/integration@0.15.1":
+  dir: packages/integration
+  intents:
+    - faster-lint-and-fmt
 "@stillwind/integration@0.5.0":
   dir: packages/integration
   intents:
@@ -214,6 +226,10 @@
     - stylesheet-catalog-input
     - variant-preview-edge-cases
     - variant-preview-placeholder
+"@stillwind/language-server@0.15.1":
+  dir: packages/language-server
+  intents:
+    - faster-lint-and-fmt
 "@stillwind/language-server@0.5.0":
   dir: packages/language-server
   intents:
