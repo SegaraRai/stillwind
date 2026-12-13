@@ -33,7 +33,7 @@ export interface BindingsCache {
     { code: string; assets: Map<string, NativeAssetRecord>; lintComments: NativeLintComment[] }
   >;
   /** Projection points of each source, with its checker text. */
-  points: Map<string, { code: string; points: Map<number, number | null> }>;
+  points: Map<string, ProjectionPoints>;
   /** Returns the scan summary that the project keeps for a source, or undefined. */
   summary?: (source: PreparedSource) => NativeModuleSummary | undefined;
   /** Returns the project's prepared sources and import links for building `program`. */
@@ -44,6 +44,38 @@ export interface BindingsCache {
    * stable aliases.
    */
   program?: BindingsProgram;
+}
+
+/** Projection points of one source, with the checker text that they were collected from. */
+export interface ProjectionPoints {
+  /** Checker text of the source. */
+  code: string;
+  /** Generated UTF-16 positions mapped to original positions. Null marks conflicting origins. */
+  points: Map<number, number | null>;
+  /** Anchor index over `points`, built on the first range lookup that needs an anchor. */
+  anchors?: ProjectionAnchors;
+}
+
+/**
+ * Projection points with an unambiguous origin, ordered by generated position, with the extent
+ * over which each point's generated text equals the original text.
+ */
+interface ProjectionAnchors {
+  /** Generated text that the extents were measured against. */
+  generated: string;
+  /** Original text that the extents were measured against. */
+  original: string;
+  /** Generated UTF-16 positions in ascending order. */
+  positions: Int32Array;
+  /** Original UTF-16 position of each entry in `positions`. */
+  originals: Int32Array;
+  /**
+   * Exclusive generated end of the text that matches the original text from each anchor.
+   * A node that starts after an anchor maps through it only when the node ends at or before this end.
+   */
+  reach: Float64Array;
+  /** Largest `reach` value among the anchor at each index and all anchors before it. */
+  reachMax: Float64Array;
 }
 
 /**
@@ -70,8 +102,8 @@ export class SourceBindings {
   /** Resolved producers and cached misses for nodes in the captured checker ASTs. */
   readonly #nodeAssets = new WeakMap<ts.Node, NativeAssetRecord | undefined>();
 
-  /** Generated UTF-16 positions mapped to original positions. Null marks conflicting origins. */
-  readonly #points = new Map<string, Map<number, number | null>>();
+  /** Projection points of each source, keyed by module identity. */
+  readonly #points = new Map<string, ProjectionPoints>();
 
   /** Binder over the in-memory files and the graph's resolved import dependencies. */
   readonly #checker: ts.TypeChecker;
@@ -97,11 +129,11 @@ export class SourceBindings {
       const text = source.kind === "direct" ? source.document.code : source.projection.code;
       const cachedPoints = cache?.points.get(source.moduleId);
       if (cachedPoints && cachedPoints.code === text) {
-        this.#points.set(source.moduleId, cachedPoints.points);
+        this.#points.set(source.moduleId, cachedPoints);
       } else {
-        const points = projectionPoints(source);
-        this.#points.set(source.moduleId, points);
-        cache?.points.set(source.moduleId, { code: text, points });
+        const entry: ProjectionPoints = { code: text, points: projectionPoints(source) };
+        this.#points.set(source.moduleId, entry);
+        cache?.points.set(source.moduleId, entry);
       }
       const cachedScan = cache?.scans.get(source.moduleId);
       if (cachedScan && cachedScan.code === source.document.code) {
@@ -241,22 +273,37 @@ export class SourceBindings {
     if (source.kind === "direct") {
       return [start, end];
     }
-    const points = this.#points.get(source.moduleId)!;
-    const exact = points.get(start);
-    const anchors =
-      exact === undefined
-        ? [...points]
-            .filter(([position, original]) => position <= start && original !== null)
-            .sort((a, b) => b[0] - a[0])
-        : [[start, exact] as const];
-    for (const [position, original] of anchors) {
-      if (original === null || original === undefined) {
-        continue;
+    const entry = this.#points.get(source.moduleId)!;
+    const exact = entry.points.get(start);
+    if (exact !== undefined) {
+      if (exact === null) {
+        return undefined;
       }
-      const offset = original + start - position;
-      if (
-        source.document.code.slice(original, offset + end - start) === ast.text.slice(position, end)
-      ) {
+      return source.document.code.slice(exact, exact + end - start) === ast.text.slice(start, end)
+        ? [exact, exact + end - start]
+        : undefined;
+    }
+    if (entry.anchors?.original !== source.document.code || entry.anchors.generated !== ast.text) {
+      entry.anchors = projectionAnchors(entry.points, ast.text, source.document.code);
+    }
+    const { positions, originals, reach, reachMax } = entry.anchors;
+    // Selects the last anchor at or before `start`.
+    let low = 0;
+    let high = positions.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (positions[middle]! <= start) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    if (low === 0 || reachMax[low - 1]! < end) {
+      return undefined;
+    }
+    for (let index = low - 1; index >= 0; index--) {
+      if (reach[index]! >= end) {
+        const offset = originals[index]! + start - positions[index]!;
         return [offset, offset + end - start];
       }
     }
@@ -496,6 +543,53 @@ function checkerName(name: string): string {
 export function walk(node: ts.Node, visit: (node: ts.Node) => void): void {
   visit(node);
   ts.forEachChild(node, (child) => walk(child, visit));
+}
+
+/**
+ * Orders the unambiguous projection points and measures how far each one maps text exactly.
+ *
+ * @param points - Generated UTF-16 positions mapped to original positions or to null.
+ * @param generated - Checker text that the generated positions index.
+ * @param original - Document text that the original positions index.
+ * @returns Anchors that answer each range lookup with a binary search instead of text slices
+ * whose total length grows with the number of points.
+ */
+function projectionAnchors(
+  points: Map<number, number | null>,
+  generated: string,
+  original: string,
+): ProjectionAnchors {
+  const entries = [...points]
+    .filter((entry): entry is [number, number] => entry[1] !== null)
+    .sort((a, b) => a[0] - b[0]);
+  const positions = Int32Array.from(entries, (entry) => entry[0]);
+  const originals = Int32Array.from(entries, (entry) => entry[1]);
+  const reach = new Float64Array(entries.length);
+  const reachMax = new Float64Array(entries.length);
+  for (let index = entries.length - 1; index >= 0; index--) {
+    const position = positions[index]!;
+    const origin = originals[index]!;
+    let length = 0;
+    const next = index + 1 < entries.length ? index + 1 : -1;
+    // Adjacent anchors with the same displacement share their matching text, so the extent of
+    // the next anchor continues this one when the text between them also matches.
+    const gap = next < 0 ? 0 : positions[next]! - position;
+    const shared = next >= 0 && originals[next]! - origin === gap;
+    const limit = shared ? gap : Infinity;
+    while (
+      length < limit &&
+      position + length < generated.length &&
+      origin + length < original.length &&
+      generated.charCodeAt(position + length) === original.charCodeAt(origin + length)
+    ) {
+      length++;
+    }
+    reach[index] = shared && length === gap ? reach[next]! : position + length;
+  }
+  for (let index = 0; index < entries.length; index++) {
+    reachMax[index] = Math.max(reach[index]!, index > 0 ? reachMax[index - 1]! : -Infinity);
+  }
+  return { generated, original, positions, originals, reach, reachMax };
 }
 
 /**
