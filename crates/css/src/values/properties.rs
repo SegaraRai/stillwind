@@ -9,13 +9,15 @@
 //! Property names are not part of the public `--value([type])` grammar: this module
 //! backs named value domains that the registry maps to properties.
 
+use std::borrow::Cow;
+
 use cssparser::Token;
 use lean_string::{LeanStr, ToLeanStr};
 use lightningcss::properties::{Property, PropertyId};
 use lightningcss::stylesheet::ParserOptions;
 use lightningcss::traits::Parse;
 use lightningcss::values::length::{Length, LengthPercentage};
-use lightningcss::values::percentage::NumberOrPercentage;
+use lightningcss::values::percentage::{NumberOrPercentage, Percentage};
 use lightningcss::values::position::Position;
 
 use super::domain::is_css_wide_keyword;
@@ -177,11 +179,19 @@ impl CssProperty {
     ///
     /// CSS-wide keywords are accepted before the grammar runs. A value Lightning CSS
     /// parses as unparsed or custom is a rejection, never a pass-through.
+    ///
+    /// `anchor()` and `anchor-size()` calls are accepted where the Webref syntax of
+    /// the property allows them, also inside math functions. Lightning CSS does not
+    /// parse them, so each valid call is replaced by a length before the grammar runs.
     #[must_use]
     pub fn accepts(&self, value: &str) -> bool {
         if is_css_wide_keyword(value) {
             return true;
         }
+        let Some(value) = substitute_anchor_functions(self.name(), value) else {
+            return false;
+        };
+        let value = value.as_ref();
         match self.grammar {
             CssPropertyGrammar::LightningCss => lightning_css_accepts(self.name(), value),
             CssPropertyGrammar::Columns => columns_value(value),
@@ -341,6 +351,178 @@ pub(super) fn custom_ident(value: &str) -> bool {
         })
 }
 
+/// A CSS Anchor Positioning function that Lightning CSS does not parse.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum AnchorFunction {
+    /// `anchor()`, which Webref writes as the `<anchor()>` term.
+    Anchor,
+    /// `anchor-size()`, which Webref writes as the `<anchor-size()>` term.
+    AnchorSize,
+}
+
+impl AnchorFunction {
+    /// The function name, including the opening parenthesis.
+    const fn prefix(self) -> &'static str {
+        match self {
+            Self::Anchor => "anchor(",
+            Self::AnchorSize => "anchor-size(",
+        }
+    }
+
+    /// The Webref syntax term that allows the function in a property value.
+    const fn syntax_term(self) -> &'static str {
+        match self {
+            Self::Anchor => "<anchor()>",
+            Self::AnchorSize => "<anchor-size()>",
+        }
+    }
+}
+
+/// Replaces every `anchor()` and `anchor-size()` call in `value` with `0px`.
+///
+/// Returns the value unchanged when it has no such call. Returns `None` when a call is
+/// not allowed by the Webref syntax of `property`, has unbalanced parentheses, or has
+/// invalid arguments. A replaced value still needs the grammar of the property, which
+/// rejects, for example, a call that is not a whole component value.
+fn substitute_anchor_functions<'a>(property: &str, value: &'a str) -> Option<Cow<'a, str>> {
+    let Some((start, function)) = find_anchor_function(value) else {
+        return Some(Cow::Borrowed(value));
+    };
+    if !syntax_allows(property, function.syntax_term(), 4) {
+        return None;
+    }
+    let open = start + function.prefix().len() - 1;
+    let close = matching_parenthesis(value, open)?;
+    if !anchor_arguments(property, function, &value[open + 1..close]) {
+        return None;
+    }
+    let rest = substitute_anchor_functions(property, &value[close + 1..])?;
+    Some(Cow::Owned(format!("{}0px{rest}", &value[..start])))
+}
+
+/// Finds the first `anchor(` or `anchor-size(` that starts an identifier, ignoring
+/// ASCII case, and returns its byte offset.
+fn find_anchor_function(value: &str) -> Option<(usize, AnchorFunction)> {
+    let bytes = value.as_bytes();
+    (0..bytes.len()).find_map(|start| {
+        let starts_identifier = start == 0 || {
+            let previous = bytes[start - 1];
+            !(previous.is_ascii_alphanumeric()
+                || matches!(previous, b'-' | b'_')
+                || previous >= 0x80)
+        };
+        if !starts_identifier {
+            return None;
+        }
+        [AnchorFunction::AnchorSize, AnchorFunction::Anchor]
+            .into_iter()
+            .find(|function| {
+                bytes[start..]
+                    .get(..function.prefix().len())
+                    .is_some_and(|candidate| {
+                        candidate.eq_ignore_ascii_case(function.prefix().as_bytes())
+                    })
+            })
+            .map(|function| (start, function))
+    })
+}
+
+/// Returns the byte offset of the `)` that closes the `(` at `open`.
+fn matching_parenthesis(value: &str, open: usize) -> Option<usize> {
+    let mut depth = 0_usize;
+    for (offset, byte) in value.bytes().enumerate().skip(open) {
+        match byte {
+            b'(' => depth += 1,
+            b')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(offset);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// True when the Webref syntax of `property` contains `term`, directly or through a
+/// `<'property'>` reference up to `depth` levels deep, such as `margin` through
+/// `<'margin-top'>`.
+fn syntax_allows(property: &str, term: &str, depth: u8) -> bool {
+    let Some(webref) = webref_property(property) else {
+        return false;
+    };
+    webref.syntax.contains(term)
+        || (depth > 0
+            && webref.syntax.split("<'").skip(1).any(|reference| {
+                reference
+                    .split_once("'>")
+                    .is_some_and(|(name, _)| syntax_allows(name, term, depth - 1))
+            }))
+}
+
+/// Validates the arguments of an anchor function call.
+///
+/// The grammars are `anchor( <anchor-name>? && <anchor-side>, <length-percentage>? )`
+/// and `anchor-size( [ <anchor-name> || <anchor-size> ]? , <length-percentage>? )`. The
+/// fallback may contain further anchor function calls that `property` allows.
+fn anchor_arguments(property: &str, function: AnchorFunction, arguments: &str) -> bool {
+    const SIDES: &[&str] = &[
+        "inside",
+        "outside",
+        "top",
+        "left",
+        "right",
+        "bottom",
+        "start",
+        "end",
+        "self-start",
+        "self-end",
+        "center",
+    ];
+    const SIZES: &[&str] = &[
+        "width",
+        "height",
+        "block",
+        "inline",
+        "self-block",
+        "self-inline",
+    ];
+
+    let parts = split_top_level(arguments, |token| matches!(token, Token::Comma));
+    let (reference, fallback) = match parts.as_slice() {
+        [reference] => (*reference, None),
+        [reference, fallback] => (*reference, Some(*fallback)),
+        _ => return false,
+    };
+    let fallback_valid = fallback.is_none_or(|fallback| {
+        substitute_anchor_functions(property, fallback)
+            .is_some_and(|fallback| LengthPercentage::parse_string(fallback.trim()).is_ok())
+    });
+    let words = reference.split_whitespace().collect::<Vec<_>>();
+    let names = words.iter().filter(|word| dashed_ident(word)).count();
+    let keywords = words
+        .iter()
+        .filter(|word| !dashed_ident(word))
+        .collect::<Vec<_>>();
+    let is = |list: &[&str], word: &str| {
+        list.iter()
+            .any(|keyword| word.eq_ignore_ascii_case(keyword))
+    };
+    let reference_valid = names <= 1
+        && match function {
+            AnchorFunction::Anchor => {
+                matches!(keywords.as_slice(), [side] if is(SIDES, side) || Percentage::parse_string(side).is_ok())
+            }
+            AnchorFunction::AnchorSize => {
+                matches!(keywords.as_slice(), [] | [_])
+                    && keywords.iter().all(|size| is(SIZES, size))
+                    && !(words.is_empty() && fallback.is_some())
+            }
+        };
+    fallback_valid && reference_valid
+}
+
 /// Validates a whitespace-separated list of dashed idents, additionally allowing the
 /// given keyword (for example `none`).
 ///
@@ -471,6 +653,40 @@ mod tests {
         assert!(!domain("position-area").accepts("middle middle"));
         assert!(domain("position-try-fallbacks").accepts("--fallback, flip-block"));
         assert!(!domain("position-try-fallbacks").accepts("fallback"));
+    }
+
+    #[test]
+    fn accepts_anchor_functions_where_the_property_syntax_allows_them() {
+        let domain = |name| CssProperty::from_name(name).unwrap();
+
+        for (property, value) in [
+            ("width", "anchor-size(width)"),
+            ("width", "anchor-size()"),
+            ("max-inline-size", "anchor-size(--card self-inline, 10rem)"),
+            ("height", "calc(anchor-size(height) - 2px)"),
+            ("margin", "anchor-size(width) 1px"),
+            ("margin-left", "ANCHOR-SIZE(inline)"),
+            ("top", "anchor(bottom)"),
+            ("inset", "anchor(--card top) auto"),
+            ("left", "anchor(50%, anchor(right, 4px))"),
+            ("left", "calc(anchor(right) + 4px)"),
+        ] {
+            assert!(domain(property).accepts(value), "{property}: {value}");
+        }
+        for (property, value) in [
+            ("width", "anchor(left)"),
+            ("padding-left", "anchor-size(width)"),
+            ("width", "anchor-size(width height)"),
+            ("width", "anchor-size(, 10px)"),
+            ("width", "anchor-size(width, red)"),
+            ("width", "anchor-size(width"),
+            ("width", "anchor-size(width) anchor-size(height)"),
+            ("top", "anchor(--card)"),
+            ("top", "anchor(top bottom)"),
+            ("top", "my-anchor(top)"),
+        ] {
+            assert!(!domain(property).accepts(value), "{property}: {value}");
+        }
     }
 
     #[test]

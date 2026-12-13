@@ -305,6 +305,31 @@ fn arbitrary_percentages_follow_the_grammar_of_the_target_property() {
 }
 
 #[test]
+fn arbitrary_anchor_functions_follow_the_grammar_of_the_target_property() {
+    let options = CompilerOptions::default();
+    let incompatible = |utilities: &str| {
+        let (_, result) = compile_utilities(utilities, &options);
+        result
+            .lint_findings
+            .iter()
+            .any(|finding| finding.kind() == LintKind::IncompatiblePropertyValue)
+    };
+    for utilities in [
+        "w-[anchor-size(width)]",
+        "size-[anchor-size(width)]",
+        "max-h-[calc(anchor-size(height)_-_1rem)]",
+        "ms-[anchor-size(inline)]",
+        "top-[anchor(bottom)]",
+        "inset-x-[anchor(--card_left)]",
+    ] {
+        assert!(!incompatible(utilities), "{utilities}");
+    }
+    for utilities in ["w-[anchor(left)]", "p-[anchor-size(width)]"] {
+        assert!(incompatible(utilities), "{utilities}");
+    }
+}
+
+#[test]
 fn untyped_values_are_reported_by_what_rejects_them() {
     let options = CompilerOptions::default();
     let messages = |utilities: &str| {
