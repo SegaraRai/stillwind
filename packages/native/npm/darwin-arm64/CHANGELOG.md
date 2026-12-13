@@ -1,5 +1,7 @@
 # @stillwind/native-darwin-arm64
 
+## 0.15.2
+
 ## 0.15.1
 
 ## 0.15.0

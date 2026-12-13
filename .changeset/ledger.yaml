@@ -46,6 +46,12 @@
   dir: packages/cli
   intents:
     - faster-lint-and-fmt
+"@stillwind/cli@0.15.2":
+  dir: packages/cli
+  intents:
+    - anchor-functions-in-property-values
+    - faster-projected-source-ranges
+    - unverified-range-reports
 "@stillwind/cli@0.2.0":
   dir: packages/cli
   intents:
@@ -156,6 +162,11 @@
   dir: packages/integration
   intents:
     - faster-lint-and-fmt
+"@stillwind/integration@0.15.2":
+  dir: packages/integration
+  intents:
+    - server-environment-dependency-scan
+    - unverified-range-reports
 "@stillwind/integration@0.5.0":
   dir: packages/integration
   intents:
@@ -230,6 +241,10 @@
   dir: packages/language-server
   intents:
     - faster-lint-and-fmt
+"@stillwind/language-server@0.15.2":
+  dir: packages/language-server
+  intents:
+    - faster-projected-source-ranges
 "@stillwind/language-server@0.5.0":
   dir: packages/language-server
   intents:
@@ -398,6 +413,10 @@ stillwind@0.15.0:
     - recipe-base-field
     - shared-stylesheet-manifest
     - style-input-recovery-messages
+stillwind@0.15.2:
+  dir: packages/core
+  intents:
+    - anchor-functions-in-property-values
 stillwind@0.2.0:
   dir: packages/core
   intents:

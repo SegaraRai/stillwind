@@ -1,5 +1,19 @@
 # @stillwind/integration
 
+## 0.15.2
+
+### Patch Changes
+
+- The Vite integration no longer blocks server-side rendering in a development server when a server environment scans its dependencies, such as the `ssr` environment of a SvelteKit 3 application with `optimizeDeps` discovery enabled. Previously, every server-rendered request timed out after 60 seconds. While the dependency scan of an environment is running, Stillwind now loads the design system without blocking the start of the environment, and the first transform waits for it.
+
+- `stillwind check` and `stillwind lint` report a value that cannot be analyzed only once, as an execution failure of the file that contains the value. Previously, every file that imported the component repeated the failure. The failure now shows the line and column of the value instead of a byte range. When the value has the general `StyleResult` type, such as a component prop that receives the styles of its caller, the message suggests typing the prop as `StyleProps` and passing `style.forward(prop)`.
+
+- Updated dependencies:
+  - @stillwind/config@0.15.2
+  - @stillwind/host@0.15.2
+  - @stillwind/native@0.15.2
+  - stillwind@0.15.2
+
 ## 0.15.1
 
 ### Patch Changes
