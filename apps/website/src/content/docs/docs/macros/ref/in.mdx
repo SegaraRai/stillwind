@@ -27,7 +27,9 @@ export const text = style({ [trigger("hover").in(card)]: "text-blue-600" });
 ## Inputs
 
 The receiver is a [ref condition](/docs/macros/ref/condition), such as
-`trigger("hover")` or `trigger()`. The argument is one of these:
+`trigger("hover")` or `trigger()`. You can also call `.in()` on the ref itself:
+`trigger.in(card)` is short for `trigger().in(card)`. The argument is one of
+these:
 
 | Argument               | The scope element                           |
 | ---------------------- | ------------------------------------------- |
