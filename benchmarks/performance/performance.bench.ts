@@ -14,6 +14,7 @@ import { expect, inject, test, vi, type BenchRunOptions } from "vite-plus/test";
 
 import { createVitePlugins, stillwind } from "../../packages/integration/src/vite/plugin.ts";
 import { createViteProject } from "../../packages/integration/src/vite/project.ts";
+import { transformOptions } from "../../packages/integration/tests/vite/hook-options.ts";
 import { canonicalLoader, canonicalPalette, canonicalSource } from "../compiler/canonical-cases.ts";
 import { canonicalCases, canonicalMixedGroup } from "../compiler/canonical-inputs.ts";
 import { assertBudget, budgets } from "./budgets.ts";
@@ -283,6 +284,7 @@ for (const count of sizes) {
               host as unknown as ThisParameterType<typeof hook>,
               source.replace("'flex'", ++edit % 2 ? "'block'" : "'flex'"),
               moduleFile(root, 0),
+              transformOptions(moduleFile(root, 0)),
             );
             if (!output) {
               expect.fail("Edited producer must produce JavaScript");
@@ -411,7 +413,7 @@ for (const count of sizes) {
         addWatchFile: (file: string) => server.watcher.add(file),
         warn: (message: string) => expect.fail(message),
       } as unknown as ThisParameterType<typeof hook>;
-      await hook.call(host, source, moduleFile(root, 0));
+      await hook.call(host, source, moduleFile(root, 0), transformOptions(moduleFile(root, 0)));
       let edit = 0;
       const result = await context
         .bench("transform-to-css", { async: true }, async () => {
@@ -419,6 +421,7 @@ for (const count of sizes) {
             host,
             source.replace("'flex'", ++edit % 2 ? "'block'" : "'flex'"),
             moduleFile(root, 0),
+            transformOptions(moduleFile(root, 0)),
           );
         })
         .run(options);

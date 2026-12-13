@@ -570,16 +570,14 @@ export class SourceQueries {
     source: PreparedSource,
     node: ts.Node,
   ): { preview: GeneratedPreview; range: readonly [number, number] } | undefined {
-    if (
-      !(
-        ts.isBinaryExpression(node) ||
-        ts.isConditionalExpression(node) ||
-        ts.isElementAccessExpression(node) ||
-        ts.isArrayLiteralExpression(node) ||
-        ts.isObjectLiteralExpression(node) ||
-        ts.isPropertyAssignment(node)
-      )
-    ) {
+    if (!(
+      ts.isBinaryExpression(node) ||
+      ts.isConditionalExpression(node) ||
+      ts.isElementAccessExpression(node) ||
+      ts.isArrayLiteralExpression(node) ||
+      ts.isObjectLiteralExpression(node) ||
+      ts.isPropertyAssignment(node)
+    )) {
       return undefined;
     }
     if (

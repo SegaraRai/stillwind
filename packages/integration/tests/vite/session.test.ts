@@ -6,6 +6,8 @@ import { stillwind } from "@stillwind/integration/vite";
 import { createServer, resolveConfig } from "vite";
 import { expect, test } from "vite-plus/test";
 
+import { loadOptions, transformOptions } from "./hook-options.ts";
+
 test("query modules retain independent CSS and deletion removes all derivatives of a file", async () => {
   const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
   const root = mkdtempSync(path.join(repositoryRoot, ".test-session-"));
@@ -55,9 +57,19 @@ test("query modules retain independent CSS and deletion removes all derivatives 
     const code = (utility: string) =>
       `import {style} from 'stillwind/react'; export const props = style('${utility}');`;
     writeFileSync(file, code("first"));
-    await transform.call(context, code("first"), file);
-    await transform.call(context, code("second"), file + "?variant=a");
-    await transform.call(context, code("third"), file + "?variant=b");
+    await transform.call(context, code("first"), file, transformOptions(file));
+    await transform.call(
+      context,
+      code("second"),
+      file + "?variant=a",
+      transformOptions(file + "?variant=a"),
+    );
+    await transform.call(
+      context,
+      code("third"),
+      file + "?variant=b",
+      transformOptions(file + "?variant=b"),
+    );
     const address = server.httpServer!.address();
     if (!address || typeof address === "string") {
       expect.fail("expected HTTP address");
@@ -73,7 +85,12 @@ test("query modules retain independent CSS and deletion removes all derivatives 
     }
     const omitted = await fetch(`${origin}/__stillwind/style.css?module=other.tsx`);
     expect(await omitted.text()).not.toMatch(/width: (13|17|19)px/);
-    await transform.call(context, "export const props = {};", file + "?variant=a");
+    await transform.call(
+      context,
+      "export const props = {};",
+      file + "?variant=a",
+      transformOptions(file + "?variant=a"),
+    );
     const current = await (await fetch(`${origin}/__stillwind/style.css`)).text();
     expect(current).not.toContain("width: 17px");
     expect(current).toContain("width: 13px");
@@ -138,6 +155,7 @@ test("Vite refreshes imported CSS, retains a failed reload and discards removed 
       } as unknown as ThisParameterType<typeof transform>,
       source,
       sourcePath,
+      transformOptions(sourcePath),
     );
     if (!(typeof transformed === "object" && transformed?.code?.toString().includes("className"))) {
       expect.fail(
@@ -155,10 +173,16 @@ test("Vite refreshes imported CSS, retains a failed reload and discards removed 
         server.environments.client.pluginContainer.resolveId(specifier, importer),
       addWatchFile: () => {},
     } as unknown as ThisParameterType<typeof load>;
-    const before = await load.call(context, "\0stillwind:snapshot.css");
+    const before = await load.call(
+      context,
+      "\0stillwind:snapshot.css",
+      loadOptions("\0stillwind:snapshot.css"),
+    );
     // Fresh stylesheet requests observe edits even when this environment has no HMR connection.
     writeFileSync(tokens, "@theme { --color-brand: blue; }");
-    expect(await load.call(context, "\0stillwind:snapshot.css")).not.toStrictEqual(before);
+    expect(
+      await load.call(context, "\0stillwind:snapshot.css", loadOptions("\0stillwind:snapshot.css")),
+    ).not.toStrictEqual(before);
     const hot = development.hotUpdate;
     if (typeof hot !== "function") {
       expect.fail("expected HMR hook");
@@ -180,7 +204,11 @@ test("Vite refreshes imported CSS, retains a failed reload and discards removed 
         type: "update",
       },
     );
-    const after = await load.call(context, "\0stillwind:snapshot.css");
+    const after = await load.call(
+      context,
+      "\0stillwind:snapshot.css",
+      loadOptions("\0stillwind:snapshot.css"),
+    );
     if (!(after && typeof after === "object" && after.map)) {
       expect.fail('Unexpected value: after && typeof after === "object" && after.map');
     }
@@ -193,10 +221,16 @@ test("Vite refreshes imported CSS, retains a failed reload and discards removed 
       } as unknown as ThisParameterType<typeof hot>,
       { ...hotContext, type: "update" },
     );
-    expect(await load.call(context, "\0stillwind:snapshot.css")).toStrictEqual(after);
+    expect(
+      await load.call(context, "\0stillwind:snapshot.css", loadOptions("\0stillwind:snapshot.css")),
+    ).toStrictEqual(after);
     writeFileSync(css, ".base { color: green; } @stillwind-slot utilities;");
     rmSync(tokens);
-    const withoutImport = await load.call(context, "\0stillwind:snapshot.css");
+    const withoutImport = await load.call(
+      context,
+      "\0stillwind:snapshot.css",
+      loadOptions("\0stillwind:snapshot.css"),
+    );
     expect(withoutImport).not.toStrictEqual(after);
     expect(typeof withoutImport === "string" ? withoutImport : withoutImport?.code).toContain(
       "green",
@@ -506,6 +540,7 @@ test("client and SSR resolve and reload independent CSS snapshots", async () => 
         } as unknown as ThisParameterType<typeof transform>,
         source,
         sourcePath,
+        transformOptions(sourcePath),
       );
     };
     const outputs = await Promise.all([compile(client), compile(ssr)]);
@@ -624,6 +659,7 @@ test("hot updates skip JavaScript only when the producer output matches an older
         } as unknown as ThisParameterType<typeof transform>,
         source,
         file,
+        transformOptions(file),
       );
     const update = (source: string) =>
       hot.call(

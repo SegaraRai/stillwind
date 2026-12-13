@@ -11,8 +11,8 @@ test("variant snippets preserve string contexts and group prefixes", async () =>
     "'nth-'",
     "`nth-`",
     '{ "hover:": "nth-" }',
-    '"[&[data-label=\\\"x\\\"]]:nth-"',
-    '"[&[data-label=\\\"[]\\\"]]:nth-"',
+    '"[&[data-label=\\"x\\"]]:nth-"',
+    '"[&[data-label=\\"[]\\"]]:nth-"',
   ]) {
     const source = `import { style } from "stillwind/react"; const value = style(${input});`;
     const current = project(source, {}, css);

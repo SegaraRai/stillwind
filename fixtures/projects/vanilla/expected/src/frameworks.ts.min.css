@@ -5,5 +5,5 @@
 .sw_g6run,
 .sw_vjkdq,
 .sw_pbuwh {
-  padding: calc(var(--spacing)*4);
+  padding: calc(var(--spacing) * 4);
 }

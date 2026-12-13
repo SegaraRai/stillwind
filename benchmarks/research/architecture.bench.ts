@@ -12,6 +12,7 @@ import { build, createServer } from "vite";
 import { expect, test, vi, type BenchRunOptions } from "vite-plus/test";
 
 import { stillwind } from "../../packages/integration/src/vite/plugin.ts";
+import { transformOptions } from "../../packages/integration/tests/vite/hook-options.ts";
 
 declare module "vite-plus/test" {
   interface TaskMeta {
@@ -336,7 +337,12 @@ for (const [count, calls, name, css, watching] of [
       } as unknown as ThisParameterType<typeof transform>;
       const preloadStart = performance.now();
       for (const source of input) {
-        await transform.call(context, source.document.code, path.join(root, source.moduleId));
+        await transform.call(
+          context,
+          source.document.code,
+          path.join(root, source.moduleId),
+          transformOptions(path.join(root, source.moduleId)),
+        );
       }
       task.meta.input = {
         modules: count,
@@ -358,6 +364,7 @@ for (const [count, calls, name, css, watching] of [
           context,
           input[0].document.code.replace("'flex'", ++edit % 2 ? "'block'" : "'flex'"),
           path.join(root, input[0].moduleId),
+          transformOptions(path.join(root, input[0].moduleId)),
         );
       }).run(options);
       expect(result).toHaveProperty("code");
@@ -431,6 +438,7 @@ test("vite/watch-event/1000/8-calls/full-registry", async ({ bench, task }) => {
         context,
         source.document.code,
         path.join(root, source.moduleId).replaceAll("\\", "/"),
+        transformOptions(path.join(root, source.moduleId).replaceAll("\\", "/")),
       );
     }
     await environment.transformRequest("/" + input[0].moduleId);
@@ -640,7 +648,7 @@ for (const files of [100, 1000]) {
         } as unknown as ThisParameterType<typeof transform>;
         const code = sources(1)[0].document.code;
         const id = path.join(root, "module.ts");
-        await transform.call(context, code, id);
+        await transform.call(context, code, id, transformOptions(id));
         let edit = 0;
         let result!: Awaited<ReturnType<typeof transform>>;
         await bench("edit-and-publish", { async: true }, async () => {
@@ -648,6 +656,7 @@ for (const files of [100, 1000]) {
             context,
             code.replace("'flex'", ++edit % 2 ? "'block'" : "'flex'"),
             id,
+            transformOptions(id),
           );
         }).run(options);
         expect(result).toHaveProperty("code");

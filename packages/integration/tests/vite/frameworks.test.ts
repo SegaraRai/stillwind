@@ -6,6 +6,8 @@ import { stillwind } from "@stillwind/integration/vite";
 import { createServer } from "vite";
 import { expect, test } from "vite-plus/test";
 
+import { loadOptions, transformOptions } from "./hook-options.ts";
+
 test("raw SFC transforms retain stable producer registrations and replace linked CSS", async () => {
   const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
   const root = mkdtempSync(path.join(repositoryRoot, ".test-session-"));
@@ -35,13 +37,11 @@ test("raw SFC transforms retain stable producer registrations and replace linked
         typeof plugin.transform === "function" ? plugin.transform : plugin.transform?.handler,
       load = plugin.load,
       resolveId = plugin.resolveId;
-    if (
-      !(
-        typeof transform === "function" &&
-        typeof load === "function" &&
-        typeof resolveId === "function"
-      )
-    ) {
+    if (!(
+      typeof transform === "function" &&
+      typeof load === "function" &&
+      typeof resolveId === "function"
+    )) {
       expect.fail(
         'Unexpected value: typeof transform === "function" &&\n        typeof load === "function" &&\n        typeof resolveId === "function"',
       );
@@ -67,6 +67,7 @@ test("raw SFC transforms retain stable producer registrations and replace linked
       context,
       typeOnly,
       path.join(root, "Types.vue"),
+      transformOptions(path.join(root, "Types.vue")),
     );
     if (!(untouched && typeof untouched === "object" && "code" in untouched)) {
       expect.fail(
@@ -77,12 +78,20 @@ test("raw SFC transforms retain stable producer registrations and replace linked
     for (const [extension, source] of Object.entries(sources)) {
       const id = path.join(root, `Component.${extension}`);
       writeFileSync(id, source);
-      expect(await transform!.call(context, source, `${id}?type=script`)).toBe(undefined);
+      expect(
+        await transform!.call(
+          context,
+          source,
+          `${id}?type=script`,
+          transformOptions(`${id}?type=script`),
+        ),
+      ).toBe(undefined);
       for (const color of ["red", "blue", "red"]) {
         const output: unknown = await transform!.call(
           context,
           source.replace("'red'", `'${color}'`),
           id,
+          transformOptions(id),
         );
         if (!(output && typeof output === "object" && "code" in output)) {
           expect.fail('Unexpected value: output && typeof output === "object" && "code" in output');
@@ -96,7 +105,11 @@ test("raw SFC transforms retain stable producer registrations and replace linked
           expect(producer).toBe(carriers.at(-1));
         }
         carriers.push(producer!);
-        const loaded: unknown = await load!.call(context, "\0stillwind:snapshot.css");
+        const loaded: unknown = await load!.call(
+          context,
+          "\0stillwind:snapshot.css",
+          loadOptions("\0stillwind:snapshot.css"),
+        );
         if (!(loaded && typeof loaded === "object" && "code" in loaded)) {
           expect.fail('Unexpected value: loaded && typeof loaded === "object" && "code" in loaded');
         }

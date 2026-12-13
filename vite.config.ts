@@ -47,6 +47,9 @@ export default defineConfig(({ mode }) => ({
       ],
       "no-var": "error",
       "prefer-const": "error",
+      // `void value;` marks values that compile-only type contracts declare as used, and
+      // evaluates a property getter in the playground sandbox. Neither discards a call result.
+      "typescript/no-meaningless-void-operator": "off",
     },
   },
   test: {

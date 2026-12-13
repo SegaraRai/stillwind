@@ -21,14 +21,12 @@ for (const name of ["prettier-plugin-svelte", "prettier-plugin-astro"] as const)
     const plugin = (await import(name)) as Plugin;
     Object.assign(bases, plugin.parsers);
   } catch (error) {
-    if (
-      !(
-        error instanceof Error &&
-        "code" in error &&
-        error.code === "ERR_MODULE_NOT_FOUND" &&
-        error.message.includes(`'${name}'`)
-      )
-    ) {
+    if (!(
+      error instanceof Error &&
+      "code" in error &&
+      error.code === "ERR_MODULE_NOT_FOUND" &&
+      error.message.includes(`'${name}'`)
+    )) {
       throw error;
     }
   }

@@ -2,7 +2,7 @@
   display: block;
 }
 .sw_6rv3c {
-  padding: calc(var(--spacing)*4);
+  padding: calc(var(--spacing) * 4);
 }
 @media (hover) {
   .sw_wma4y:hover {

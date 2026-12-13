@@ -98,15 +98,20 @@ export function transformHooks(
        *
        * @param code - Source after earlier transforms in the configured order.
        * @param id - Full Vite identity, including queries that select distinct source.
+       * @param hookOptions - Vite transform options, forwarded when a cached virtual module is reloaded.
        * @returns Compiler output, a reloaded virtual module, or undefined when no transformed source is needed.
        * @throws If a projection cannot resolve or pass access checks, or compilation or publication fails.
        */
-      async handler(code, id) {
+      async handler(code, id, hookOptions) {
         const name = this.environment?.name;
         if (cachedVirtualModules.get(name ?? "client")?.delete(id)) {
           const load = virtualModules.load;
           if (typeof load === "function") {
-            return load.call(this, id);
+            return load.call(this, id, {
+              rawId: hookOptions.rawId,
+              attributes: hookOptions.attributes,
+              ssr: hookOptions.ssr,
+            });
           }
         }
         if (isAuthoredStylesheet(id)) {

@@ -250,7 +250,7 @@
     container: sw-c-menu-mg4fw/inline-size;
   }
   .sw_nefwu {
-    padding-inline: calc(var(--spacing)*2);
+    padding-inline: calc(var(--spacing) * 2);
   }
   @media (hover) {
     .sw_vqac8:is(:where(.sw_menu_mg4fw):has(:where(.sw_trigger_ga2g3):hover) *) {

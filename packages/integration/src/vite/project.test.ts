@@ -7,6 +7,7 @@ import type { StillwindPlugin } from "@stillwind/config";
 import { createServer, type ResolvedConfig } from "vite";
 import { afterEach, describe, expect, onTestFinished, test, vi } from "vite-plus/test";
 
+import { transformOptions } from "../../tests/vite/hook-options.ts";
 import { createVitePlugins } from "./plugin.ts";
 import { createViteProject } from "./project.ts";
 
@@ -552,6 +553,7 @@ async function createWatchedProject(
         context(environment) as unknown as ThisParameterType<typeof transform.handler>,
         "import { style } from 'stillwind/react'; export const props = style('paint');" + suffix,
         path.join(root, "producer.ts"),
+        transformOptions(path.join(root, "producer.ts")),
       );
       await project.publications(environment);
       return result;
