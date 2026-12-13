@@ -1,5 +1,20 @@
 # @stillwind/cli
 
+## 0.15.2
+
+### Patch Changes
+
+- `incompatible-property-value` now accepts `anchor()` and `anchor-size()` in arbitrary values where CSS Anchor Positioning allows them, also inside math functions. For example, `w-[anchor-size(width)]`, `ms-[anchor-size(inline)]`, `top-[anchor(bottom)]`, and `max-h-[calc(anchor-size(height)_-_1rem)]` are no longer reported. `anchor()` is accepted in inset properties, and `anchor-size()` in sizing, inset, and margin properties. Other properties, such as `padding`, still report these functions, and so do calls with invalid arguments.
+
+- `stillwind check`, `stillwind fmt`, and the language server analyze component files such as Svelte, Vue, and Astro files much faster. Before this change, the time to map source positions grew with the square of the file's projection size. In one SvelteKit project with 155 files, `stillwind check` went from about 80 seconds to about 13 seconds.
+
+- `stillwind check` and `stillwind lint` report a value that cannot be analyzed only once, as an execution failure of the file that contains the value. Previously, every file that imported the component repeated the failure. The failure now shows the line and column of the value instead of a byte range. When the value has the general `StyleResult` type, such as a component prop that receives the styles of its caller, the message suggests typing the prop as `StyleProps` and passing `style.forward(prop)`.
+
+- Updated dependencies:
+  - @stillwind/analysis@0.15.2
+  - @stillwind/language-server@0.15.2
+  - @stillwind/native@0.15.2
+
 ## 0.15.1
 
 ### Patch Changes
