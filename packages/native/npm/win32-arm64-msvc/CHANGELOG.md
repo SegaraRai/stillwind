@@ -1,5 +1,7 @@
 # @stillwind/native-win32-arm64-msvc
 
+## 0.15.3
+
 ## 0.15.2
 
 ## 0.15.1
