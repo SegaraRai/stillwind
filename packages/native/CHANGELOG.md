@@ -1,5 +1,18 @@
 # @stillwind/native
 
+## 0.15.3
+
+### Patch Changes
+
+- Updated dependencies:
+  - @stillwind/native-darwin-arm64@0.15.3
+  - @stillwind/native-darwin-x64@0.15.3
+  - @stillwind/native-linux-arm64-gnu@0.15.3
+  - @stillwind/native-linux-x64-gnu@0.15.3
+  - @stillwind/native-wasm32-wasi@0.15.3
+  - @stillwind/native-win32-arm64-msvc@0.15.3
+  - @stillwind/native-win32-x64-msvc@0.15.3
+
 ## 0.15.2
 
 ### Patch Changes
