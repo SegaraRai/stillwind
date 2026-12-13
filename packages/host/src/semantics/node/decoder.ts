@@ -22,7 +22,15 @@ type DecodedType =
       value: NativeExportedValue;
     }
   | {
-      kind: "nonAsset" | "unbranded" | "unverified";
+      kind: "nonAsset" | "unbranded";
+    }
+  | {
+      kind: "unverified";
+      /**
+       * True when a constituent is the general `StyleResult` type, which the caller of a
+       * component usually supplies through a prop.
+       */
+      styleResult?: boolean;
     };
 
 /**
@@ -272,6 +280,7 @@ export class AssetTypeDecoder {
     const values: IdentityId[] = [];
     let family: IdentityId["kind"] | undefined;
     let recognized = false;
+    let styleResult = false;
     let valid = true;
     let finite = true;
     for (const constituent of constituents) {
@@ -320,6 +329,7 @@ export class AssetTypeDecoder {
         }
       }
       const name = (constituent.getAliasSymbol() ?? constituent.getSymbol())?.name;
+      styleResult ||= name === "StyleResult";
       recognized ||=
         !!kind ||
         (!!name && /^Style(?:Result|Ref|Keyframes|ViewTransition|StoredVariant)$/.test(name));
@@ -361,6 +371,7 @@ export class AssetTypeDecoder {
       if (recognized) {
         return {
           kind: "unverified",
+          styleResult,
         };
       }
       const hasNonPrimitive =

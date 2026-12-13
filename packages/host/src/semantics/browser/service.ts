@@ -3,6 +3,7 @@ import ts from "typescript-6";
 
 import {
   TypeFactsError,
+  unavailableIdentityMessage,
   type AvailableFacts,
   type SemanticInputs,
   type TypeFactsBackend,
@@ -372,7 +373,7 @@ export class BrowserTypeFactsService implements TypeFactsBackend {
               probe.start,
               probe.end,
               "identity",
-              "Cannot determine a finite set of declaration identities. Preserve the value's inferred type, use an explicit union, or use a generic parameter.",
+              unavailableIdentityMessage(decoded.kind === "unverified" && !!decoded.styleResult),
             ),
           );
         }

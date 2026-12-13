@@ -193,6 +193,54 @@ test("quiet preserves warning thresholds and CLI failures retain CSS reports", a
   }
 });
 
+test("CLI reports an unverified range once, at its position in the file that contains it", async () => {
+  const root = await mkdtemp(path.resolve(import.meta.dirname, "../../host/.test-cli-"));
+  try {
+    await writeFile(
+      path.join(root, "stillwind.config.ts"),
+      'export default {projects:[{css:"root.css",files:["*.tsx"]}]};',
+    );
+    await writeFile(
+      path.join(root, "root.css"),
+      "@utility red{color:red} @stillwind-slot utilities;",
+    );
+    await writeFile(
+      path.join(root, "menu.tsx"),
+      [
+        'import {style, type StyleResult} from "stillwind/react";',
+        "export function Menu({base}: {base?: StyleResult}) {",
+        '  return <button {...style("red", base)} />;',
+        "}",
+      ].join("\n"),
+    );
+    await writeFile(
+      path.join(root, "shell.tsx"),
+      [
+        'import {style, type StyleProps} from "stillwind/react";',
+        'import {Menu} from "./menu.tsx";',
+        "export function Shell({extra}: {extra?: StyleProps}) {",
+        '  return <div {...style("red", style.forward(extra ?? {}))}><Menu /></div>;',
+        "}",
+      ].join("\n"),
+    );
+    const result = await run(root, ["lint", "--format", "json"]);
+    expect(result.code, result.stderr).toBe(2);
+    const json = JSON.parse(result.stdout) as CliResult;
+    expect(json.failures).toHaveLength(1);
+    expect(path.basename(json.failures[0].file!)).toBe("menu.tsx");
+    expect(json.failures[0].details).toEqual([
+      {
+        file: "menu.tsx",
+        line: 3,
+        column: 35,
+        message: expect.stringContaining("style.forward(prop)"),
+      },
+    ]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("CLI reports unsupported targets and invalid project settings", async () => {
   const root = await mkdtemp(path.resolve(import.meta.dirname, "../../integration/.test-cli-"));
   try {

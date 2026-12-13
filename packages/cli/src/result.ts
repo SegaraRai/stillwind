@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -71,6 +72,10 @@ export interface CliFailure {
   message: string;
   details: {
     file: string;
+    /** One-based start line, when the detail has a known range in the original document. */
+    line?: number;
+    /** One-based UTF-16 start column, when `line` is present. */
+    column?: number;
     message: string;
   }[];
 }
@@ -120,6 +125,46 @@ export interface ResultPolicy {
   maxWarnings?: number;
   limit?: number;
   cwd?: string;
+}
+
+type AnalysisGraph = NonNullable<LintResult["results"][number]["result"]["graph"]>;
+type UnverifiedRange = AnalysisGraph["unverified"][number];
+
+/** Identifies one unverified range of one project across the results of a run. */
+function unverifiedKey(project: number, range: UnverifiedRange): string {
+  return JSON.stringify([project, range.moduleId, range.start, range.end, range.reason]);
+}
+
+/**
+ * Describes an unverified range at its position in the original document.
+ *
+ * @param range - Range in original UTF-8 bytes. Missing bounds cover the whole module.
+ * @param sources - Prepared sources of the same analysis, which hold the original documents.
+ * @param cwd - Directory from which the document path is made relative.
+ * @returns A detail at the document path with a one-based line and UTF-16 column. The detail uses
+ * the compiler module identity and no position when the range has no bounds or no source.
+ */
+function unverifiedDetail(
+  range: UnverifiedRange,
+  sources: AnalysisGraph["sources"],
+  cwd: string,
+): CliFailure["details"][number] {
+  const message = `unverified: ${range.reason}`;
+  const source = sources.find((source) => source.moduleId === range.moduleId);
+  if (!source) {
+    return { file: range.moduleId, message };
+  }
+  if (range.start === undefined) {
+    return { file: relativeFilePath(source.document.uri, cwd), message };
+  }
+  const before = Buffer.from(source.document.code).subarray(0, range.start).toString();
+  const lines = before.split("\n");
+  return {
+    file: relativeFilePath(source.document.uri, cwd),
+    line: lines.length,
+    column: lines.at(-1)!.length + 1,
+    message,
+  };
 }
 
 function relativeFilePath(uri: string, cwd: string): string {
@@ -223,33 +268,51 @@ export function cliResult(
       ...docs(diagnostic.report.code),
     };
   });
-  const failures: CliFailure[] = result.results.flatMap(({ project, result }) =>
-    result.status === "complete"
-      ? []
-      : [
-          {
-            project,
-            file: result.entry,
-            message: `Incomplete analysis${result.error ? `: ${result.error}` : ""}`,
-            details: [
-              ...(result.graph?.dependencies ?? []).flatMap((dependency) =>
-                dependency.status === "unresolved" || dependency.status === "unsupported"
-                  ? [
-                      {
-                        file: dependency.importer,
-                        message: `${dependency.status}: ${dependency.specifier}`,
-                      },
-                    ]
-                  : [],
-              ),
-              ...(result.graph?.unverified ?? []).map((range) => ({
-                file: range.moduleId,
-                message: `unverified${range.start === undefined ? "" : ` bytes ${range.start}-${range.end}`}: ${range.reason}`,
-              })),
-            ],
-          },
-        ],
+  // An unverified range is reported by the result whose entry owns it. Each result that
+  // imports the module repeats the range, so a project with one unanalyzable component
+  // would otherwise report it once for every importer.
+  const ownedRanges = new Set(
+    result.results.flatMap(({ project, result }) =>
+      (result.graph?.unverified ?? [])
+        .filter((range) => range.moduleId === result.graph?.entry)
+        .map((range) => unverifiedKey(project, range)),
+    ),
   );
+  const failures: CliFailure[] = result.results.flatMap(({ project, result }) => {
+    if (result.status === "complete") {
+      return [];
+    }
+    const details: CliFailure["details"] = [
+      ...(result.graph?.dependencies ?? []).flatMap((dependency) =>
+        dependency.status === "unresolved" || dependency.status === "unsupported"
+          ? [
+              {
+                file: dependency.importer,
+                message: `${dependency.status}: ${dependency.specifier}`,
+              },
+            ]
+          : [],
+      ),
+      ...(result.graph?.unverified ?? []).flatMap((range) =>
+        range.moduleId !== result.graph?.entry && ownedRanges.has(unverifiedKey(project, range))
+          ? []
+          : [unverifiedDetail(range, result.graph?.sources ?? [], cwd)],
+      ),
+    ];
+    // An incomplete result keeps its failure when nothing explains it, so that it is never
+    // dropped silently.
+    if (!details.length && !result.error && result.graph?.unverified.length) {
+      return [];
+    }
+    return [
+      {
+        project,
+        file: result.entry,
+        message: `Incomplete analysis${result.error ? `: ${result.error}` : ""}`,
+        details,
+      },
+    ];
+  });
   for (const failure of result.failures ?? []) {
     if (!failures.some((existing) => existing.file === failure.file)) {
       failures.push({

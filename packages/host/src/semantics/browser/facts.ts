@@ -29,7 +29,15 @@ type DecodedType =
       value: NativeExportedValue;
     }
   | {
-      kind: "nonAsset" | "unbranded" | "unverified";
+      kind: "nonAsset" | "unbranded";
+    }
+  | {
+      kind: "unverified";
+      /**
+       * True when a constituent is the general `StyleResult` type, which the caller of a
+       * component usually supplies through a prop.
+       */
+      styleResult?: boolean;
     };
 
 /**
@@ -88,6 +96,7 @@ export function decode(
 
   let family: NativeIdentity["kind"] | undefined;
   let recognized = false;
+  let styleResult = false;
   let valid = true;
   let finite = true;
 
@@ -134,6 +143,7 @@ export function decode(
     }
 
     const name = (member.aliasSymbol ?? member.getSymbol())?.name;
+    styleResult ||= name === "StyleResult";
     recognized ||=
       !!kind ||
       (!!name && /^Style(?:Result|Ref|Keyframes|ViewTransition|StoredVariant)$/.test(name));
@@ -182,6 +192,7 @@ export function decode(
     if (recognized) {
       return {
         kind: "unverified",
+        styleResult,
       };
     }
     const members = type.isUnion() ? type.types : [type];

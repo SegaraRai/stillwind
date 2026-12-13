@@ -54,6 +54,21 @@ export class TypeFactsError extends Error {
   }
 }
 
+/**
+ * Explains a probe whose checker type does not identify its declarations.
+ *
+ * @param styleResult - Whether the type is the general `StyleResult` type, such as the type of a
+ * component prop that receives the styles of its caller.
+ * @returns The detail of the `identity` issue for the probe.
+ */
+export function unavailableIdentityMessage(styleResult: boolean): string {
+  const message =
+    "Cannot determine a finite set of declaration identities. Preserve the value's inferred type, use an explicit union, or use a generic parameter.";
+  return styleResult
+    ? `${message} To pass the styles of a caller into a component, type the prop as \`StyleProps\` and pass \`style.forward(prop)\`.`
+    : message;
+}
+
 /** Original UTF-8 expression range and its validated projected UTF-16 range. */
 export interface CheckerSpan {
   /** Correspondence role matched when mapping a producer, expression, or module specifier. */

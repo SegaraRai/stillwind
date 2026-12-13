@@ -3,7 +3,7 @@ import type { Node, SourceFile } from "tsrs/ast";
 import { isCallExpression } from "tsrs/ast/is";
 import type { Diagnostic, Type } from "tsrs/sync";
 
-import { TypeFactsError, type UnverifiedRange } from "../backend.ts";
+import { TypeFactsError, unavailableIdentityMessage, type UnverifiedRange } from "../backend.ts";
 import { CheckerSource } from "../checker-source.ts";
 import type { AssetTypeDecoder } from "./decoder.ts";
 
@@ -137,7 +137,7 @@ export function factsForSource(
           probe.start,
           probe.end,
           "identity",
-          "Cannot determine a finite set of declaration identities. Preserve the value's inferred type, use an explicit union, or use a generic parameter.",
+          unavailableIdentityMessage(decoded.kind === "unverified" && !!decoded.styleResult),
         );
         if (!unverified) {
           throw error;

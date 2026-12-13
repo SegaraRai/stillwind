@@ -393,7 +393,10 @@ function renderFailure(
   file: (uri: string) => string,
   color: boolean,
 ): string {
-  const details = failure.details.map((detail) => `${file(detail.file)}: ${clean(detail.message)}`);
+  const details = failure.details.map(
+    (detail) =>
+      `${file(detail.file)}${detail.line === undefined ? "" : `:${detail.line}:${detail.column}`}: ${clean(detail.message)}`,
+  );
   return github
     ? annotation(
         "error",
