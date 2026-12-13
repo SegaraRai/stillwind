@@ -215,15 +215,31 @@ function compilerPlugin(
     /**
      * Refreshes configuration, registers its watches, and starts the current compiler environment.
      *
-     * @returns Completion of configuration refresh and environment initialization.
-     * @throws If refresh or environment startup fails.
+     * While the dependency scan of a development environment is running, the hook returns before
+     * the design system has loaded. Later operations of the environment wait for the load, and
+     * they report a failed load again.
+     *
+     * @returns Completion of configuration refresh, and of environment initialization unless a
+     * dependency scan is running.
+     * @throws If configuration refresh fails, or if environment startup fails while no
+     * dependency scan is running.
      */
     async buildStart() {
       await project.refreshConfiguration();
       for (const file of project.configurationFiles) {
         this.addWatchFile(file);
       }
-      await project.environment(this.environment).start(this);
+      const started = project.environment(this.environment).start(this);
+      const environment = this.environment;
+      if ("depsOptimizer" in environment && environment.depsOptimizer?.scanProcessing) {
+        // Vite starts the dependency scan of a server environment, such as SvelteKit's `ssr`,
+        // before this hook, and the first resolution of the scan waits for this hook. Resolving a
+        // bare CSS import such as `@import "stillwind"` waits for the scan, so waiting for the
+        // design system here would block every request of the environment.
+        started.catch(() => {});
+        return;
+      }
+      await started;
     },
     /**
      * Releases this environment's state when its plugin container closes.

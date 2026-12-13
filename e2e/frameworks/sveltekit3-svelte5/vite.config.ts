@@ -5,6 +5,16 @@ export default defineConfig({
   run: {
     tasks: fixtureTasks("vite", import.meta.dirname),
   },
+  // Vite disables the dependency scan of server environments by default. Applications with
+  // CommonJS dependencies enable it, and then the scan starts before the `buildStart` hook of
+  // the `ssr` environment.
+  environments: {
+    ssr: {
+      optimizeDeps: {
+        noDiscovery: false,
+      },
+    },
+  },
   plugins: lazyPlugins(async () => {
     const { stillwind } = await import("@stillwind/integration/vite");
     const { sveltekit } = await import("@sveltejs/kit/vite");
