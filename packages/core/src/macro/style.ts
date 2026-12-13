@@ -94,9 +94,10 @@ export type StyleMacroWithoutForward<Props = object> = {
    * and animation-use calls must appear directly at supported input positions. Ref
    * variants require computed keys or utility template substitutions.
    *
-   * @param inputs - Rule and class inputs in composition order. Custom properties
-   * replace earlier values, and classes are concatenated. Utility construction must be
-   * static, and invalid utilities or unsupported syntax cause compilation errors.
+   * @param inputs - One or more rule and class inputs in composition order. Custom
+   * properties replace earlier values, and classes are concatenated. Utility construction
+   * must be static, and invalid utilities or unsupported syntax cause compilation errors.
+   * A spread argument must be an array literal.
    * @returns Framework props that may be stored, exported, passed, returned, or spread
    * onto an element. Store this result before passing it to another `style()` call.
    * Direct nested calls are rejected. The class prop is optional. The optional style
@@ -104,7 +105,7 @@ export type StyleMacroWithoutForward<Props = object> = {
    * naming, or composed props that may contain inline style. CSS is emitted at build
    * time.
    */
-  <Inputs extends readonly StyleArgument[]>(
+  <Inputs extends readonly [StyleArgument, ...StyleArgument[]]>(
     ...inputs: Inputs & CheckedStyleInputs<Inputs>
   ): StyleResult<string, StyleOutput<Props, Inputs>>;
 
@@ -294,16 +295,17 @@ export type StyleMacroWithoutForward<Props = object> = {
    * option, or are omitted with a lint finding. Write the call outside other macro
    * calls.
    *
-   * @param inputs - Static utility strings, arrays, and variant groups. A final
-   * object whose keys are only `template` and `selector` is the options.
+   * @param inputs - One or more static utility strings, arrays, and variant groups. A
+   * final object whose keys are only `template` and `selector` is the options.
    * @returns Stylesheet text.
    */
-  css(...inputs: StyleCssInput[]): string;
+  css(...inputs: [StyleCssInput, ...StyleCssInput[]]): string;
 
   /**
    * Returns a stylesheet built from utilities, with the options in the last argument.
    *
-   * @param inputs - Static utility inputs followed by the options object.
+   * @param inputs - Static utility inputs followed by the options object. The options
+   * may be the only argument: the string then contains only the CSS of the template.
    * @returns Stylesheet text.
    */
   css(...inputs: [...StyleCssInput[], StyleCssOptions]): string;

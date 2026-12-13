@@ -46,7 +46,6 @@ function checkerIdentities(active: boolean) {
 void checkerIdentities;
 
 function classOutputs(active: boolean) {
-  const empty = react();
   const external = react({
     class: {
       external: active,
@@ -59,7 +58,6 @@ function classOutputs(active: boolean) {
     },
   ]);
   type Contracts = [
-    Assert<Same<Props<typeof empty>, { className?: string }>>,
     Assert<Same<Props<typeof external>, { className?: string }>>,
     Assert<Same<Props<typeof branches>, { className?: string }>>,
   ];
@@ -185,8 +183,8 @@ function frameworkOutputs() {
 }
 void frameworkOutputs;
 
-function broadInputs(inputs: readonly StyleArgument[]) {
-  const result = react(...inputs);
+function broadInputs(first: StyleArgument, inputs: readonly StyleArgument[]) {
+  const result = react(first, ...inputs);
   type Contracts = [Assert<Same<Props<typeof result>, import("stillwind/react").StyleProps>>];
   return null as unknown as Contracts;
 }
@@ -195,15 +193,16 @@ void broadInputs;
 function variableInputs(
   inputs: readonly StyleResult<string, { className?: string }>[],
   rules: StyleVariantValue,
-  tuple: readonly [StyleResult<string, { className?: string }>?],
+  tuple: readonly [
+    StyleResult<string, { className?: string }>,
+    StyleResult<string, { className?: string }>?,
+  ],
 ) {
-  const array = react(...inputs);
   const base = react("block");
   const arrayAfterBase = react(base, ...inputs);
   const wrapper = react({ "hover:": rules });
   const optionalTuple = react(...tuple);
   type Contracts = [
-    Assert<Same<Props<typeof array>, { className?: string }>>,
     Assert<Same<Props<typeof arrayAfterBase>, { className?: string }>>,
     Assert<Same<Props<typeof wrapper>, { className?: string; style?: Record<string, string> }>>,
     Assert<Same<Props<typeof optionalTuple>, { className?: string }>>,

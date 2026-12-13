@@ -301,6 +301,14 @@ function explicitRefUses(flag: boolean) {
   void query;
   // @ts-expect-error media requires at least one variant list
   react.media();
+  // @ts-expect-error when requires at least one variant sequence
+  react.when();
+  // @ts-expect-error style requires at least one input
+  react();
+  // @ts-expect-error style.css() requires at least one input or the options
+  react.css();
+  const templateOnly: string = react.css({ template: "default" });
+  void templateOnly;
   const sheet: string = react.css(
     "host:block",
     ["[button]:px-4", false],
