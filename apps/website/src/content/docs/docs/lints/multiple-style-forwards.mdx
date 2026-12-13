@@ -5,9 +5,8 @@ slug: docs/lints/multiple-style-forwards
 ---
 
 This rule reports a `style()` call that has more than one
-[`style.forward()`](/docs/macros/style#forward-props-to-a-components-element)
-argument. The call is valid, but the forwarded values combine in two different
-ways:
+[`style.forward()`](/docs/macros/forward) argument. The call is valid, but the
+forwarded values combine in two different ways:
 
 - Inline styles and custom properties apply in argument order. A later value
   replaces an earlier value with the same name.

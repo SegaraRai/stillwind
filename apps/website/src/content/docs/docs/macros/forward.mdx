@@ -1,0 +1,125 @@
+---
+title: style.forward()
+description: Add class and style values that were made outside style() to a style() call, after all of its other arguments.
+slug: docs/macros/forward
+---
+
+`style.forward(value)` adds class and style values that were made outside
+`style()` to a `style()` call. The value is an object with `class`,
+`className`, or `style` keys, such as the props that a component receives from
+its caller or the result of a helper from another library. Its classes and
+inline style apply after all other arguments of the call.
+
+## Example
+
+A component passes the class and style props from its caller to the element
+that it renders:
+
+<CompiledExample>
+
+```tsx
+import type { ComponentProps } from "react";
+import { style } from "stillwind/react";
+
+export function Card({ className, style: inline, ...props }: ComponentProps<"div">) {
+  return (
+    <div {...props} {...style("rounded-md p-4", style.forward({ className, style: inline }))} />
+  );
+}
+```
+
+</CompiledExample>
+
+## Inputs
+
+The argument is an object. `style.forward()` reads three keys from it and
+ignores the other keys:
+
+| Key         | Accepted values                                                                                 |
+| ----------- | ----------------------------------------------------------------------------------------------- |
+| `class`     | Strings, arrays, and objects, as in `style()`                                                   |
+| `className` | The same values as `class`. When both keys are present, the `className` classes come second     |
+| `style`     | An inline style in a form that the framework accepts: a string, an object, or an array of these |
+
+Pass the values under the names that your framework uses. When the argument is
+`null` or `undefined`, the call adds nothing.
+
+You can also pass a whole props object, as in `style.forward(props)`. Then do
+not spread the same props onto the element after the result. Their `className`
+or `style` would replace the merged value:
+
+```tsx
+// Wrong: props.className replaces the merged class.
+<div {...style("p-4", style.forward(props))} {...props} />
+```
+
+## Choose between forward and other inputs
+
+`style()` accepts values from outside in three ways:
+
+| Value                                | Input                                                     | Inline style                   |
+| ------------------------------------ | --------------------------------------------------------- | ------------------------------ |
+| Classes only                         | A `class` field, such as `{ class: className }`           | Custom properties (`--*`) only |
+| A `style()` result in a variable     | The variable, as a [base](/docs/macros/style#base-styles) | Not carried over               |
+| Classes and inline style of any kind | `style.forward(value)`                                    | Applied after all other inputs |
+
+When the value has only classes, a `class` field is enough. Use
+`style.forward()` when the value can include an inline style, such as a `style`
+prop or a helper result in the form `{ className, style }`.
+
+The position of the classes also differs. The classes of a `class` field come
+after the utilities without a condition. Among the items with a condition, they
+keep the position in which you write them. The forwarded classes always come
+last. The position of a class in the attribute does not decide which utility
+wins. The [CSS order](/docs/concepts/css-ordering) decides it.
+
+## Where to write it
+
+Write the call directly as an argument of `style()`, or as the second argument
+of a [`style.recipe()`](/docs/macros/recipe#calling-the-factory) factory. You
+cannot store its result in a variable, and you cannot write it inside an
+object with variant keys.
+
+Only the entrypoints of frameworks with component props provide
+`style.forward()`. The Lit, Alpine, and vanilla entrypoints do not have it, and
+[SW10006](/docs/errors/SW10006) reports a call through them.
+
+## How the values combine
+
+The forwarded values apply after the other arguments of the call, whatever the
+position of `style.forward()` in the argument list:
+
+- The forwarded classes come after all other classes.
+- A forwarded custom property or inline declaration replaces the one with the
+  same name that the other arguments set.
+- Two inline style objects are merged, and two strings are joined. Stillwind
+  does not parse a string into an object. When one style is a string and the
+  other is an object, Vue receives both in an array, and the other frameworks
+  receive one string.
+
+When the forwarded classes come from a `style()` call in another module, the
+imports between the modules decide the CSS order. A module that renders an
+imported component gets its CSS after the CSS of the component's module, so
+its utilities win. See
+[Files that pass styles to components](/docs/concepts/css-ordering#files-that-pass-styles-to-components).
+
+## Several forwarded values
+
+A call can take more than one `style.forward()` argument. Their inline styles
+and custom properties apply in argument order, so a later value replaces an
+earlier one. Their classes are joined, but the argument order does not decide
+which class wins. As with several bases, the CSS order decides.
+[multiple-style-forwards](/docs/lints/multiple-style-forwards) reports such
+calls.
+
+## Vue components
+
+A Vue component with one root element does not need `style.forward()`. Vue
+adds the `class` and `style` attributes that the component receives to the root
+element, after the root's own classes and styles. The result is the same as
+forwarding these attributes.
+
+Vue does not add these attributes when the component sets
+`inheritAttrs: false` or renders several root nodes. In such a component, pass
+`useAttrs()` or `$attrs` to `style.forward()` in the `style()` call of the
+element that should receive them.

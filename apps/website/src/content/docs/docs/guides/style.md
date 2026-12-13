@@ -165,6 +165,36 @@ inside another, such as `style(style("p-4"), "text-sm")`, is not supported.
 [Reusable styles](/docs/guides/reusable-styles) covers shared styles and
 component options in more detail.
 
+## Let a caller style a component
+
+To let a caller style the element that a component renders, pass the class and
+style props that the component receives to `style.forward()`. It adds them
+after all other arguments of the `style()` call:
+
+```tsx
+import type { ComponentProps } from "react";
+import { style } from "stillwind/react";
+
+export function Button({ className, style: inline, ...props }: ComponentProps<"button">) {
+  return (
+    <button
+      {...props}
+      {...style("rounded-md bg-blue-600 px-4 py-2", style.forward({ className, style: inline }))}
+    />
+  );
+}
+```
+
+A caller passes its own `style()` result, as in `<Button {...style("w-full")} />`.
+Which utility wins depends on the CSS order, not on the class order. The
+caller's module imports `Button`, so its CSS comes after the CSS of `Button`,
+and the caller's utilities win.
+
+When the component accepts only classes, a `class` field is enough, as
+described in [Add classes from other stylesheets](#add-classes-from-other-stylesheets).
+[`style.forward()`](/docs/macros/forward) describes when you need it and how
+the values combine.
+
 ## Use runtime values
 
 For a value that is known only at runtime, set a CSS custom property and read it

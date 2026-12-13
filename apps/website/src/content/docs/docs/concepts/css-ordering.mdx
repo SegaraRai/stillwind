@@ -99,9 +99,8 @@ and Astro files work in the same way. Components that a framework imports
 automatically, without an `import` declaration, do not order files.
 
 This order only places CSS. The component still has to apply the props, for
-example with [`style.forward()`](/docs/macros/style#forward-props-to-a-components-element).
-It does not add the component's CSS to a stylesheet that does not include the
-component.
+example with [`style.forward()`](/docs/macros/forward). It does not add the
+component's CSS to a stylesheet that does not include the component.
 
 When two files import values from each other, directly or through other
 files, both orders cannot hold. Stillwind keeps one of them. When the files

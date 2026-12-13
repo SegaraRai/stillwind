@@ -60,20 +60,21 @@ export type StillwindDeclarationIdentity<Id extends string> = {
  */
 export type StyleMacro<Props = object> = StyleMacroWithoutForward<Props> & {
   /**
-   * Passes the class and style props that a component received to one of its `style()`
-   * calls, so the caller's styles override the component's own styles.
+   * Adds class and style values that were made outside `style()`, such as the props that a
+   * component received or a helper result, to a `style()` call after all of its other
+   * arguments.
    *
    * Write the call directly as an argument of `style()` or as the second argument of a
    * `style.recipe()` factory. The forwarded classes come after the call's classes, and the
    * forwarded style applies after the call's style and custom properties, whatever the
    * argument position. Several forwarded values apply their styles in argument order, and
-   * CSS order, not argument order, decides which of their classes wins. In the CSS, the
-   * caller's module follows the module that declares the component.
+   * CSS order, not argument order, decides which of their classes wins. For values that
+   * contain only classes, a `class` field is enough.
    *
-   * @param props - The received props, such as `{ className, style }` or the whole props
-   * object. Null and undefined forward nothing. When the whole props object is passed, do
-   * not spread the same props onto the element after the result, because they would
-   * replace its class and style.
+   * @param props - An object with `class`, `className`, or `style` keys, such as
+   * `{ className, style }` or a whole props object. Null and undefined add nothing. When a
+   * whole props object is passed, do not spread the same props onto the element after the
+   * result, because they would replace its class and style.
    * @returns A value that only `style()` and `style.recipe()` factories accept.
    */
   forward(props: StyleForwardProps | null | undefined): StyleForward;

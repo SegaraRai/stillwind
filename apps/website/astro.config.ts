@@ -90,6 +90,7 @@ export default defineConfig({
                     "docs/macros/style",
                     "docs/macros/anchor-scope",
                     "docs/macros/css",
+                    "docs/macros/forward",
                     "docs/macros/keyframes",
                     "docs/macros/media",
                     "docs/macros/recipe",

@@ -1,11 +1,11 @@
 /**
- * Props that a component received from its caller and passes on with `style.forward()`.
+ * Class and style values that `style.forward()` adds to a `style()` call.
  */
 
 import type { StillwindClassValue } from "./values.ts";
 
 /**
- * The class and style props that `style.forward()` reads. Other props of the object are
+ * The class and style values that `style.forward()` reads. Other keys of the object are
  * ignored, so a component can pass all of its props.
  */
 export type StyleForwardProps = {
@@ -23,8 +23,8 @@ export type StyleForwardProps = {
 declare const styleForwardBrand: unique symbol;
 
 /**
- * Props that a caller forwarded. Pass the value directly to `style()` or as the second
- * argument of a `style.recipe()` factory. It cannot be stored for later use.
+ * Class and style values that were forwarded. Pass the value directly to `style()` or as
+ * the second argument of a `style.recipe()` factory. It cannot be stored for later use.
  */
 export interface StyleForward {
   readonly [styleForwardBrand]: true;
