@@ -52,6 +52,10 @@
     - anchor-functions-in-property-values
     - faster-projected-source-ranges
     - unverified-range-reports
+"@stillwind/cli@0.15.4":
+  dir: packages/cli
+  intents:
+    - checker-environment-once-per-source
 "@stillwind/cli@0.2.0":
   dir: packages/cli
   intents:
@@ -167,6 +171,10 @@
   intents:
     - server-environment-dependency-scan
     - unverified-range-reports
+"@stillwind/integration@0.15.4":
+  dir: packages/integration
+  intents:
+    - checker-environment-once-per-source
 "@stillwind/integration@0.5.0":
   dir: packages/integration
   intents:
@@ -245,6 +253,10 @@
   dir: packages/language-server
   intents:
     - faster-projected-source-ranges
+"@stillwind/language-server@0.15.4":
+  dir: packages/language-server
+  intents:
+    - checker-environment-once-per-source
 "@stillwind/language-server@0.5.0":
   dir: packages/language-server
   intents:
