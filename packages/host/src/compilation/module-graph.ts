@@ -9,6 +9,7 @@ import {
   checkerEnvironment,
   PreparationError,
   prepareSource,
+  type CheckerEnvironment,
   type PreparedSource,
   type ProjectInput,
 } from "@stillwind/projection";
@@ -144,6 +145,11 @@ export class ModuleGraph {
   readonly #orderingReach = new Map<string, OrderingReach>();
   /** Sources retained for compilation, keyed by full host identity. */
   readonly #sources = new Map<string, PreparedSource>();
+  /**
+   * Checker environments of retained sources. A prepared source is not mutated, so its
+   * environment stays valid for as long as the graph retains it.
+   */
+  readonly #environments = new WeakMap<PreparedSource, CheckerEnvironment>();
   /** Correspondence from compiler identities to full host resolver identities. */
   readonly #resolverIds = new Map<string, string>();
   /** Observed import resolutions keyed by importing resolver identity and authored specifier. */
@@ -528,9 +534,12 @@ export class ModuleGraph {
     return [...this.#sources.values()].map((source) => {
       const summary = this.#summaries.get(source.moduleId) ?? this.scan(source);
       this.#summaries.set(source.moduleId, summary);
-      let environment;
+      let environment = this.#environments.get(source);
       try {
-        environment = checkerEnvironment(source);
+        if (!environment) {
+          environment = checkerEnvironment(source);
+          this.#environments.set(source, environment);
+        }
       } catch (error) {
         if (error instanceof PreparationError) {
           throw this.#preparationFailure(source, error);

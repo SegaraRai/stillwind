@@ -21,6 +21,15 @@ export interface CheckerBuffer {
   };
 }
 
+/** Resolves packages that this module depends on, such as svelte2tsx. */
+const require = createRequire(import.meta.url);
+
+/**
+ * Svelte declaration paths, resolved on first use. They come from this package's own svelte2tsx
+ * and therefore do not depend on the source.
+ */
+let svelteTypes: readonly string[] | undefined;
+
 /** Additional declarations and optional independent code buffers needed to check a prepared source. */
 export interface CheckerEnvironment {
   /**
@@ -50,14 +59,13 @@ export function checkerEnvironment(source: PreparedSource): CheckerEnvironment {
       checkerTypes: [],
     };
   }
-  const require = createRequire(import.meta.url);
-  const userRequire = createRequire(path.resolve(source.checkerFileName));
   if (source.document.format === "svelte") {
+    svelteTypes ??= [
+      require.resolve("svelte2tsx/svelte-shims-v4.d.ts"),
+      require.resolve("svelte2tsx/svelte-jsx-v4.d.ts"),
+    ];
     return {
-      checkerTypes: [
-        require.resolve("svelte2tsx/svelte-shims-v4.d.ts"),
-        require.resolve("svelte2tsx/svelte-jsx-v4.d.ts"),
-      ],
+      checkerTypes: [...svelteTypes],
     };
   }
   if (source.document.format !== "astro") {
@@ -85,7 +93,14 @@ export function checkerEnvironment(source: PreparedSource): CheckerEnvironment {
       },
       ...buffers,
     ],
-    checkerTypes: [path.join(path.dirname(userRequire.resolve("astro/package.json")), "env.d.ts")],
+    checkerTypes: [
+      path.join(
+        path.dirname(
+          createRequire(path.resolve(source.checkerFileName)).resolve("astro/package.json"),
+        ),
+        "env.d.ts",
+      ),
+    ],
   };
 }
 
