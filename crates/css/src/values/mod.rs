@@ -8,6 +8,7 @@
 //! Modules:
 //!
 //! - [`domain`] defines registry domains.
+//! - [`grammar`] matches values against the formal value syntax of a property.
 //! - [`policy`] inspects properties, units, and media comparisons for caller-defined
 //!   policies.
 //! - [`properties`] answers property-specific questions from the generated Webref
@@ -20,6 +21,7 @@
 //! - [`writing_modes`] resolves Webref logical groups in selected writing modes.
 
 mod domain;
+mod grammar;
 mod policy;
 mod properties;
 mod syntax;

@@ -59,7 +59,7 @@ that the generated files and fixtures use.
 ## @webref/css 8.8.0
 
 `crates/css/assets/webref-properties.rs` contains the property names, value
-syntaxes, and specification links of `css.json` in
+syntaxes, type and function syntaxes, and specification links of `css.json` in
 [@webref/css](https://github.com/w3c/webref) 8.8.0. `tools/webref/webref.ts`
 generates it. The native binaries contain this data.
 

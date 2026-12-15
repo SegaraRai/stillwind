@@ -31,10 +31,57 @@ function rustOption(value: string | undefined): string {
 }
 
 /**
- * Generates Rust property records in ASCII name order and an index of their names.
+ * Math functions that the matcher in `crates/css/src/values/grammar.rs` checks through
+ * their syntax. No property syntax names them, because they stand for numeric types.
+ */
+const mathFunctions = ["calc()", "clamp()", "progress()", "random()"];
+
+/**
+ * Collects the types and functions that the property syntaxes use, directly or through
+ * other types, and {@link mathFunctions}.
+ *
+ * Names that Webref defines several times, such as `rect()`, get one syntax that
+ * accepts each definition. Names without a formal syntax, such as `<length>`, are left
+ * out.
+ *
+ * @param properties - Webref definitions whose syntaxes are the starting points.
+ * @returns Pairs of a name, such as `bg-image` or `circle()`, and its syntax, in ASCII
+ *   name order.
+ */
+function reachableTypes(properties: readonly CssProperty[]): [string, string][] {
+  const definitions = new Map<string, Set<string>>();
+  for (const { name, syntax } of [...webref.types, ...webref.functions] as {
+    name: string;
+    syntax?: string;
+  }[]) {
+    if (syntax) {
+      definitions.set(name, (definitions.get(name) ?? new Set()).add(syntax));
+    }
+  }
+  const reachable = new Map<string, string>();
+  const pending = [
+    ...properties.flatMap(({ syntax }) => syntax ?? []),
+    ...mathFunctions.map((name) => `<${name}>`),
+  ];
+  for (let syntax = pending.pop(); syntax !== undefined; syntax = pending.pop()) {
+    for (const [, name] of syntax.matchAll(/<([a-z][\w-]*(?:\(\))?)/giu)) {
+      const alternatives = definitions.get(name);
+      if (alternatives && !reachable.has(name)) {
+        const combined = [...alternatives].join(" | ");
+        reachable.set(name, combined);
+        pending.push(combined);
+      }
+    }
+  }
+  return [...reachable].sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+}
+
+/**
+ * Generates Rust property records in ASCII name order, an index of their names, and the
+ * syntaxes of the types that they use.
  *
  * @param properties - Webref definitions. Entries without syntax are skipped.
- * @returns The complete Rust source for the property table and its lookup index.
+ * @returns The complete Rust source for the tables and the lookup index.
  */
 function render(properties: readonly CssProperty[]): string {
   const definitions = properties
@@ -53,6 +100,12 @@ function render(properties: readonly CssProperty[]): string {
     "",
     "pub(crate) static WEBREF_PROPERTY_INDEX: phf::Map<&'static str, usize> = phf::phf_map! {",
     ...definitions.map((property, index) => `    ${rustString(property.name)} => ${index},`),
+    "};",
+    "",
+    "pub(crate) static WEBREF_TYPES: phf::Map<&'static str, &'static str> = phf::phf_map! {",
+    ...reachableTypes(definitions).map(
+      ([name, syntax]) => `    ${rustString(name)} => ${rustString(syntax)},`,
+    ),
     "};",
     "",
   ].join("\n");

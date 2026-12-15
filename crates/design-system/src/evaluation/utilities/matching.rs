@@ -837,7 +837,7 @@ fn stands_for_any_type(value: &str) -> bool {
         || value.starts_with("--")
         || matches!(
             value.trim(),
-            "initial" | "inherit" | "unset" | "revert" | "revert-layer"
+            "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "revert-rule"
         )
 }
 

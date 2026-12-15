@@ -8,15 +8,22 @@
 
 use super::validation::ValueType;
 
-/// True for the five CSS-wide keywords, which every property accepts before its own
-/// grammar is considered.
+/// True for the CSS-wide keywords, which every property accepts before its own grammar
+/// is considered.
 ///
 /// The comparison trims whitespace and is ASCII case-insensitive.
 pub(super) fn is_css_wide_keyword(value: &str) -> bool {
     let value = value.trim();
-    ["initial", "inherit", "unset", "revert", "revert-layer"]
-        .iter()
-        .any(|keyword| value.eq_ignore_ascii_case(keyword))
+    [
+        "initial",
+        "inherit",
+        "unset",
+        "revert",
+        "revert-layer",
+        "revert-rule",
+    ]
+    .iter()
+    .any(|keyword| value.eq_ignore_ascii_case(keyword))
 }
 
 /// A `--value([…])` domain. These names are CSS value definitions, not CSS property
@@ -74,6 +81,7 @@ mod tests {
             "unset",
             "revert",
             "Revert-Layer",
+            "revert-rule",
         ] {
             assert!(is_css_wide_keyword(keyword));
         }

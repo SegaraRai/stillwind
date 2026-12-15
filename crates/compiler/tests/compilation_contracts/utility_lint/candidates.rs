@@ -330,6 +330,36 @@ fn arbitrary_anchor_functions_follow_the_grammar_of_the_target_property() {
 }
 
 #[test]
+fn arbitrary_values_that_lightning_css_cannot_parse_follow_the_property_grammar() {
+    let options = CompilerOptions::default();
+    let incompatible = |utilities: &str| {
+        let (_, result) = compile_utilities(utilities, &options);
+        result
+            .lint_findings
+            .iter()
+            .any(|finding| finding.kind() == LintKind::IncompatiblePropertyValue)
+    };
+    for utilities in [
+        "[image-rendering:pixelated]",
+        "[position-try-fallbacks:flip-block,flip-inline,flip-block_flip-inline]",
+        "w-[calc-size(auto,size)]",
+        "w-[if(media(print):1px;else:2px)]",
+        "grid-cols-[subgrid]",
+        "ease-[linear(0,0.5_20%,1)]",
+    ] {
+        assert!(!incompatible(utilities), "{utilities}");
+    }
+    for utilities in [
+        "[image-rendering:pixels]",
+        "[position-try-fallbacks:flip-end]",
+        "w-[calc-size(auto)]",
+        "grid-cols-[subgrid_1fr]",
+    ] {
+        assert!(incompatible(utilities), "{utilities}");
+    }
+}
+
+#[test]
 fn untyped_values_are_reported_by_what_rejects_them() {
     let options = CompilerOptions::default();
     let messages = |utilities: &str| {

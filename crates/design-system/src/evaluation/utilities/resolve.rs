@@ -466,9 +466,9 @@ fn property_rejects(property: &str, value: &str) -> bool {
 ///
 /// Returns `None` when no grammar decides the value: for a custom property, for a
 /// property that the Webref data does not define, and for a value that contains
-/// `var()`, `env()`, `attr()`, or a partial `--if()`, because substitution happens at
-/// computed-value time. A value that is one `--if()` function is checked through its
-/// branches, and `property` must accept both.
+/// `var()`, `env()`, `attr()`, `if()`, `inherit()`, or a partial `--if()`, because
+/// substitution happens at computed-value time. A value that is one `--if()` function
+/// is checked through its branches, and `property` must accept both.
 pub(super) fn property_accepts(property: &str, value: &str) -> Option<bool> {
     thread_local! {
         /// Results keyed by property and value. Resolution checks the same declarations
@@ -526,7 +526,7 @@ fn check_plain_property_value(property: &str, value: &str) -> Option<bool> {
         return None;
     }
     let lowercase = value.to_ascii_lowercase();
-    if ["var(", "env(", "attr(", "--if("]
+    if ["var(", "env(", "attr(", "if(", "inherit("]
         .iter()
         .any(|function| lowercase.contains(function))
     {
