@@ -56,6 +56,10 @@
   dir: packages/cli
   intents:
     - checker-environment-once-per-source
+"@stillwind/cli@0.15.5":
+  dir: packages/cli
+  intents:
+    - property-values-follow-specifications
 "@stillwind/cli@0.2.0":
   dir: packages/cli
   intents:
@@ -433,6 +437,10 @@ stillwind@0.15.3:
   dir: packages/core
   intents:
     - style-minimum-arguments
+stillwind@0.15.5:
+  dir: packages/core
+  intents:
+    - property-values-follow-specifications
 stillwind@0.2.0:
   dir: packages/core
   intents:

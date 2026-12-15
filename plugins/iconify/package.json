@@ -1,6 +1,6 @@
 {
   "name": "@stillwind/plugin-iconify",
-  "version": "0.15.4",
+  "version": "0.15.5",
   "description": "Iconify icons as Stillwind utilities, with only the icons you use in the CSS",
   "keywords": [
     "css-icons",
