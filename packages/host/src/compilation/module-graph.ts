@@ -160,7 +160,29 @@ export class ModuleGraph {
    * a shared module repeats its imports in the result once for each demand.
    */
   readonly #observed = new Map<string, SemanticDependency>();
-  /** Whether entry probes require semantic traversal and checker collection. */
+  /**
+   * Demands already traversed, keyed by {@link demandKey}, with the dependency records and the
+   * demands that each one followed. Entries of one graph share them, so a module that several
+   * entries reach is traversed once.
+   */
+  readonly #demands = new Map<
+    string,
+    {
+      /** Keys of the dependency records in {@link #observed} that this demand followed. */
+      dependencies: string[];
+      /** Keys of the demands that this demand added. */
+      next: string[];
+    }
+  >();
+  /** Entries registered by {@link collectDependencies}, keyed by resolver identity. */
+  readonly #entries = new Map<
+    string,
+    {
+      /** Whether the entry's probes required semantic traversal. */
+      traversed: boolean;
+    }
+  >();
+  /** Whether the probes of any entry require semantic traversal and checker collection. */
   #needsTypeFacts = false;
   /** Only this project revision may store scan results or install shared checker inputs. */
   readonly #projectRevision?: number;
@@ -271,6 +293,8 @@ export class ModuleGraph {
    *
    * A loaded dependency is compiled with all of its style calls, so traversal also follows
    * the probes of every loaded module, not only the imports of the demanded export.
+   * Several entries can share one graph. Each demand is then traversed once, and
+   * {@link reach} returns the part of the graph that one entry demands.
    *
    * @param entry - Prepared entry source.
    * @param entrySummary - Successful scan of that entry, with the same module identity.
@@ -282,9 +306,16 @@ export class ModuleGraph {
     entry: PreparedSource,
     entrySummary: NativeModuleSummary,
   ): Promise<void> {
-    this.#needsTypeFacts = entrySummary.typeProbes.length > 0;
+    const traversed = entrySummary.typeProbes.length > 0;
+    this.#needsTypeFacts ||= traversed;
     this.#register(entry);
-    const visited = new Map<string, Set<string | null>>();
+    this.#entries.set(entry.resolverId, { traversed });
+    if (!traversed) {
+      // The entry's demand is not recorded, because another entry that reaches this source
+      // still has to traverse its imports.
+      this.#dependencySummary(entry, entry, entrySummary);
+      return;
+    }
     const pending: {
       /** Registered source whose exported value or entry probes remain to be traversed. */
       source: PreparedSource;
@@ -298,14 +329,17 @@ export class ModuleGraph {
     ];
     while (pending.length > 0) {
       const { source, requested } = pending.pop()!;
-      const demands = visited.get(source.resolverId) ?? new Set<string | null>();
-      if (demands.has(requested)) {
+      const key = demandKey(source.resolverId, requested);
+      if (this.#demands.has(key)) {
         continue;
       }
-      demands.add(requested);
-      visited.set(source.resolverId, demands);
+      const demand = {
+        dependencies: [] as string[],
+        next: [] as string[],
+      };
+      this.#demands.set(key, demand);
       const summary = this.#dependencySummary(source, entry, entrySummary);
-      if (!summary || !this.#needsTypeFacts) {
+      if (!summary) {
         continue;
       }
       const dependencies = semanticDependencies(summary, requested);
@@ -328,6 +362,7 @@ export class ModuleGraph {
           specifier,
         );
       for (const [index, dependency] of dependencies.entries()) {
+        demand.dependencies.push(observedKey(source.resolverId, dependency.source));
         const next = await this.#followDependency(
           source,
           dependency.source,
@@ -335,6 +370,10 @@ export class ModuleGraph {
           semanticId,
         );
         if (next) {
+          demand.next.push(
+            demandKey(next.resolverId, dependency.imported),
+            demandKey(next.resolverId, null),
+          );
           pending.push(
             {
               source: next,
@@ -348,6 +387,53 @@ export class ModuleGraph {
         }
       }
     }
+  }
+
+  /**
+   * Finds the part of the graph that one entry demands, which is the graph that
+   * {@link collectDependencies} builds when the entry is the only entry.
+   *
+   * @param entry - Resolver identity of an entry passed to {@link collectDependencies}.
+   * @returns Resolver identities of the demanded sources, starting with the entry, and keys of the
+   * dependency records that the demands followed, in the format of {@link observedKey}. Both lists
+   * are in the order in which traversal of the entry alone registers them.
+   */
+  reach(entry: string): {
+    /** Resolver identities of the sources that the entry's demands visit. */
+    sources: string[];
+    /** Keys of the dependency records that those demands followed. */
+    dependencies: string[];
+  } {
+    const sources = new Set([entry]);
+    const dependencies = new Set<string>();
+    if (!this.#entries.get(entry)?.traversed) {
+      return {
+        sources: [...sources],
+        dependencies: [],
+      };
+    }
+    const visited = new Set<string>();
+    // Pops demands in the order of collectDependencies, which registers each source when a
+    // demand first follows an import to it.
+    const pending = [demandKey(entry, null)];
+    for (let key = pending.pop(); key !== undefined; key = pending.pop()) {
+      const demand = this.#demands.get(key);
+      if (visited.has(key) || !demand) {
+        continue;
+      }
+      visited.add(key);
+      for (const dependency of demand.dependencies) {
+        dependencies.add(dependency);
+      }
+      for (const next of demand.next) {
+        sources.add(JSON.parse(next)[0]);
+      }
+      pending.push(...demand.next);
+    }
+    return {
+      sources: [...sources],
+      dependencies: [...dependencies],
+    };
   }
 
   /**
@@ -621,6 +707,17 @@ export class ModuleGraph {
         return undefined;
       }
       const end = startPhase("semantic-resolution");
+      if (this.project && this.project.revision === this.#projectRevision) {
+        const kept = this.project.resolvedImports(
+          backend,
+          source.resolverId,
+          this.options.typeFactsInputs,
+        );
+        if (kept) {
+          end(0);
+          return kept;
+        }
+      }
       const sources = this.#checkerSources();
       // The checker reads imports of `source` only, so other sources need no answers.
       const own = sources.filter((item) => item.resolverId === source.resolverId);
@@ -664,7 +761,7 @@ export class ModuleGraph {
     semanticId: (specifier: string) => Promise<string | undefined>,
   ): Promise<PreparedSource | undefined> {
     const resolved = await this.#resolveDependency(specifier, hostResolution, semanticId);
-    const key = `${source.resolverId}\0${specifier}`;
+    const key = observedKey(source.resolverId, specifier);
     let observed = this.#observed.get(key);
     if (!observed) {
       observed = {
@@ -1238,4 +1335,26 @@ function semanticDependencies(summary: NativeModuleSummary, requested: string | 
   }
   // Namespace imports and exports without a declaration slice remain conservative.
   return [...summary.imports, ...summary.reExports];
+}
+
+/**
+ * Identifies a traversal demand.
+ *
+ * @param resolverId - Resolver identity of the demanded source.
+ * @param requested - Null for the source's own probes, `*` for a namespace, or an export name.
+ * @returns A key that differs for each pair.
+ */
+function demandKey(resolverId: string, requested: string | null): string {
+  return JSON.stringify([resolverId, requested]);
+}
+
+/**
+ * Identifies a dependency record, as {@link ModuleGraph.reach} reports it.
+ *
+ * @param importer - Resolver identity of the importing source.
+ * @param specifier - Authored module request.
+ * @returns `importer` and `specifier` joined by a NUL character.
+ */
+export function observedKey(importer: string, specifier: string): string {
+  return `${importer}\0${specifier}`;
 }

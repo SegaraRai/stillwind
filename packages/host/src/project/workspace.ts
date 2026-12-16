@@ -447,12 +447,11 @@ export class AnalysisWorkspace {
         continue;
       }
       const files = await this.targets(project, patterns, { stylesheets: true });
-      await project.analysis.prepare(files);
-      for (const file of files) {
+      for (const result of await project.analysis.analyzeAll(files)) {
         results.push({
           project: index,
           config: project.configFile,
-          result: this.scopedResult(project, await project.analysis.analyze(file)),
+          result: this.scopedResult(project, result),
         });
       }
     }
@@ -460,14 +459,15 @@ export class AnalysisWorkspace {
   }
 
   /**
-   * Prepares targets together in each project that includes them.
+   * Prepares and analyzes targets together in each project that includes them. Later
+   * {@link analyze} calls for these targets return the results until a buffer changes.
    *
    * @param files - Absolute target paths. Files outside a project's target globs are skipped.
    * @returns Completion of preparation. Each target's analysis reports its own source failures.
    */
   async prepare(files: readonly string[]): Promise<void> {
     for (const project of this.projects) {
-      await project.analysis.prepare(files.filter((file) => this.includes(project, file)));
+      await project.analysis.analyzeAll(files.filter((file) => this.includes(project, file)));
     }
   }
 

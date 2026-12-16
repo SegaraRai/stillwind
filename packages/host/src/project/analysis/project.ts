@@ -2,7 +2,7 @@ import path from "node:path";
 
 import type { BindingReport, NativeDesignSystemLoader } from "@stillwind/native";
 
-import { analyzeModule, type ModuleAnalysis } from "../../compilation/index.ts";
+import { analyzeModule, analyzeModules, type ModuleAnalysis } from "../../compilation/index.ts";
 import { CompilationProject, sourceKey } from "../../compilation/project.ts";
 import { isStylesheet } from "../../css/index.ts";
 import { queryPluginPaths } from "../../css/plugins/paths.ts";
@@ -85,6 +85,17 @@ export class AnalysisProject {
       recovered?: boolean;
     }
   >();
+
+  /**
+   * Results of the last {@link analyzeAll} call, keyed by entry. {@link analyze} returns them while
+   * the project revision stays the same.
+   */
+  #kept?: {
+    /** Project change counter of the analyzed buffers. */
+    revision: number;
+    /** Results keyed by entry resolver identity. */
+    results: Map<string, AnalysisResult>;
+  };
 
   /** Lazily selected custom or Node semantic backend owned by this project. */
   #semantics?: TypeFactsBackend;
@@ -267,7 +278,9 @@ export class AnalysisProject {
       if (before) {
         return discardedResult(entry, revision, before);
       }
-      const result = await this.#analyzeSnapshot(entry, revision, documents);
+      const result =
+        this.#keptResult(entry, revision) ??
+        (await this.#analyzeSnapshot(entry, revision, documents));
       const after = this.#discardReason(revision, signal);
       return after ? discardedResult(entry, revision, after) : result;
     });
@@ -287,28 +300,166 @@ export class AnalysisProject {
   prepare(entries: readonly string[]): Promise<void> {
     const revision = this.#revision;
     const documents = new Map([...this.#documents].map(([id, document]) => [id, document.source]));
-    const task = this.#queue.then(async () => {
-      if (this.#closed || this.#discardReason(revision)) {
-        return;
-      }
-      try {
-        if (!(await this.#installDocuments(documents, revision))) {
-          return;
-        }
+    const task = this.#queue.then(() => this.#prepareEntries(entries, revision, documents));
+    this.#queue = task.catch(() => {});
+    return task;
+  }
 
-        const loader = await this.#css.load(true);
-        if (this.#discardReason(revision)) {
-          return;
-        }
-        await this.#compilation.prepare(entries, this.host, this.#css.session!);
-        await prepareSourcePlugins(this.#css.session!, loader, this.#compilation.candidates());
-      } catch {
-        this.#css.discardPlugins();
-        // Scoped analysis reports loading and preparation failures for their original targets.
+  /**
+   * Prepares entries together and analyzes the script entries in one graph, so that a module that
+   * several entries reach is traversed, checked, and compiled once. Later {@link analyze} calls
+   * for these entries return the same results until the buffers change.
+   *
+   * @param entries - Full resolver IDs. The workspace must apply project membership rules first.
+   * @returns Results in entry order, equal to the results of {@link analyze} for each entry. Results
+   * of different entries share graph objects, so do not mutate them. An entry that cannot join the
+   * shared graph, such as a stylesheet or a script that fails to load or scan, is analyzed alone.
+   */
+  analyzeAll(entries: readonly string[]): Promise<AnalysisResult[]> {
+    const revision = this.#revision;
+    const documents = new Map([...this.#documents].map(([id, document]) => [id, document.source]));
+    const task = this.#queue.then(async (): Promise<AnalysisResult[]> => {
+      await this.#prepareEntries(entries, revision, documents);
+      await this.#analyzeGraph(entries, revision, documents);
+      const results: AnalysisResult[] = [];
+      for (const entry of entries) {
+        const before = this.#discardReason(revision);
+        results.push(
+          before
+            ? discardedResult(entry, revision, before)
+            : (this.#keptResult(entry, revision) ??
+                (await this.#analyzeSnapshot(entry, revision, documents))),
+        );
       }
+      return results;
     });
     this.#queue = task.catch(() => {});
     return task;
+  }
+
+  /**
+   * Loads entries together and prepares plugin candidates. Runs inside a queued transaction.
+   *
+   * @param entries - Full resolver IDs.
+   * @param revision - Revision captured with `documents`.
+   * @param documents - Original buffers captured when the transaction was queued.
+   * @returns Completion. Loading and plugin failures are left for each target's analysis.
+   */
+  async #prepareEntries(
+    entries: readonly string[],
+    revision: number,
+    documents: ReadonlyMap<string, string>,
+  ): Promise<void> {
+    if (this.#closed || this.#discardReason(revision)) {
+      return;
+    }
+    try {
+      if (!(await this.#installDocuments(documents, revision))) {
+        return;
+      }
+
+      const loader = await this.#css.load(true);
+      if (this.#discardReason(revision)) {
+        return;
+      }
+      await this.#compilation.prepare(entries, this.host, this.#css.session!);
+      await prepareSourcePlugins(this.#css.session!, loader, this.#compilation.candidates());
+    } catch {
+      this.#css.discardPlugins();
+      // Scoped analysis reports loading and preparation failures for their original targets.
+    }
+  }
+
+  /**
+   * Finds a result that {@link analyzeAll} kept.
+   *
+   * @param entry - Full resolver identity.
+   * @param revision - Revision of the current transaction.
+   * @returns The kept result for that revision, or undefined.
+   */
+  #keptResult(entry: string, revision: number): AnalysisResult | undefined {
+    return this.#kept?.revision === revision ? this.#kept.results.get(entry) : undefined;
+  }
+
+  /**
+   * Analyzes the script entries in one graph and keeps their results and a shared editor snapshot.
+   * Runs inside a queued transaction after {@link #prepareEntries}.
+   *
+   * @param entries - Full resolver IDs. Stylesheets and unsupported entries are skipped.
+   * @param revision - Revision captured with `documents`.
+   * @param documents - Original buffers captured when the transaction was queued.
+   * @returns Completion. A failure keeps no results, so each entry is analyzed alone and reports
+   * its own failure.
+   */
+  async #analyzeGraph(
+    entries: readonly string[],
+    revision: number,
+    documents: ReadonlyMap<string, string>,
+  ): Promise<void> {
+    const scripts = entries.filter((entry) => !isStylesheet(entry) && this.host.supports?.(entry));
+    if (this.#closed || scripts.length < 2) {
+      return;
+    }
+    try {
+      if (!(await this.#installDocuments(documents, revision))) {
+        return;
+      }
+      await this.#css.load();
+      const loader = this.#css.loader!;
+      const session = this.#css.session!;
+      const inputs = { overlayFiles: documents };
+      const backend = this.#semanticBackend();
+      if (backend && this.host.typeFactsResolution) {
+        // Traversal resolves imports that the link step leaves unanswered and records its failures.
+        await this.#compilation.link(backend, this.host, session, inputs).catch(() => {});
+      }
+      const graphs = await analyzeModules(
+        session,
+        () => this.#semanticBackend(),
+        scripts,
+        this.host,
+        this.#compilation,
+        inputs,
+      );
+      if (this.#discardReason(revision) || graphs.size === 0) {
+        return;
+      }
+      const editor = new EditorSnapshot(
+        unionGraph(graphs.values()),
+        session,
+        loader,
+        this.host.config,
+        (await this.#css.plugins?.catalog()) ?? [],
+        this.#css.plugins,
+        this.#editorCacheFor(revision, pluginLoader(session) ?? loader),
+      );
+      const sortReports = editor.reports();
+      const results = new Map<string, AnalysisResult>();
+      for (const [entry, graph] of graphs) {
+        const reports = await mapAnalysisReports(
+          graph.batches.flatMap((batch) => batch.reports),
+          graph.sources,
+          (id) => this.host.read(id),
+        );
+        const documentUris = new Set(graph.sources.map((source) => source.document.uri));
+        reports.push(
+          ...sortReports.filter((report) => documentUris.has(report.primary.location.uri)),
+        );
+        results.set(entry, {
+          entry,
+          revision,
+          status: analysisComplete(graph) ? "complete" : "incomplete",
+          reports,
+          graph,
+        });
+      }
+      for (const entry of results.keys()) {
+        this.#editors.set(entry, { revision, snapshot: editor });
+      }
+      this.#kept = { revision, results };
+    } catch {
+      // Each entry is analyzed alone and reports the failure.
+    }
   }
 
   /**
@@ -516,19 +667,6 @@ export class AnalysisProject {
         graph.sources,
         (id) => this.host.read(id),
       );
-      const activeLoader = pluginLoader(session) ?? loader;
-      if (this.#editorCache?.revision !== revision || this.#editorCache.loader !== activeLoader) {
-        this.#editorCache = {
-          revision,
-          loader: activeLoader,
-          scans: new Map(),
-          points: new Map(),
-          sortReports: new Map(),
-          summary: (source) => this.#compilation.summary(source),
-          projectGraph: () => this.#compilation.preparedGraph(),
-          indexed: new Map(),
-        };
-      }
       const editor = new EditorSnapshot(
         graph,
         session,
@@ -536,7 +674,7 @@ export class AnalysisProject {
         this.host.config,
         (await this.#css.plugins?.catalog()) ?? [],
         this.#css.plugins,
-        this.#editorCache,
+        this.#editorCacheFor(revision, pluginLoader(session) ?? loader),
       );
       result.reports.push(...editor.reports());
       this.#editors.set(entry, {
@@ -551,6 +689,30 @@ export class AnalysisProject {
       }
     }
     return result;
+  }
+
+  /**
+   * Returns the editor state that snapshots of one revision and loader share, replacing the state
+   * of another revision or loader.
+   *
+   * @param revision - Revision of the current transaction.
+   * @param loader - Active design-system loader of the session.
+   * @returns The shared cache.
+   */
+  #editorCacheFor(revision: number, loader: NativeDesignSystemLoader): EditorSnapshotCache {
+    if (this.#editorCache?.revision !== revision || this.#editorCache.loader !== loader) {
+      this.#editorCache = {
+        revision,
+        loader,
+        scans: new Map(),
+        points: new Map(),
+        sortReports: new Map(),
+        summary: (source) => this.#compilation.summary(source),
+        projectGraph: () => this.#compilation.preparedGraph(),
+        indexed: new Map(),
+      };
+    }
+    return this.#editorCache;
   }
 
   /**
@@ -654,4 +816,42 @@ function analysisComplete(graph: ModuleAnalysis): boolean {
       (dependency) => dependency.status === "unresolved" || dependency.status === "unsupported",
     )
   );
+}
+
+/**
+ * Combines the graphs that {@link analyzeModules} returns for one shared graph.
+ *
+ * @param graphs - Results of one call, which share their source, module, and dependency objects.
+ * @returns A graph with each source, dependency, module, and fix once.
+ */
+function unionGraph(graphs: Iterable<ModuleAnalysis>): ModuleAnalysis {
+  const sources = new Set<ModuleAnalysis["sources"][number]>();
+  const dependencies = new Set<ModuleAnalysis["dependencies"][number]>();
+  const modules = new Map<string, ModuleAnalysis["modules"][number]>();
+  const fixes = new Map<string, ModuleAnalysis["fixes"][number]>();
+  for (const graph of graphs) {
+    for (const source of graph.sources) {
+      sources.add(source);
+    }
+    for (const dependency of graph.dependencies) {
+      dependencies.add(dependency);
+    }
+    for (const module of graph.modules) {
+      modules.set(module.moduleId, module);
+    }
+    for (const fix of graph.fixes) {
+      fixes.set(JSON.stringify(fix), fix);
+    }
+  }
+  return {
+    entry: "",
+    coverage: "observed",
+    modules: [...modules.values()],
+    batches: [],
+    fixes: [...fixes.values()],
+    sources: [...sources],
+    dependencies: [...dependencies],
+    unverified: [],
+    generation: "complete",
+  };
 }

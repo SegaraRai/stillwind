@@ -4,7 +4,7 @@
  * helpers adapt the generated JavaScript to a bundler's delivery paths and upstream transforms.
  */
 
-export { analyzeModule, compileModule, warnRejectedNames } from "./compiler.ts";
+export { analyzeModule, analyzeModules, compileModule, warnRejectedNames } from "./compiler.ts";
 export { compilerModuleId, fileModuleDescriptor } from "./filesystem.ts";
 export { finalizeModuleWithMap, type FinalizedModuleEdit } from "./finalize.ts";
 export type { CompilerHost } from "./host.ts";

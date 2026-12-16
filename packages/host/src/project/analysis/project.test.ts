@@ -311,3 +311,70 @@ test("analysis lists each import that traversal follows once", async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("analyzing entries together returns the result that each entry has alone", async () => {
+  const root = await mkdtemp(path.join(import.meta.dirname, "../.test-analysis-"));
+  const files = ["base.ts", "tokens.ts", "first.ts", "second.ts", "plain.ts", "broken.ts"].map(
+    (name) => path.join(root, name),
+  );
+  const open = () =>
+    new AnalysisProject(
+      createFileSystemAnalysisHost(
+        {
+          css: "root.css",
+          files: ["*.ts"],
+          tsconfig: false,
+        },
+        root,
+      ),
+    );
+  const together = open();
+  const alone = open();
+  try {
+    await writeFile(
+      path.join(root, "root.css"),
+      "@utility red{color:red} @utility blue{color:blue} @stillwind-slot utilities;",
+    );
+    await writeFile(
+      files[0],
+      'import {style} from "stillwind/react"; export const base=style.ref("base");',
+    );
+    await writeFile(
+      files[1],
+      'import {style} from "stillwind/react"; import {base} from "./base"; export const first=style(base,"red"); export const second=style(base,"blue blue");',
+    );
+    await writeFile(
+      files[2],
+      'import {style} from "stillwind/react"; import {first} from "./tokens"; export const value=style(first,"blue red");',
+    );
+    await writeFile(
+      files[3],
+      'import {style} from "stillwind/react"; import {second} from "./tokens"; import {missing} from "./missing"; export const value=style(second, missing);',
+    );
+    await writeFile(
+      files[4],
+      'import {style} from "stillwind/react"; export const value=style("red");',
+    );
+    await writeFile(files[5], "export const = ;");
+
+    const results = await together.analyzeAll(files);
+    for (const [index, file] of files.entries()) {
+      const expected = await alone.analyze(file);
+      const actual = results[index];
+      expect(actual.status, file).toBe(expected.status);
+      expect(actual.reports, file).toEqual(expected.reports);
+      expect(actual.graph?.dependencies, file).toEqual(expected.graph?.dependencies);
+      expect(actual.graph?.unverified, file).toEqual(expected.graph?.unverified);
+      expect(actual.graph?.generation, file).toBe(expected.graph?.generation);
+      expect(await together.query(file, { kind: "sort" }), file).toEqual(
+        await alone.query(file, { kind: "sort" }),
+      );
+    }
+    expect(results.map((result) => result.status)).toContain("incomplete");
+    expect(results[5].graph?.generation).toBe("blocked");
+  } finally {
+    await together.close();
+    await alone.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});

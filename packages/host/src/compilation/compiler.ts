@@ -14,7 +14,7 @@ import type { PreparedSource, ProjectInput } from "@stillwind/projection";
 import { compileWithPlugins, pluginLoader } from "../css/plugins/session.ts";
 import type { TypeFactsBackend, TypeFactsInputs, UnverifiedRange } from "../semantics/index.ts";
 import { loadSource, type CompilerHost } from "./host.ts";
-import { CompilationFailure, displayUri, ModuleGraph } from "./module-graph.ts";
+import { CompilationFailure, displayUri, ModuleGraph, observedKey } from "./module-graph.ts";
 import type { CompilationProject } from "./project.ts";
 import { createModuleAnalysis, type ModuleAnalysis, type ModuleCompileOptions } from "./request.ts";
 import { startPhase, tracePhase } from "./trace.ts";
@@ -72,15 +72,169 @@ export async function analyzeModule(
     input,
     project,
   );
-  for (const batch of analysis.batches) {
-    for (const report of batch.reports) {
-      const edits = report.actions[0]?.edits;
-      if (edits?.length && report.code !== "prefer-sorted-utilities") {
-        analysis.fixes.push(edits);
+  analysis.fixes.push(...analysisFixes(analysis));
+  return analysis;
+}
+
+/**
+ * Analyzes several entries in one graph. Each module is traversed, checked, and compiled once,
+ * however many entries reach it, and the result of each entry contains the modules, reports,
+ * dependencies, and unverified ranges that {@link analyzeModule} returns for that entry alone.
+ *
+ * @param session - Native project session with an initialized design system.
+ * @param factsService - Supplies a checker configured for the host's TypeScript environment,
+ * or undefined when semantic facts are unavailable.
+ * @param ids - Full resolver identities of the entries, including query suffixes.
+ * @param host - Source loading, resolution, metadata, and dependency tracking operations.
+ * @param project - Sources prepared for the entries. The caller must invalidate changed sources
+ * before analysis starts.
+ * @param typeFactsInputs - Captured overlays and ambient declarations for this analysis.
+ * @returns Results keyed by entry identity. The results share module outputs and sources, so do
+ * not mutate them. An entry that fails to load or scan has no result. Analyze it with
+ * {@link analyzeModule} to report the failure. A source that fails preparation as a dependency
+ * keeps its diagnostic batch out of the results of its importers, which still list the dependency
+ * as unsupported.
+ * @throws If traversal, checker collection, or compilation fails for the graph as a whole.
+ */
+export async function analyzeModules(
+  session: NativeProjectSession,
+  factsService: () => TypeFactsBackend | undefined,
+  ids: readonly string[],
+  host: CompilerHost,
+  project: CompilationProject,
+  typeFactsInputs?: TypeFactsInputs,
+): Promise<Map<string, ModuleAnalysis>> {
+  const options: ModuleCompileOptions = {
+    diagnostics: "collect",
+    moduleCssImport: "stillwind/module-css",
+    typeFactsInputs,
+  };
+  const combined = createModuleAnalysis("");
+  const graph = new ModuleGraph(session, factsService, host, options, combined, project);
+  const entries: PreparedSource[] = [];
+  for (const id of ids) {
+    let entry: PreparedSource;
+    let summary: NativeModuleSummary;
+    try {
+      const input = project.source(id) ?? (await loadSource(host, id));
+      if (input.resolverId !== id) {
+        continue;
       }
+      entry = { ...(await graph.prepare(input)) };
+      summary = graph.scan(entry);
+    } catch {
+      continue;
+    }
+    entry.moduleCssImport = "stillwind/module-css";
+    await graph.collectDependencies(entry, summary);
+    entries.push(entry);
+  }
+  const results = new Map<string, ModuleAnalysis>();
+  if (entries.length === 0) {
+    return results;
+  }
+  // Analysis gives no entry its own CSS import or stylesheet imports, so any entry selects the
+  // same inputs for every source.
+  const typedSources = await Promise.all(
+    (await graph.collectTypedSources(entries[0])).map(async (source) => {
+      const summary = graph.summary(source.moduleId);
+      return summary && summary.orderingImports.length > 0
+        ? {
+            ...source,
+            orderingModules: await tracePhase("ordering", 1, () =>
+              graph.orderingModules(source, summary),
+            ),
+          }
+        : source;
+    }),
+  );
+  const { modules } = await tracePhase("native-compile", typedSources.length, () =>
+    compileWithPlugins(session, () => session.compile(typedSources, undefined), PLUGIN_ROUNDS),
+  );
+  const loader = pluginLoader(session);
+  for (const module of modules) {
+    project.retainCompiledOutput(session, loader, module);
+  }
+  reportOutputDiagnostics(modules, graph, host, options);
+
+  const unverified = [
+    ...new Map(combined.unverified.map((range) => [JSON.stringify(range), range])).values(),
+  ];
+  const ranges = Map.groupBy(unverified, (range) => range.moduleId);
+  // A result with unverified ranges diagnoses each source without checker facts, as
+  // recordAnalysis does, and other results keep the compiled reports.
+  const local = unverified.length
+    ? new Map(session.diagnose(typedSources).map((batch) => [batch.module, batch.reports]))
+    : undefined;
+  const blocked = new Set<string>();
+  for (const module of modules) {
+    if (generationNeedsFacts(graph.summary(module.moduleId), ranges.get(module.moduleId) ?? [])) {
+      blocked.add(module.moduleId);
+      clearArtifacts(module);
     }
   }
-  return analysis;
+  const sources = new Map<string, PreparedSource>();
+  for (const source of combined.sources) {
+    if (!sources.has(source.resolverId)) {
+      sources.set(source.resolverId, source);
+    }
+  }
+  const outputs = new Map(modules.map((module) => [module.moduleId, module]));
+  const records = new Map(
+    combined.dependencies.map((dependency) => [
+      observedKey(dependency.importer, dependency.specifier),
+      dependency,
+    ]),
+  );
+  for (const entry of entries) {
+    const reach = graph.reach(entry.resolverId);
+    const analysis = createModuleAnalysis(entry.moduleId);
+    analysis.sources = reach.sources.flatMap((id) => {
+      const source = sources.get(id);
+      return source ? [source] : [];
+    });
+    const reached = new Set(analysis.sources.map((source) => source.moduleId));
+    analysis.dependencies = reach.dependencies.flatMap((key) => {
+      const record = records.get(key);
+      return record ? [record] : [];
+    });
+    analysis.unverified = unverified.filter((range) => reached.has(range.moduleId));
+    analysis.batches = combined.batches.filter((batch) => reached.has(batch.module));
+    for (const { moduleId } of analysis.sources) {
+      const module = outputs.get(moduleId);
+      if (!module) {
+        continue;
+      }
+      const reports = verifiedReports(
+        (analysis.unverified.length ? local?.get(moduleId) : undefined) ?? module.reports,
+        ranges.get(moduleId) ?? [],
+      );
+      analysis.modules.push({ ...module, reports });
+      analysis.batches.push({ module: moduleId, reports });
+      if (blocked.has(moduleId) || module.diagnostics.length) {
+        analysis.generation = "blocked";
+      }
+    }
+    analysis.fixes = analysisFixes(analysis);
+    results.set(entry.resolverId, analysis);
+  }
+  return results;
+}
+
+/**
+ * Collects the automatic fixes of an analysis.
+ *
+ * @param analysis - Analysis whose batches are complete.
+ * @returns The nonempty first fix action of each report in batch order, excluding sorting fixes,
+ * which the editor computes.
+ */
+function analysisFixes(analysis: ModuleAnalysis): ModuleAnalysis["fixes"] {
+  return analysis.batches.flatMap((batch) =>
+    batch.reports.flatMap((report) => {
+      const edits = report.actions[0]?.edits;
+      return edits?.length && report.code !== "prefer-sorted-utilities" ? [edits] : [];
+    }),
+  );
 }
 
 /**

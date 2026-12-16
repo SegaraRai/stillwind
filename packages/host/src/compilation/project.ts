@@ -886,6 +886,90 @@ ${exports}`;
   }
 
   /**
+   * Finds the checker answers that {@link resolve} keeps for every import of a source.
+   *
+   * @param backend - Backend that later queries use.
+   * @param resolverId - Resolver identity of a prepared source.
+   * @param inputs - File overlays and ambient declarations of the current analysis.
+   * @returns Shared answers keyed by authored specifier, or undefined when the source's imports
+   * were not all resolved for the installed checker inputs, or `backend` or `inputs` differ from
+   * the installed ones. Do not mutate the map.
+   */
+  resolvedImports(
+    backend: TypeFactsBackend,
+    resolverId: string,
+    inputs?: SemanticInputs,
+  ): ReadonlyMap<string, string> | undefined {
+    const answers = this.#resolutions?.get(resolverId);
+    const installed = this.#installed;
+    if (
+      !answers?.complete ||
+      installed?.backend !== backend ||
+      installed.generation !== this.#generation ||
+      !sameFiles(installed.inputs?.overlayFiles, inputs?.overlayFiles) ||
+      !sameFiles(installed.inputs?.ambientDeclarations, inputs?.ambientDeclarations)
+    ) {
+      return undefined;
+    }
+    return answers.resolved;
+  }
+
+  /**
+   * Resolves the imports of every prepared source with the checker, and loads and scans the
+   * sources that they resolve to, until no new source is found. Each round changes the checker
+   * inputs once, while traversal that finds the sources one at a time changes them once for each
+   * new source. Afterwards, {@link resolvedImports} answers every import of the prepared sources.
+   *
+   * @param backend - Backend that resolves imports. Without setProjectSources, answers are not kept.
+   * @param host - Host that loads the sources and decides which identities are loaded as source.
+   * @param session - Initialized session used to scan loaded sources.
+   * @param inputs - File overlays and ambient declarations of the analyses that follow.
+   * @returns Completion of linking. Invalidation stops the rounds. Load and scan failures are left
+   * for the analysis that reaches the source.
+   * @throws If checker input preparation, installation, or import resolution fails.
+   */
+  async link(
+    backend: TypeFactsBackend,
+    host: CompilerHost,
+    session: NativeProjectSession,
+    inputs?: SemanticInputs,
+  ): Promise<void> {
+    const revision = this.#revision;
+    const attempted = new Set<string>();
+    for (;;) {
+      const sources = [...this.#sources.values()].flatMap((record) => {
+        try {
+          return [this.#checkerSource(record)];
+        } catch {
+          return [];
+        }
+      });
+      const answers = await this.resolve(backend, sources, inputs);
+      if (revision !== this.#revision) {
+        return;
+      }
+      const targets = new Set<string>();
+      for (const resolved of answers.values()) {
+        for (const id of resolved.values()) {
+          if (!attempted.has(id) && !this.source(id) && sourceSupport(host, id) === "source") {
+            targets.add(id);
+          }
+        }
+      }
+      if (targets.size === 0) {
+        return;
+      }
+      for (const id of targets) {
+        attempted.add(id);
+      }
+      await Promise.allSettled([...targets].map((id) => this.#load(id, host, session, revision)));
+      if (revision !== this.#revision) {
+        return;
+      }
+    }
+  }
+
+  /**
    * Loads and scans one supported source unless it is already prepared.
    *
    * @param id - Full resolver ID.
