@@ -1,8 +1,14 @@
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-import type { BindingReport, NativeDesignSystemLoader } from "@stillwind/native";
+import { fingerprint, type BindingReport, type NativeDesignSystemLoader } from "@stillwind/native";
 
-import { analyzeModule, analyzeModules, type ModuleAnalysis } from "../../compilation/index.ts";
+import {
+  analyzeModule,
+  analyzeModules,
+  cleanModuleId,
+  type ModuleAnalysis,
+} from "../../compilation/index.ts";
 import { CompilationProject, sourceKey } from "../../compilation/project.ts";
 import { isStylesheet } from "../../css/index.ts";
 import { queryPluginPaths } from "../../css/plugins/paths.ts";
@@ -23,6 +29,7 @@ import {
 } from "../../semantics/index.ts";
 import { mapAnalysisReports } from "../diagnostic-map.ts";
 import { StylesheetEditor } from "../stylesheet-editor.ts";
+import { AnalysisCache, reducedResult, type CachedAnalysis } from "./cache.ts";
 import { AnalysisCss, type AnalysisHost } from "./host.ts";
 
 /**
@@ -44,6 +51,17 @@ export interface AnalysisResult {
   graph?: ModuleAnalysis;
   /** Caught exception as text. Compiler reports alone do not populate this field. */
   error?: string;
+}
+
+/** Location and key of the file that keeps {@link AnalysisProject.analyzeAll} results between runs. */
+export interface AnalysisCacheOptions {
+  /** Absolute path of the cache file. Each project needs its own file. */
+  file: string;
+  /**
+   * Fingerprint of every input that the project's files do not cover, such as the evaluated
+   * configuration. A stored result is reused only with the same key.
+   */
+  key: string;
 }
 
 /**
@@ -95,6 +113,8 @@ export class AnalysisProject {
     revision: number;
     /** Results keyed by entry resolver identity. */
     results: Map<string, AnalysisResult>;
+    /** Stored answers to `sort` queries without protected ranges, keyed by entry. */
+    sort: Map<string, EditorResult>;
   };
 
   /** Lazily selected custom or Node semantic backend owned by this project. */
@@ -310,17 +330,60 @@ export class AnalysisProject {
    * several entries reach is traversed, checked, and compiled once. Later {@link analyze} calls
    * for these entries return the same results until the buffers change.
    *
+   * With a cache, an entry whose stored inputs are unchanged takes its stored result, and a `sort`
+   * query without protected ranges takes its stored answer. The other entries are analyzed and
+   * stored. A stored result has a reduced graph: no modules, batches, or fixes, only the sources that
+   * unverified ranges name, and only unresolved and unsupported dependencies.
+   *
    * @param entries - Full resolver IDs. The workspace must apply project membership rules first.
+   * @param options - Optional cache file that keeps results between runs.
    * @returns Results in entry order, equal to the results of {@link analyze} for each entry. Results
    * of different entries share graph objects, so do not mutate them. An entry that cannot join the
    * shared graph, such as a stylesheet or a script that fails to load or scan, is analyzed alone.
    */
-  analyzeAll(entries: readonly string[]): Promise<AnalysisResult[]> {
+  analyzeAll(
+    entries: readonly string[],
+    options: {
+      /** File that keeps results between runs. Omission analyzes every entry. */
+      cache?: AnalysisCacheOptions;
+    } = {},
+  ): Promise<AnalysisResult[]> {
     const revision = this.#revision;
     const documents = new Map([...this.#documents].map(([id, document]) => [id, document.source]));
     const task = this.#queue.then(async (): Promise<AnalysisResult[]> => {
-      await this.#prepareEntries(entries, revision, documents);
-      await this.#analyzeGraph(entries, revision, documents);
+      const cache =
+        options.cache && !this.#closed
+          ? await AnalysisCache.open(options.cache.file, options.cache.key)
+          : undefined;
+      const stored = new Map<string, CachedAnalysis>();
+      if (cache) {
+        const read = cachedReader(documents);
+        for (const entry of entries) {
+          const analysis = await cache.lookup(entry, read);
+          if (analysis) {
+            stored.set(entry, analysis);
+          }
+        }
+      }
+      const missed = entries.filter((entry) => !stored.has(entry));
+      if (missed.length > 0) {
+        await this.#prepareEntries(missed, revision, documents);
+        await this.#analyzeGraph(missed, revision, documents);
+      }
+      if (stored.size > 0) {
+        if (this.#kept?.revision !== revision) {
+          this.#kept = { revision, results: new Map(), sort: new Map() };
+        }
+        for (const [entry, analysis] of stored) {
+          this.#kept.results.set(entry, {
+            ...analysis.result,
+            revision,
+          });
+          if (analysis.sort) {
+            this.#kept.sort.set(entry, analysis.sort);
+          }
+        }
+      }
       const results: AnalysisResult[] = [];
       for (const entry of entries) {
         const before = this.#discardReason(revision);
@@ -330,6 +393,9 @@ export class AnalysisProject {
             : (this.#keptResult(entry, revision) ??
                 (await this.#analyzeSnapshot(entry, revision, documents))),
         );
+      }
+      if (cache && missed.length > 0 && !this.#discardReason(revision)) {
+        await this.#store(cache, missed, results, entries, revision);
       }
       return results;
     });
@@ -368,6 +434,65 @@ export class AnalysisProject {
       this.#css.discardPlugins();
       // Scoped analysis reports loading and preparation failures for their original targets.
     }
+  }
+
+  /**
+   * Stores the analyses of entries that the cache did not answer, and writes the cache. An entry
+   * whose result has an error, or whose imported sources are not all known, is not stored.
+   *
+   * @param cache - Cache opened for this transaction.
+   * @param missed - Entries analyzed in this transaction.
+   * @param results - Results of `entries`, in the same order.
+   * @param entries - Entries of the transaction.
+   * @param revision - Revision of the transaction.
+   */
+  async #store(
+    cache: AnalysisCache,
+    missed: readonly string[],
+    results: readonly AnalysisResult[],
+    entries: readonly string[],
+    revision: number,
+  ): Promise<void> {
+    const request: EditorRequest = {
+      kind: "sort",
+    };
+    for (const entry of missed) {
+      const result = results[entries.indexOf(entry)];
+      if (
+        result.error !== undefined ||
+        result.status === "stale" ||
+        result.status === "cancelled"
+      ) {
+        continue;
+      }
+      let sources: Record<string, string> = {};
+      if (result.graph) {
+        const closure = this.#compilation.importClosure(
+          result.graph.sources.map((source) => source.resolverId),
+        );
+        if (!closure) {
+          continue;
+        }
+        sources = Object.fromEntries(
+          [...closure].map(([id, source]) => [id, fingerprint(source.document.code)]),
+        );
+      } else if (!isStylesheet(entry)) {
+        continue;
+      }
+      const editor = this.#editors.get(entry);
+      let sort: EditorResult | undefined;
+      if (editor?.revision === revision) {
+        await editor.snapshot.prepare(entry, request);
+        sort = editor.snapshot.query(entry, request);
+      }
+      cache.store(entry, {
+        sources,
+        result: reducedResult(result),
+        sort,
+      });
+    }
+    const prepared = new Set(this.#compilation.sourceKeys());
+    await cache.save([...this.reads()].filter((key) => !prepared.has(key)));
   }
 
   /**
@@ -454,9 +579,16 @@ export class AnalysisProject {
         });
       }
       for (const entry of results.keys()) {
-        this.#editors.set(entry, { revision, snapshot: editor });
+        this.#editors.set(entry, {
+          revision,
+          snapshot: editor,
+        });
       }
-      this.#kept = { revision, results };
+      this.#kept = {
+        revision,
+        results,
+        sort: new Map(),
+      };
     } catch {
       // Each entry is analyzed alone and reports the failure.
     }
@@ -486,6 +618,15 @@ export class AnalysisProject {
     const task = this.#queue.then(async () => {
       if (this.#closed || this.#discardReason(revision, signal)) {
         return undefined;
+      }
+      const stored =
+        request.kind === "sort" &&
+        !request.protectedRanges?.length &&
+        this.#kept?.revision === revision
+          ? this.#kept.sort.get(entry)
+          : undefined;
+      if (stored) {
+        return stored;
       }
       if (isStylesheet(entry) && ["completion", "resolve", "links"].includes(request.kind)) {
         if (!(await this.#installDocuments(documents, revision, signal))) {
@@ -853,5 +994,29 @@ function unionGraph(graphs: Iterable<ModuleAnalysis>): ModuleAnalysis {
     dependencies: [...dependencies],
     unverified: [],
     generation: "complete",
+  };
+}
+
+/**
+ * Reads the current text of sources for cache lookups, once per file.
+ *
+ * @param documents - Open buffers keyed by absolute path, which take precedence over the disk.
+ * @returns A reader that takes a resolver identity and returns the text of its file, or undefined
+ * when the file cannot be read.
+ */
+function cachedReader(
+  documents: ReadonlyMap<string, string>,
+): (id: string) => Promise<string | undefined> {
+  const texts = new Map<string, Promise<string | undefined>>();
+  return (id) => {
+    const file = path.resolve(cleanModuleId(id));
+    let text = texts.get(file);
+    if (!text) {
+      const open = documents.get(file);
+      text =
+        open !== undefined ? Promise.resolve(open) : readFile(file, "utf8").catch(() => undefined);
+      texts.set(file, text);
+    }
+    return text;
   };
 }

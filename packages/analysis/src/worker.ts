@@ -72,7 +72,9 @@ async function handle(request: WorkerRequest): Promise<unknown> {
   if (request.method === "open") {
     await workspace?.close();
     workspace = undefined;
-    workspace = await AnalysisWorkspace.open(request.config);
+    workspace = await AnalysisWorkspace.open(request.config, {
+      cache: request.cache,
+    });
     rewriter = new SourceRewriter(workspace);
     return workspace.projects.length;
   }

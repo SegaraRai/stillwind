@@ -56,6 +56,7 @@ export async function lint(
   const workers = await ProjectWorkers.open(config, {
     patterns: options.patterns,
     concurrency: options.concurrency,
+    cache: options.cache,
   });
   try {
     const results = (

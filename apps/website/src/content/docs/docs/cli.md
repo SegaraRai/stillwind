@@ -51,6 +51,7 @@ is disabled.
 | `--quiet`            | Hides warnings, and keeps their count in the summary                    |
 | `--max-warnings <n>` | Fails when the number of warnings exceeds `n`, a non-negative integer   |
 | `--limit <n>`        | Shows at most `n` diagnostics (`0` prints only the summary)             |
+| `--no-cache`         | Analyzes every file without [stored results](#reuse-results)            |
 
 `check` also accepts the [shared options](#shared-options) and
 [globs](#select-files). The `files` format is not available.
@@ -75,9 +76,10 @@ comments do not affect `fmt`.
 `fmt` does not change whitespace. To format whitespace too, see
 [Formatters](/docs/formatters).
 
-| Option    | Effect                                                  |
-| --------- | ------------------------------------------------------- |
-| `--check` | Reports the files that need sorting, and saves no files |
+| Option       | Effect                                                       |
+| ------------ | ------------------------------------------------------------ |
+| `--check`    | Reports the files that need sorting, and saves no files      |
+| `--no-cache` | Analyzes every file without [stored results](#reuse-results) |
 
 `fmt` also accepts the [shared options](#shared-options) and
 [globs](#select-files).
@@ -104,6 +106,7 @@ this website.
 | `--quiet`            | Hides warnings, and keeps their count in the summary                  |
 | `--max-warnings <n>` | Fails when the number of warnings exceeds `n`, a non-negative integer |
 | `--limit <n>`        | Shows at most `n` diagnostics (`0` prints only the summary)           |
+| `--no-cache`         | Analyzes every file without [stored results](#reuse-results)          |
 
 `lint` also accepts the [shared options](#shared-options) and
 [globs](#select-files).
@@ -254,6 +257,26 @@ accepts `--config`, but no globs.
 | `--hyperlinks <mode>`   | Controls [links to source files](#colors-and-links) |
 
 An unknown option, a missing value, or an unsupported value returns exit code `2`.
+
+## Reuse results
+
+`check` and `lint` without `--fix`, and `fmt --check`, store the result of each file in
+`node_modules/.cache/stillwind` in the directory of `stillwind.config.*`. A later run of these
+commands reuses the result of a file while all of these stay the same:
+
+- the configuration file and the files that it imports
+- the stylesheets and plugin files of the project
+- the files that TypeScript reads, and the paths where it looked for a file and found none
+- the installed Stillwind and TypeScript packages
+- the file itself and every source file that it imports, directly or indirectly
+
+The CLI analyzes the other files again. It compares source files by content, and the other
+files by size and modification time. A fresh checkout or install changes the modification
+times, so it makes every file be analyzed again.
+
+`--fix` and `fmt` without `--check` save files, so they analyze every file and keep no results.
+`--no-cache` analyzes every file and leaves the stored results unchanged. To remove the stored
+results, delete the directory.
 
 ## Select files
 

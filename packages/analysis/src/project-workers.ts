@@ -134,13 +134,15 @@ export class ProjectWorkers {
       stylesheets?: boolean;
       /** Maximum number of worker processes. Omission selects half of the available parallelism. */
       concurrency?: number;
+      /** Whether the workers keep analysis results between runs, as `RewriteOptions.cache` describes. */
+      cache?: boolean;
     },
   ): Promise<ProjectWorkers> {
     const limit = analysisConcurrency(options.concurrency);
     const first = new AnalysisWorker();
     const workers = [first];
     try {
-      const count = await first.open(config);
+      const count = await first.open(config, { cache: options.cache });
       if (Math.min(count, limit) <= 1) {
         const files = await first.targets(options.patterns, options.stylesheets);
         return new ProjectWorkers(workers, [{ worker: first, files }]);
@@ -148,7 +150,13 @@ export class ProjectWorkers {
       // Additional workers evaluate the configuration while the first worker enumerates targets.
       const extra = Array.from({ length: Math.min(count, limit) - 1 }, () => new AnalysisWorker());
       workers.push(...extra);
-      const opening = Promise.all(extra.map((worker) => worker.open(config)));
+      const opening = Promise.all(
+        extra.map((worker) =>
+          worker.open(config, {
+            cache: options.cache,
+          }),
+        ),
+      );
       const [targets] = await Promise.all([
         first.projectTargets(options.patterns, options.stylesheets),
         opening,

@@ -7,6 +7,7 @@ import { defineCommand, renderUsage, runCommand, type ArgsDef, type CommandDef }
 import packageJson from "../package.json" with { type: "json" };
 import {
   builtinArgs,
+  cacheArgs,
   configArgs,
   nonNegativeInteger,
   outputArgs,
@@ -23,6 +24,7 @@ import { cliResult, failureResult, type CliCommand, type DesignCommand } from ".
 const checkArgs = {
   ...targetArgs,
   ...warningArgs,
+  ...cacheArgs,
   fix: {
     type: "boolean",
     description: "Apply automatic fixes and sort utilities",
@@ -31,6 +33,7 @@ const checkArgs = {
 
 const fmtArgs = {
   ...targetArgs,
+  ...cacheArgs,
   format: {
     ...outputArgs.format,
     options: ["text", "json", "github", "files"] as OutputFormat[],
@@ -45,6 +48,7 @@ const fmtArgs = {
 const lintArgs = {
   ...targetArgs,
   ...warningArgs,
+  ...cacheArgs,
   fix: {
     type: "boolean",
     description: "Apply automatic fixes",
@@ -122,6 +126,7 @@ const subCommands = {
         cwd: options.cwd,
         patterns: args._,
         fix: args.fix,
+        cache: args.cache,
       });
       const result = cliResult("check", analysis, {
         check: !args.fix,
@@ -150,6 +155,7 @@ const subCommands = {
         cwd: options.cwd,
         patterns: args._,
         check: args.check,
+        cache: args.cache,
       });
       const result = cliResult("fmt", analysis, {
         check: args.check,
@@ -179,6 +185,7 @@ const subCommands = {
         cwd: options.cwd,
         patterns: args._,
         fix: args.fix,
+        cache: args.cache,
       });
       const result = cliResult("lint", analysis, {
         quiet: args.quiet,

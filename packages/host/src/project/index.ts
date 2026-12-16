@@ -6,7 +6,11 @@
  */
 
 export type { AnalysisHost } from "./analysis/host.ts";
-export { AnalysisProject, type AnalysisResult } from "./analysis/project.ts";
+export {
+  AnalysisProject,
+  type AnalysisCacheOptions,
+  type AnalysisResult,
+} from "./analysis/project.ts";
 export { EditorProject, type EditorAnalysis, type EditorDocument } from "./editor.ts";
 export { createFileSystemAnalysisHost } from "./filesystem.ts";
 export { compilerOptions, cssEntrypoint } from "./options.ts";

@@ -22,6 +22,8 @@ export type WorkerRequest =
       method: "open";
       /** Configuration path evaluated in the child process, replacing any previously opened workspace. */
       config: string;
+      /** Whether lint and rewrite keep analysis results between runs. Omission keeps none. */
+      cache?: boolean;
     }
   | {
       /** Serialized discriminator for analyzing configured targets. */
@@ -239,13 +241,21 @@ export class AnalysisWorker {
    * Replaces the child workspace, closing any previously opened hosts first.
    *
    * @param config - Configuration path. Relative paths use the child's inherited working directory.
+   * @param options - Whether the workspace keeps analysis results between runs.
    * @returns The number of configured projects, after the configuration and project hosts have opened.
    * @throws If configuration evaluation, project initialization, or transport fails.
    */
-  open(config: string): Promise<number> {
+  open(
+    config: string,
+    options: {
+      /** Whether lint and rewrite keep analysis results between runs. Defaults to false. */
+      cache?: boolean;
+    } = {},
+  ): Promise<number> {
     return this.request({
       method: "open",
       config,
+      cache: options.cache,
     });
   }
 

@@ -29,6 +29,13 @@ export interface RewriteOptions {
    * parallelism. Projects that share a target are analyzed in the same process.
    */
   concurrency?: number;
+  /**
+   * Reuses analysis results that an earlier run stored in `node_modules/.cache/stillwind` beside
+   * the configuration while their inputs are unchanged, and stores new results there. Only
+   * commands that change no file use it: lint without fix, and check or format in check mode.
+   * Defaults to false.
+   */
+  cache?: boolean;
 }
 
 /**
@@ -69,6 +76,7 @@ export async function rewriteFiles(
     patterns: options.patterns,
     stylesheets: true,
     concurrency: options.concurrency,
+    cache: !!options.cache && !write && operation === "sort",
   });
   try {
     const files = workers.files;

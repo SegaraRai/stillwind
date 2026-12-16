@@ -114,6 +114,16 @@ export class CompilationProject {
       domains: Set<string | undefined>;
     }
   >;
+  /**
+   * Checker answers for every import of the prepared sources, from the last round of {@link link}
+   * in a revision. Later installations do not clear them.
+   */
+  #linked?: {
+    /** Revision in which the answers were found. */
+    revision: number;
+    /** Resolved identities by authored specifier, keyed by importer resolver ID. */
+    answers: ReadonlyMap<string, ReadonlyMap<string, string>>;
+  };
   /** Import answers cached per resolver ID for the currently installed checker inputs. */
   #resolutions?: Map<string, ImportAnswers>;
   /**
@@ -915,6 +925,45 @@ ${exports}`;
   }
 
   /**
+   * Collects prepared sources and every prepared source that they import, directly or indirectly.
+   * The checker types of a source can depend on any of them, while the other files that it reads
+   * are not prepared sources.
+   *
+   * @param ids - Resolver identities of prepared sources.
+   * @returns Prepared sources keyed by resolver identity, including `ids`, or undefined when
+   * {@link link} has not run in this revision or a source in the closure is not prepared or has no
+   * answers from it, so that its imports are unknown.
+   */
+  importClosure(ids: Iterable<string>): Map<string, PreparedSource> | undefined {
+    if (this.#linked?.revision !== this.#revision) {
+      return undefined;
+    }
+    const closure = new Map<string, PreparedSource>();
+    const pending = [...ids];
+    for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
+      if (closure.has(id)) {
+        continue;
+      }
+      const record = this.#sources.get(sourceKey(id));
+      const answers = this.#linked.answers.get(id);
+      if (!record || !answers) {
+        return undefined;
+      }
+      closure.set(id, record.source);
+      for (const target of [
+        ...answers.values(),
+        ...record.resolutions.map((resolution) => resolution.id),
+      ]) {
+        const prepared = this.source(target);
+        if (prepared) {
+          pending.push(prepared.resolverId);
+        }
+      }
+    }
+    return closure;
+  }
+
+  /**
    * Resolves the imports of every prepared source with the checker, and loads and scans the
    * sources that they resolve to, until no new source is found. Each round changes the checker
    * inputs once, while traversal that finds the sources one at a time changes them once for each
@@ -957,6 +1006,7 @@ ${exports}`;
         }
       }
       if (targets.size === 0) {
+        this.#linked = { revision, answers };
         return;
       }
       for (const id of targets) {

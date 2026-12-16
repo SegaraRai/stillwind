@@ -1,8 +1,10 @@
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { captureProjectConfig, type CapturedProjectConfig } from "@stillwind/config";
 import { loadConfiguration } from "@stillwind/config/node";
+import { fingerprint } from "@stillwind/native";
 import { minimatch } from "minimatch";
 import { glob } from "tinyglobby";
 
@@ -15,7 +17,11 @@ import type {
   EditorResult,
 } from "../editor/index.ts";
 import { sameFile } from "./analysis/host.ts";
-import { AnalysisProject, type AnalysisResult } from "./analysis/project.ts";
+import {
+  AnalysisProject,
+  type AnalysisCacheOptions,
+  type AnalysisResult,
+} from "./analysis/project.ts";
 import { createFileSystemAnalysisHost } from "./filesystem.ts";
 
 /** A project's configuration and results, retained independently when scopes overlap. */
@@ -56,6 +62,8 @@ export class AnalysisWorkspace {
   readonly #openDocuments = new Set<string>();
   /** Configuration files and imports whose changes require reopening this workspace. */
   readonly #configurationDependencies: readonly string[];
+  /** Cache file of each project, in project order, when the workspace keeps results between runs. */
+  readonly #caches?: readonly AnalysisCacheOptions[];
   /** Absolute path evaluated when this workspace opened. Reopen the workspace to apply configuration changes. */
   readonly configFile: string;
   /** Fixed project records in configuration order. Each analysis service owns mutable state. */
@@ -67,25 +75,41 @@ export class AnalysisWorkspace {
    * @param configFile - Absolute configuration path.
    * @param projects - Successfully opened hosts in configuration order.
    * @param dependencies - Absolute configuration and import paths recorded during evaluation.
+   * @param caches - Cache file of each project, or undefined to analyze every target each time.
    */
   private constructor(
     configFile: string,
     projects: WorkspaceProject[],
     dependencies: readonly string[],
+    caches?: readonly AnalysisCacheOptions[],
   ) {
     this.configFile = configFile;
     this.projects = projects;
     this.#configurationDependencies = dependencies;
+    this.#caches = caches;
   }
 
   /**
    * Evaluates configuration and opens every project, closing earlier hosts if initialization fails.
    *
    * @param configFile - Trusted configuration path. Relative paths use the process working directory.
+   * @param options - Whether {@link lint} and {@link prepare} keep results between runs.
    * @returns A workspace that owns its project hosts. Close it when replacing the configuration.
    * @throws If configuration evaluation or project initialization fails.
    */
-  static async open(configFile: string): Promise<AnalysisWorkspace> {
+  static async open(
+    configFile: string,
+    options: {
+      /**
+       * Keeps the results of {@link lint} and {@link prepare} in
+       * `node_modules/.cache/stillwind` beside the configuration, and reuses a result while the
+       * configuration, the shared inputs, and the sources that the target reads stay unchanged.
+       * A reused result has a reduced graph, as `AnalysisProject.analyzeAll` describes. Use it
+       * only when files do not change during the analysis.
+       */
+      cache?: boolean;
+    } = {},
+  ): Promise<AnalysisWorkspace> {
     configFile = path.resolve(configFile);
     const { config, dependencies } = await loadConfiguration(configFile);
     const projects: WorkspaceProject[] = [];
@@ -99,7 +123,10 @@ export class AnalysisWorkspace {
           analysis: new AnalysisProject(host),
         });
       }
-      return new AnalysisWorkspace(configFile, projects, dependencies);
+      const caches = options.cache
+        ? await cacheOptions(configFile, dependencies, projects.length)
+        : undefined;
+      return new AnalysisWorkspace(configFile, projects, dependencies, caches);
     } catch (error) {
       await Promise.allSettled(projects.map((project) => project.analysis.close()));
       throw error;
@@ -447,7 +474,9 @@ export class AnalysisWorkspace {
         continue;
       }
       const files = await this.targets(project, patterns, { stylesheets: true });
-      for (const result of await project.analysis.analyzeAll(files)) {
+      for (const result of await project.analysis.analyzeAll(files, {
+        cache: this.#caches?.[index],
+      })) {
         results.push({
           project: index,
           config: project.configFile,
@@ -466,8 +495,13 @@ export class AnalysisWorkspace {
    * @returns Completion of preparation. Each target's analysis reports its own source failures.
    */
   async prepare(files: readonly string[]): Promise<void> {
-    for (const project of this.projects) {
-      await project.analysis.analyzeAll(files.filter((file) => this.includes(project, file)));
+    for (const [index, project] of this.projects.entries()) {
+      await project.analysis.analyzeAll(
+        files.filter((file) => this.includes(project, file)),
+        {
+          cache: this.#caches?.[index],
+        },
+      );
     }
   }
 
@@ -517,4 +551,33 @@ export class AnalysisWorkspace {
       throw new AggregateError(errors, "Failed to close Stillwind analysis hosts");
     }
   }
+}
+
+/**
+ * Chooses the cache file of each project of a configuration and the key that the configuration
+ * files give.
+ *
+ * @param configFile - Absolute configuration path.
+ * @param dependencies - Configuration files and imports recorded during evaluation.
+ * @param count - Number of projects.
+ * @returns Cache options in project order. A dependency that cannot be read changes the key.
+ */
+async function cacheOptions(
+  configFile: string,
+  dependencies: readonly string[],
+  count: number,
+): Promise<AnalysisCacheOptions[]> {
+  const contents = await Promise.all(
+    [...new Set([configFile, ...dependencies])]
+      .sort()
+      .map(async (file) => [file, await readFile(file, "utf8").catch(() => null)] as const),
+  );
+  const directory = path.join(path.dirname(configFile), "node_modules", ".cache", "stillwind");
+  return Array.from({ length: count }, (_, project) => ({
+    file: path.join(
+      directory,
+      `analysis-${fingerprint(`${configFile}\0${project}`).slice(0, 16)}.json`,
+    ),
+    key: fingerprint(JSON.stringify([contents, project])),
+  }));
 }

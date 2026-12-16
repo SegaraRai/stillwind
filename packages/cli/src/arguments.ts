@@ -51,6 +51,15 @@ export const targetArgs = {
   },
 } as const;
 
+export const cacheArgs = {
+  cache: {
+    type: "boolean",
+    default: true,
+    description:
+      "Reuse results stored in node_modules/.cache/stillwind while their inputs are unchanged (--no-cache analyzes every file)",
+  },
+} as const;
+
 export const warningArgs = {
   quiet: {
     type: "boolean",

@@ -1,0 +1,269 @@
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { fingerprint } from "@stillwind/native";
+
+import type { EditorResult } from "../../editor/index.ts";
+import type { AnalysisResult } from "./project.ts";
+
+/** Version of the stored format. A file with another version is ignored. */
+const FORMAT = 1;
+
+/**
+ * Size and modification time of a file, or its absence. Two equal stamps mean that the file is
+ * treated as unchanged.
+ */
+type FileStamp =
+  | {
+      /** Size in bytes. */
+      size: number;
+      /** Modification time in milliseconds since the epoch. */
+      mtime: number;
+    }
+  | {
+      /** The path did not exist. */
+      missing: true;
+    };
+
+/** A stored analysis of one entry. */
+export interface CachedAnalysis {
+  /**
+   * Fingerprints of the prepared sources that the result depends on, keyed by resolver identity:
+   * the sources that the entry demands and every source that they import.
+   */
+  sources: Record<string, string>;
+  /** Result with a reduced graph, as {@link reducedResult} creates it. */
+  result: AnalysisResult;
+  /** Answer to a `sort` query without protected ranges. */
+  sort?: EditorResult;
+}
+
+/** Contents of a cache file. */
+interface CacheFile {
+  /** {@link FORMAT} of the writer. */
+  format: number;
+  /** Fingerprint of the configuration and of the entries' project. */
+  key: string;
+  /** Stamps of the files whose changes invalidate every entry. */
+  files: Record<string, FileStamp>;
+  /** Stored analyses keyed by entry resolver identity. */
+  entries: Record<string, CachedAnalysis>;
+}
+
+/**
+ * Analysis results of one project stored in a file between runs. A result is reused while the
+ * configuration key, the shared input files, and the sources that the result depends on are
+ * unchanged. Reading or writing problems never fail analysis; they only make entries miss.
+ *
+ * The shared input files are the files that analysis reads besides the prepared sources: the CSS
+ * graph, plugin files, files that the checker reads or probes, including paths that did not
+ * exist, and the files of the Stillwind and TypeScript packages. A probed path that appears later
+ * can change import resolution, so its absence is stored too.
+ */
+export class AnalysisCache {
+  /** Absolute path of the cache file. */
+  readonly #file: string;
+  /** Fingerprint that the stored file must have. */
+  readonly #key: string;
+  /** Validated shared input files of the stored file, kept when the file is written again. */
+  readonly #files: Record<string, FileStamp>;
+  /** Stored analyses, including the analyses that this run adds. */
+  readonly #entries: Record<string, CachedAnalysis>;
+
+  private constructor(
+    file: string,
+    key: string,
+    files: Record<string, FileStamp>,
+    entries: Record<string, CachedAnalysis>,
+  ) {
+    this.#file = file;
+    this.#key = key;
+    this.#files = files;
+    this.#entries = entries;
+  }
+
+  /**
+   * Reads a cache file and keeps its analyses when its key matches and no shared input file
+   * changed.
+   *
+   * @param file - Absolute path of the cache file. A missing or unreadable file gives an empty cache.
+   * @param key - Fingerprint of the configuration and project that the analyses belong to.
+   * @returns A cache that later writes to the same file.
+   */
+  static async open(file: string, key: string): Promise<AnalysisCache> {
+    const fullKey = fingerprint(JSON.stringify([key, await toolStamps()]));
+    try {
+      const stored = JSON.parse(await readFile(file, "utf8")) as CacheFile;
+      if (stored.format === FORMAT && stored.key === fullKey) {
+        const current = await stamps(Object.keys(stored.files));
+        if (Object.entries(stored.files).every(([id, stamp]) => sameStamp(stamp, current[id]))) {
+          return new AnalysisCache(file, fullKey, stored.files, stored.entries);
+        }
+      }
+    } catch {
+      // A missing or damaged file is replaced on the next write.
+    }
+    return new AnalysisCache(file, fullKey, {}, {});
+  }
+
+  /**
+   * Finds a stored analysis whose sources still have the stored content.
+   *
+   * @param entry - Entry resolver identity.
+   * @param read - Returns the current text of a source by resolver identity, or undefined when it
+   * cannot be read.
+   * @returns The stored analysis, or undefined when none is stored or a source changed.
+   */
+  async lookup(
+    entry: string,
+    read: (id: string) => Promise<string | undefined>,
+  ): Promise<CachedAnalysis | undefined> {
+    const stored = this.#entries[entry];
+    if (!stored) {
+      return undefined;
+    }
+    for (const [id, expected] of Object.entries(stored.sources)) {
+      const text = await read(id);
+      if (text === undefined || fingerprint(text) !== expected) {
+        return undefined;
+      }
+    }
+    return stored;
+  }
+
+  /**
+   * Adds or replaces the analysis of an entry for the next {@link save}.
+   *
+   * @param entry - Entry resolver identity.
+   * @param analysis - Analysis to store. The cache keeps the object.
+   */
+  store(entry: string, analysis: CachedAnalysis): void {
+    this.#entries[entry] = analysis;
+  }
+
+  /**
+   * Writes the stored analyses with the stamps of the shared input files. Writing replaces the
+   * file in one rename, so a concurrent reader sees the old or the new file.
+   *
+   * @param files - Paths of the shared input files that this run read, in addition to the files
+   * that the opened file listed.
+   * @returns Completion. Write failures are ignored.
+   */
+  async save(files: Iterable<string>): Promise<void> {
+    const paths = new Set([...Object.keys(this.#files), ...files]);
+    const contents: CacheFile = {
+      format: FORMAT,
+      key: this.#key,
+      files: await stamps(paths),
+      entries: this.#entries,
+    };
+    const temporary = `${this.#file}.${process.pid}.tmp`;
+    try {
+      await mkdir(path.dirname(this.#file), { recursive: true });
+      await writeFile(temporary, JSON.stringify(contents));
+      await rename(temporary, this.#file);
+    } catch {
+      await rm(temporary, { force: true }).catch(() => {});
+    }
+  }
+}
+
+/**
+ * Removes the parts of a result that a stored analysis does not need: compiled modules,
+ * diagnostic batches, fixes, the sources that no unverified range names, and dependencies that
+ * do not leave the analysis incomplete.
+ *
+ * @param result - Result of a complete transaction.
+ * @returns A new result that shares the reports of `result`.
+ */
+export function reducedResult(result: AnalysisResult): AnalysisResult {
+  const graph = result.graph;
+  if (!graph) {
+    return result;
+  }
+  const named = new Set(graph.unverified.map((range) => range.moduleId));
+  return {
+    ...result,
+    graph: {
+      ...graph,
+      modules: [],
+      batches: [],
+      fixes: [],
+      sources: graph.sources.filter((source) => named.has(source.moduleId)),
+      dependencies: graph.dependencies.filter(
+        (dependency) => dependency.status === "unresolved" || dependency.status === "unsupported",
+      ),
+    },
+  };
+}
+
+/**
+ * Reads the stamps of several paths.
+ *
+ * @param paths - Absolute paths.
+ * @returns Stamps keyed by path. A path that cannot be read as a file is missing.
+ */
+async function stamps(paths: Iterable<string>): Promise<Record<string, FileStamp>> {
+  const entries = await Promise.all(
+    [...paths].map(async (file): Promise<[string, FileStamp]> => {
+      try {
+        const info = await stat(file);
+        return [file, { size: info.size, mtime: info.mtimeMs }];
+      } catch {
+        return [file, { missing: true }];
+      }
+    }),
+  );
+  return Object.fromEntries(entries);
+}
+
+/**
+ * Compares two stamps.
+ *
+ * @param a - Stored stamp.
+ * @param b - Current stamp, or undefined when it was not read.
+ * @returns Whether both describe the same file state.
+ */
+function sameStamp(a: FileStamp, b: FileStamp | undefined): boolean {
+  if (!b || "missing" in a || "missing" in b) {
+    return !!b && "missing" in a && "missing" in b;
+  }
+  return a.size === b.size && a.mtime === b.mtime;
+}
+
+/** Stamps of the installed Stillwind and TypeScript files, read once per process. */
+let tools: Promise<Record<string, FileStamp>> | undefined;
+
+/**
+ * Stamps the files whose code produces analysis results: this module, the entry and native
+ * binaries of `@stillwind/native`, and the package files of `@stillwind/projection`, `tsrs`, and
+ * the bundled TypeScript. A rebuilt or updated package changes a stamp even without a version
+ * change.
+ *
+ * @returns Stamps keyed by path.
+ */
+function toolStamps(): Promise<Record<string, FileStamp>> {
+  return (tools ??= (async () => {
+    const require = createRequire(import.meta.url);
+    const files = [fileURLToPath(import.meta.url)];
+    for (const name of ["@stillwind/native", "@stillwind/projection", "tsrs", "typescript-6"]) {
+      try {
+        const entry = require.resolve(name);
+        files.push(entry);
+        const directory = path.dirname(entry);
+        for (const candidate of [directory, path.dirname(directory)]) {
+          for (const file of await readdir(candidate).catch(() => [])) {
+            if (file.endsWith(".node") || file === "package.json") {
+              files.push(path.join(candidate, file));
+            }
+          }
+        }
+      } catch {
+        // A package that cannot be resolved here is not part of the stamps.
+      }
+    }
+    return stamps(files);
+  })());
+}
