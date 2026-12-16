@@ -635,6 +635,12 @@ impl NativeProjectSession {
             return Ok(ProjectBindingOutput { modules });
         }
         let mut transaction = self.session.clone();
+        transaction.prepare_updates(
+            validated
+                .iter()
+                .filter(|analysis| !same_analysis(&self.session, analysis))
+                .map(AsRef::as_ref),
+        );
         let mut failed_updates = Vec::new();
         let mut unchanged = Vec::new();
         let mut changed_modules = Vec::new();
@@ -652,6 +658,7 @@ impl NativeProjectSession {
                 failed_updates.push((module_id, source, update.diagnostics));
             }
         }
+        transaction.discard_prepared();
         let modules = if failed_updates.is_empty() {
             Self::refresh_batches_since(&mut transaction, Some(&self.session))?;
             let final_sources = transaction

@@ -39,12 +39,39 @@ impl Identifiers {
         }
     }
 
+    /// Returns naming inputs equal to these for a compilation on another thread, or
+    /// `None` when a host generator supplies names. A host generator must be called on
+    /// the thread that owns the compilation.
+    #[must_use]
+    pub fn for_other_thread(&self) -> Option<IdentifiersWithoutHost> {
+        self.generators
+            .generator()
+            .is_none()
+            .then_some(IdentifiersWithoutHost { mode: self.mode })
+    }
+
     /// One compilation's memoized name allocation for these inputs.
     ///
     /// `hash_length` is the number of base-36 digits the compilation's default names
     /// keep, which comes from [`crate::CompilerOptions::hash_length`].
     pub(crate) fn context(&self, hash_length: usize) -> IdentifierContext {
         IdentifierContext::new(self.generators.clone(), self.mode, hash_length)
+    }
+}
+
+/// Naming inputs without a host generator, which any thread can turn into
+/// [`Identifiers`] with [`Self::identifiers`].
+#[derive(Clone, Copy, Debug)]
+pub struct IdentifiersWithoutHost {
+    /// Compilation mode of the original inputs.
+    mode: IdentifierMode,
+}
+
+impl IdentifiersWithoutHost {
+    /// Returns naming inputs equal to the inputs that this value was taken from.
+    #[must_use]
+    pub fn identifiers(self) -> Identifiers {
+        Identifiers::new(None, self.mode)
     }
 }
 

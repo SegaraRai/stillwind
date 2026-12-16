@@ -17,11 +17,11 @@ use stillwind_diagnostics::CanonicalUtilitiesConfig;
 use stillwind_source::ReplaceText;
 
 use super::super::index::{policy, rank};
-use super::super::parallel;
 use super::super::preview::{
     CanonicalPreview, Normalization, canonical_requirements, normalized_signature,
 };
 use super::direct::DirectValues;
+use crate::parallel;
 use crate::query::QueryContext;
 use crate::query::theme::ScaleReference;
 

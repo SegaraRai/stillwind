@@ -428,3 +428,68 @@ fn changed_frontend_ir_invalidates_the_artifact_for_the_same_source_revision() {
     assert!(first.css.to_css().contains("display:flex"));
     assert!(second.css.to_css().contains("display:grid"));
 }
+
+#[test]
+fn prepared_artifacts_equal_compiled_artifacts() {
+    let theme = css_source(
+        FileId(2),
+        "@theme { --color-brand: red; --spacing: 0.25rem; }",
+    )
+    .unwrap();
+    let snapshot = DesignSystemSnapshot::from_source(
+        &theme,
+        "test.css".into(),
+        DesignSystemOptions::default(),
+    )
+    .unwrap();
+    let analyses = [
+        "w-4 h-4 bg-brand",
+        "p-[16px] hover:p-4",
+        "flex p-4 hover:bg-brand",
+    ]
+    .into_iter()
+    .zip(10u32..)
+    .map(|(candidates, index)| {
+        let id = ModuleId::from(format!("test-{index}.tsx"));
+        let source = Arc::new(
+            SourceFile::new(
+                FileId(index),
+                None,
+                None,
+                format!(
+                    "import {{ style }} from 'stillwind/react'; const x = style({candidates:?});"
+                ),
+            )
+            .unwrap(),
+        );
+        OxcSourceAnalyzer.finalize(
+            OxcSourceAnalyzer.scan(
+                source,
+                id,
+                ScriptLanguage::Tsx,
+                ScriptModuleKind::Unambiguous,
+            ),
+            None,
+        )
+    })
+    .collect::<Vec<_>>();
+    let modules = analyses.iter().collect::<Vec<_>>();
+    let compiler = ModuleCompiler::new(snapshot, CompilerOptions::default());
+    let prepared = compiler
+        .prepare(&modules, &Identifiers::default())
+        .expect("artifacts without a host generator");
+    for (analysis, prepared) in analyses.iter().zip(prepared) {
+        assert_eq!(
+            format!("{prepared:?}"),
+            format!("{:?}", compiler.compile(analysis, &Identifiers::default())),
+        );
+    }
+    let hosted = Identifiers::new(Some(Rc::new(DefaultGenerator)), IdentifierMode::Release);
+    assert!(compiler.prepare(&modules, &hosted).is_none());
+}
+
+/// Leaves every family to the compiler, as a host generator may.
+#[derive(Debug)]
+struct DefaultGenerator;
+
+impl IdentifierGenerator for DefaultGenerator {}

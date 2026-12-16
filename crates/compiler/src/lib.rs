@@ -28,6 +28,8 @@
 //! - [`module_compiler`] compiles one analyzed module against a pinned snapshot.
 //! - [`module_css`] owns CSS occurrences and rule identities.
 //! - [`options`] configures compilation.
+//! - [`parallel`] runs independent steps on several threads when the `parallel` feature
+//!   is enabled.
 //! - [`query`] answers editor requests.
 //! - [`renderer`] assembles stylesheet slots.
 //! - [`runtime`] allocates framework helper bindings.
@@ -60,6 +62,7 @@ mod imports;
 mod module_compiler;
 mod module_css;
 mod options;
+mod parallel;
 mod query;
 mod renderer;
 mod runtime;
@@ -83,10 +86,10 @@ pub use identifiers::{
     ConditionHelperRequest, ConditionRole, ContainerName, ContainerNameRequest, DeclarationContext,
     GeneratedName, GeneratorSet, IdentifierContext, IdentifierGenerator, IdentifierHash,
     IdentifierKind, IdentifierMode, IdentifierNameError, IdentifierPool, Identifiers,
-    KeyframesName, KeyframesNameRequest, Label, LayerContext, LayerName, LayerNameRequest,
-    LocatorContext, LocatorProjection, NameRequest, RefMarker, RefMarkerName, RejectedIdentifier,
-    RejectedNames, Token, UtilityClass, ViewTransitionClass, ViewTransitionClassRequest,
-    ViewTransitionSlotName, ViewTransitionSlotRequest,
+    IdentifiersWithoutHost, KeyframesName, KeyframesNameRequest, Label, LayerContext, LayerName,
+    LayerNameRequest, LocatorContext, LocatorProjection, NameRequest, RefMarker, RefMarkerName,
+    RejectedIdentifier, RejectedNames, Token, UtilityClass, ViewTransitionClass,
+    ViewTransitionClassRequest, ViewTransitionSlotName, ViewTransitionSlotRequest,
 };
 pub use imports::plan_macro_import_removals;
 pub use module_compiler::ModuleCompiler;

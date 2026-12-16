@@ -13,7 +13,6 @@
 //! - [`collapse`] replaces several candidates of one source container with one utility.
 //! - [`conditions`] rewrites runtime conditions.
 //! - [`index`] lists the named spellings that a search can return.
-//! - [`parallel`] runs independent preparation steps on several threads.
 //! - [`preview`] renders the CSS of a candidate and normalizes it for comparison.
 //! - [`selectors`] writes equivalent selectors in one spelling for comparison.
 //! - [`values`] lists theme values.
@@ -23,7 +22,6 @@ mod candidate;
 mod collapse;
 mod conditions;
 mod index;
-mod parallel;
 mod preview;
 mod selectors;
 mod values;

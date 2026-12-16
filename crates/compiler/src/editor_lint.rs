@@ -4,12 +4,13 @@
 //! Findings keep snapshots of the original source.
 //! [`Reporter`](stillwind_diagnostics::Reporter) applies severity and suppression.
 
+use std::collections::BTreeSet;
 use std::ops::Range;
 use std::sync::Arc;
 
 use lean_string::{LeanStr, LeanString, ToLeanString};
 
-use stillwind_design_system::ThemeIndex;
+use stillwind_design_system::{DesignSystemSnapshot, ThemeIndex};
 use stillwind_diagnostics::{
     FixAction, LintDiagnostic, LintFinding, LintKind, SourceEdit, SourceRange,
 };
@@ -18,9 +19,58 @@ use stillwind_ir::{
 };
 use stillwind_source::{ReplaceText, SourceFile, Span, Spanned};
 
-use crate::DesignSystemQuery;
 use crate::candidate_fixes::{WrittenSource, detect as detect_fixes};
 use crate::compiler::check_candidate_name;
+use crate::parallel::map_with_state;
+use crate::{CompilerOptions, DesignSystemQuery};
+
+/// Computes the canonical spellings that [`detect`] requests for the literals of
+/// `modules` that hold several utilities, so that later detection reads them from the
+/// cache that queries which [`DesignSystemQuery::shared`] creates for `snapshot` and
+/// `options` share. The literals are independent, so with the `parallel` feature they
+/// are computed on several threads, each with its own query. Detection does the same
+/// work one literal at a time, which takes most of the compilation time of a module
+/// with many utility literals.
+///
+/// Does nothing when `prefer-canonical-utilities` is disabled for detection. Errors are
+/// left for [`detect`] to handle when it repeats the request.
+pub(crate) fn prepare_canonical_literals<'a>(
+    modules: impl IntoIterator<Item = &'a ModuleAnalysis>,
+    snapshot: &DesignSystemSnapshot,
+    options: &CompilerOptions,
+) {
+    if !options
+        .lint_settings()
+        .enabled_for_detection(LintKind::PreferCanonicalUtilities)
+    {
+        return;
+    }
+    let mut sets = BTreeSet::new();
+    for module in modules {
+        let mut literals = Vec::new();
+        for call in module.ir.style_inputs() {
+            collect_inputs(&call.inputs, "", &mut literals);
+        }
+        for (literal, prefix) in literals {
+            let inputs: Vec<LeanStr> = literal
+                .value
+                .split_whitespace()
+                .map(|token| format!("{prefix}{token}").into())
+                .collect();
+            if inputs.len() >= 2 {
+                sets.insert(inputs);
+            }
+        }
+    }
+    let sets = sets.into_iter().collect::<Vec<_>>();
+    map_with_state(
+        &sets,
+        || DesignSystemQuery::shared(snapshot.clone(), options.clone()),
+        |query, inputs| {
+            let _ = query.canonical_candidates(inputs);
+        },
+    );
+}
 
 /// Returns the source lint findings of the utility literals in `module`'s style inputs.
 /// `theme` must belong to the snapshot of `query`.

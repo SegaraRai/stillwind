@@ -11,10 +11,10 @@ use lean_string::{LeanStr, ToLeanStr};
 use stillwind_design_system::{UtilityResolutionError, named_domain_values};
 use stillwind_diagnostics::CanonicalUtilitiesConfig;
 
-use super::parallel;
 use super::preview::{CanonicalPreview, Normalization, SpacingUnit, dimension, spacing_properties};
 use super::values::ThemeValueIndex;
 use super::variants::VariantIndex;
+use crate::parallel;
 use crate::query::QueryContext;
 use crate::query::theme::ScaleReference;
 

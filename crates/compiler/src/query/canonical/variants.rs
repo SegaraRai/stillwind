@@ -15,6 +15,7 @@ use stillwind_design_system::{StillwindVariantValueType, VariantApplication, res
 use stillwind_syntax::{decode_arbitrary_value, parse_candidate, print_arbitrary_value};
 
 use super::selectors::selector_signatures;
+use crate::parallel::map_with_state;
 use crate::query::QueryContext;
 
 // Canonical comparison renders this declaration, so it must resolve even when the
@@ -109,7 +110,7 @@ impl VariantIndex {
         // and render them with their own contexts. The index receives them in name order.
         let inputs = query.inputs();
         let relation_suffix = format!("*{{{}}}", probe_declaration());
-        let probes = super::parallel::map_with_state(
+        let probes = map_with_state(
             &exact,
             || inputs.context(),
             |context, name| {

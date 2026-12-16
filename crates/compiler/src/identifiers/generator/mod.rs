@@ -25,6 +25,8 @@ mod allocation;
 mod contract;
 
 pub use allocation::{IdentifierContext, RejectedIdentifier, RejectedNames};
-pub use contract::{GeneratedName, GeneratorSet, IdentifierGenerator, Identifiers};
+pub use contract::{
+    GeneratedName, GeneratorSet, IdentifierGenerator, Identifiers, IdentifiersWithoutHost,
+};
 
 pub(crate) use allocation::DetachedName;

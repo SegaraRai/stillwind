@@ -24,7 +24,7 @@ mod request;
 
 pub use generator::{
     GeneratedName, GeneratorSet, IdentifierContext, IdentifierGenerator, Identifiers,
-    RejectedIdentifier, RejectedNames,
+    IdentifiersWithoutHost, RejectedIdentifier, RejectedNames,
 };
 pub use kind::{IdentifierKind, IdentifierMode, IdentifierPool};
 pub use name::{

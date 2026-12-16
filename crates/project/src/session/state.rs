@@ -91,6 +91,9 @@ pub struct ProjectSession {
     options: CompilerOptions,
     /// Naming inputs shared by all artifacts in this session.
     identifiers: Identifiers,
+    /// Artifacts that [`Self::prepare_updates`] compiled ahead, with the keys of the
+    /// analyses that they belong to, keyed by module identity.
+    prepared: BTreeMap<ModuleId, (ModuleArtifactKey, CompiledModule)>,
     /// Names the design system's authored CSS already uses, per CSS namespace.
     reserved: ReservedNames,
     /// Names a producer's own CSS uses, keyed by module identity.
@@ -169,6 +172,7 @@ impl ProjectSession {
             current: snapshot,
             options,
             identifiers,
+            prepared: BTreeMap::new(),
             reserved,
             authored: BTreeMap::new(),
             mode,
@@ -459,6 +463,42 @@ impl ProjectSession {
         self.update_module_arc(Arc::new(analysis))
     }
 
+    /// Prepares the compilation of `analyses` before they are updated, so that later
+    /// [`Self::update_module_arc`] calls finish sooner and return the same results. An
+    /// analysis whose published artifact has the same key is skipped, because its update
+    /// does not compile. Artifacts compiled ahead stay in this session until an update
+    /// with the same key uses them or [`Self::discard_prepared`] removes them. See
+    /// [`ModuleCompiler::prepare`].
+    pub fn prepare_updates<'a>(&mut self, analyses: impl IntoIterator<Item = &'a ModuleAnalysis>) {
+        let backend = ModuleCompiler::new(self.current.clone(), self.options.clone());
+        let mut keys = Vec::new();
+        let modules = analyses
+            .into_iter()
+            .filter(|analysis| {
+                let key = backend.key_for(analysis);
+                let compiles = self
+                    .artifacts
+                    .get(&analysis.module_id)
+                    .is_none_or(|artifact| artifact.key() != &key);
+                if compiles {
+                    keys.push(key);
+                }
+                compiles
+            })
+            .collect::<Vec<_>>();
+        if let Some(compiled) = backend.prepare(&modules, &self.identifiers) {
+            for ((module, key), compiled) in modules.iter().zip(keys).zip(compiled) {
+                self.prepared
+                    .insert(module.module_id.clone(), (key, compiled));
+            }
+        }
+    }
+
+    /// Removes the artifacts that [`Self::prepare_updates`] compiled and no update used.
+    pub fn discard_prepared(&mut self) {
+        self.prepared.clear();
+    }
+
     /// Updates one producer from a shared [`Arc`] analysis without cloning its IR.
     ///
     /// Behaves identically to [`Self::update_module`].
@@ -480,7 +520,10 @@ impl ProjectSession {
             return ModuleUpdate::default();
         }
         let module_id = analysis.module_id.clone();
-        let mut compiled = backend.compile(&analysis, &self.identifiers);
+        let mut compiled = match self.prepared.remove(&module_id) {
+            Some((prepared, compiled)) if prepared == key => compiled,
+            _ => backend.compile(&analysis, &self.identifiers),
+        };
         let mut symbols = ModuleNames::new(
             &module_id,
             &self.symbols,

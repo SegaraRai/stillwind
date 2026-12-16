@@ -26,7 +26,9 @@ use stillwind_ir::{
 use stillwind_source::{Fingerprint, ModuleId};
 
 use crate::compiler::reserve_preview_names;
+use crate::editor_lint::prepare_canonical_literals;
 use crate::identifiers::PreviewNames;
+use crate::parallel::map_with_state;
 use crate::{
     CompilationDependencies, CompileResult, CompiledModule, Compiler, CompilerOptions,
     IdentifierContext, Identifiers, ModuleArtifactKey, ModuleCssArtifact, ModuleEditor,
@@ -263,6 +265,32 @@ impl ModuleCompiler {
             .iter()
             .map(|part| part.css.as_str())
             .collect();
+    }
+
+    /// Compiles `modules` ahead of their updates, on several threads when the `parallel`
+    /// feature is enabled. Each artifact equals the result of [`Self::compile`] for the
+    /// same module and `identifiers`.
+    ///
+    /// Returns the artifacts in the order of `modules`. When `identifiers` has a host
+    /// generator, which must run on the thread that owns the compilation, returns `None`
+    /// and instead computes the canonical spellings that `prefer-canonical-utilities`
+    /// detection requests, so that later [`Self::compile`] calls finish sooner with the
+    /// same results.
+    pub fn prepare(
+        &self,
+        modules: &[&ModuleAnalysis],
+        identifiers: &Identifiers,
+    ) -> Option<Vec<CompiledModule>> {
+        crate::prepare_canonical_index(&self.design_system, &self.options);
+        let Some(detached) = identifiers.for_other_thread() else {
+            prepare_canonical_literals(modules.iter().copied(), &self.design_system, &self.options);
+            return None;
+        };
+        Some(map_with_state(
+            modules,
+            || detached.identifiers(),
+            |identifiers, module| self.compile(module, identifiers),
+        ))
     }
 
     /// Compiles one module with explicit naming inputs.
