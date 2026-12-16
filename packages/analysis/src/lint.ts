@@ -1,6 +1,5 @@
-import type { WorkspaceResult } from "@stillwind/host";
-
 import { ProjectWorkers } from "./project-workers.ts";
+import type { ReportedResult } from "./reported.ts";
 import { lintReports } from "./reports.ts";
 import { resolveRewriteConfig, rewriteFiles, type RewriteOptions } from "./rewrite-files.ts";
 import type { RewriteFileFailure } from "./rewrite.ts";
@@ -10,7 +9,7 @@ export interface LintResult {
   /** Absolute path of the evaluated configuration. */
   config: string;
   /** Target results in configured project order, including overlapping project memberships. */
-  results: WorkspaceResult[];
+  results: ReportedResult[];
   /** Files whose bytes changed when fix was requested. */
   changed?: string[];
   /** Targets that could not be read, fixed, or saved when fix was requested. */

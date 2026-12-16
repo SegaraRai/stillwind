@@ -154,6 +154,12 @@ export class ModuleGraph {
   readonly #resolverIds = new Map<string, string>();
   /** Observed import resolutions keyed by importing resolver identity and authored specifier. */
   readonly #resolutions = new Map<string, Map<string, string>>();
+  /**
+   * Dependency records already in the analysis result, keyed by importer and specifier.
+   * Traversal follows a request again for every export that a demand names, so without this map
+   * a shared module repeats its imports in the result once for each demand.
+   */
+  readonly #observed = new Map<string, SemanticDependency>();
   /** Whether entry probes require semantic traversal and checker collection. */
   #needsTypeFacts = false;
   /** Only this project revision may store scan results or install shared checker inputs. */
@@ -658,13 +664,19 @@ export class ModuleGraph {
     semanticId: (specifier: string) => Promise<string | undefined>,
   ): Promise<PreparedSource | undefined> {
     const resolved = await this.#resolveDependency(specifier, hostResolution, semanticId);
-    const observed: SemanticDependency = {
-      importer: source.resolverId,
-      specifier,
-      id: resolved?.id,
-      status: !resolved ? "unresolved" : resolved.external ? "external" : "resolved",
-    };
-    this.analysis?.dependencies.push(observed);
+    const key = `${source.resolverId}\0${specifier}`;
+    let observed = this.#observed.get(key);
+    if (!observed) {
+      observed = {
+        importer: source.resolverId,
+        specifier,
+        status: "unresolved",
+      };
+      this.#observed.set(key, observed);
+      this.analysis?.dependencies.push(observed);
+    }
+    observed.id = resolved?.id;
+    observed.status = !resolved ? "unresolved" : resolved.external ? "external" : "resolved";
     if (!resolved || resolved.external) {
       return undefined;
     }

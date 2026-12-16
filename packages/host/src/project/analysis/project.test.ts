@@ -268,3 +268,46 @@ test("analysis awaits asynchronous semantic queries and closes its host when sem
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("analysis lists each import that traversal follows once", async () => {
+  const root = await mkdtemp(path.join(import.meta.dirname, "../.test-analysis-"));
+  const entry = path.join(root, "entry.ts");
+  const project = new AnalysisProject(
+    createFileSystemAnalysisHost(
+      {
+        css: "root.css",
+        files: ["*.ts"],
+        tsconfig: false,
+      },
+      root,
+    ),
+  );
+  try {
+    await writeFile(
+      path.join(root, "root.css"),
+      "@utility red{color:red} @stillwind-slot utilities;",
+    );
+    await writeFile(
+      path.join(root, "base.ts"),
+      'import {style} from "stillwind/react"; export const base=style.ref("base");',
+    );
+    await writeFile(
+      path.join(root, "tokens.ts"),
+      'import {style} from "stillwind/react"; import {base} from "./base"; export const first=style(base,"red"); export const second=style(base,"red");',
+    );
+    await writeFile(
+      entry,
+      'import {style} from "stillwind/react"; import {first, second} from "./tokens"; export const value=style(first, second);',
+    );
+    const result = await project.analyze(entry);
+    expect(result.status, JSON.stringify(result)).toBe("complete");
+    const requests = result.graph!.dependencies.map(
+      ({ importer, specifier }) => `${path.basename(importer)} ${specifier}`,
+    );
+    expect(requests).toContain("tokens.ts ./base");
+    expect(requests.length).toBe(new Set(requests).size);
+  } finally {
+    await project.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});

@@ -2,10 +2,10 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { findConfiguration } from "@stillwind/config/node";
-import type { WorkspaceResult } from "@stillwind/host";
 
 import type { HookRunOptions } from "./hooks.ts";
 import { ProjectWorkers } from "./project-workers.ts";
+import type { ReportedResult } from "./reported.ts";
 import type {
   RewriteBatchResult,
   RewriteFileFailure,
@@ -40,7 +40,7 @@ interface RewriteFilesResult {
   /** Absolute paths whose original and final bytes differ, in sorted order. */
   changed: string[];
   /** Original findings for sorting and final findings for lint fixes, in project and target order. */
-  results: WorkspaceResult[];
+  results: ReportedResult[];
   /** Targets that could not be read, rewritten, or saved. */
   failures: RewriteFileFailure[];
 }

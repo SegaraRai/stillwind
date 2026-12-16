@@ -11,6 +11,7 @@ import {
   type HookRunOptions,
 } from "./hooks.ts";
 import type { ActiveLintRule, ProjectInfo } from "./info.ts";
+import { reportedResults } from "./reported.ts";
 import {
   RewriteFailure,
   SourceRewriter,
@@ -44,7 +45,7 @@ process.on(
           id: message.id,
           error: {
             message: error instanceof Error ? error.message : String(error),
-            results: error instanceof RewriteFailure ? error.results : undefined,
+            results: error instanceof RewriteFailure ? reportedResults(error.results) : undefined,
           },
         });
       },
@@ -64,7 +65,7 @@ process.on("disconnect", () => {
  * @param request - Operation payload. Open must complete before other operations except close.
  * @returns The operation result, including a boolean for refresh, or undefined for state changes.
  * The open operation returns the number of configured projects. The targets operation returns
- * sorted, distinct paths.
+ * sorted, distinct paths. Analysis results carry the reduced graphs of `reportedResults`.
  * @throws If no workspace is open or the selected workspace operation fails.
  */
 async function handle(request: WorkerRequest): Promise<unknown> {
@@ -104,20 +105,36 @@ async function handle(request: WorkerRequest): Promise<unknown> {
         ),
       );
 
-    case "rewrite":
-      return runRewriteWithHooks(
+    case "rewrite": {
+      const batch = await runRewriteWithHooks(
         workspace,
         rewriter!,
         request.inputs,
         request.operation,
         request.hooks,
       );
+      return {
+        outputs: batch.outputs.map((output) => ({
+          ...output,
+          results: reportedResults(output.results),
+        })),
+        failures: batch.failures.map((failure) => ({
+          ...failure,
+          results: reportedResults(failure.results),
+        })),
+      };
+    }
 
     case "lint":
-      return workspace.lint(request.patterns ? [...request.patterns] : undefined, request.projects);
+      return reportedResults(
+        await workspace.lint(
+          request.patterns ? [...request.patterns] : undefined,
+          request.projects,
+        ),
+      );
 
     case "analyze":
-      return workspace.analyze(request.file);
+      return reportedResults(await workspace.analyze(request.file));
 
     case "prepare":
       return workspace.prepare(request.files);

@@ -2,9 +2,10 @@ import { fork, type ChildProcess } from "node:child_process";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-import type { DesignSystemRequest, EditorRequest, WorkspaceResult } from "@stillwind/host";
+import type { DesignSystemRequest, EditorRequest } from "@stillwind/host";
 
 import type { HookRunOptions } from "./hooks.ts";
+import type { ReportedResult } from "./reported.ts";
 import {
   RewriteFailure,
   type RewriteBatchResult,
@@ -134,7 +135,7 @@ export interface WorkerReply {
   /** Exception message and any analysis results that prevented a rewrite. */
   error?: {
     message: string;
-    results?: WorkspaceResult[];
+    results?: ReportedResult[];
   };
 }
 
@@ -255,7 +256,7 @@ export class AnalysisWorker {
    * @returns Scoped results in project order, or an empty list when no scope includes the target.
    * @throws If the workspace has not opened or transport fails.
    */
-  analyze(file: string): Promise<WorkspaceResult[]> {
+  analyze(file: string): Promise<ReportedResult[]> {
     return this.request({
       method: "analyze",
       file,
@@ -271,7 +272,7 @@ export class AnalysisWorker {
    * @returns Results in project order and sorted target order within each project.
    * @throws If the workspace has not opened, enumeration fails, or transport fails.
    */
-  lint(patterns?: readonly string[], projects?: readonly number[]): Promise<WorkspaceResult[]> {
+  lint(patterns?: readonly string[], projects?: readonly number[]): Promise<ReportedResult[]> {
     return this.request({
       method: "lint",
       patterns,

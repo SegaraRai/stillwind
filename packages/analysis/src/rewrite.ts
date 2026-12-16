@@ -1,5 +1,7 @@
-import type { AnalysisWorkspace, EditorEdit, WorkspaceResult } from "@stillwind/host";
+import type { AnalysisWorkspace, EditorEdit } from "@stillwind/host";
 import { fingerprint } from "@stillwind/native";
+
+import type { ReportedResult } from "./reported.ts";
 
 /**
  * Rewrite mode: utility sorting, converged lint fixes, or converged lint fixes followed by sorting.
@@ -12,7 +14,7 @@ export type RewriteOperation = "sort" | "fixes" | "fixes-and-sort";
 export class RewriteFailure extends Error {
   constructor(
     message: string,
-    readonly results: WorkspaceResult[],
+    readonly results: ReportedResult[],
   ) {
     super(message);
     this.name = "RewriteFailure";
@@ -47,7 +49,7 @@ export interface RewriteResult {
   /** Sorting edits in the input buffer. Iterated lint fixes omit these edits. */
   edits: EditorEdit[];
   /** Findings for the analyzed input of the final pass, in project order. */
-  results: WorkspaceResult[];
+  results: ReportedResult[];
 }
 
 /**
@@ -59,7 +61,7 @@ export interface RewriteFileFailure {
   /** Reason that reading, planning, or saving this target failed. */
   message: string;
   /** Analysis findings captured before planning failed, when available. */
-  results: WorkspaceResult[];
+  results: ReportedResult[];
 }
 
 /**

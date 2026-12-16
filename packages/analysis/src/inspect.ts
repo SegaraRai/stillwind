@@ -2,13 +2,9 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import {
-  isStylesheet,
-  type EditorRequest,
-  type EditorResult,
-  type WorkspaceResult,
-} from "@stillwind/host";
+import { isStylesheet, type EditorRequest, type EditorResult } from "@stillwind/host";
 
+import type { ReportedResult } from "./reported.ts";
 import { lintReports } from "./reports.ts";
 import { resolveRewriteConfig, type RewriteOptions } from "./rewrite-files.ts";
 import { AnalysisWorker } from "./worker-client.ts";
@@ -92,7 +88,7 @@ export interface InspectResult {
   /** Absolute path of the evaluated configuration. */
   config: string;
   /** Analysis of each selected file, in file and project order. */
-  results: WorkspaceResult[];
+  results: ReportedResult[];
   /** Selected previews in file, project, and source order, without repeated ranges. */
   previews: InspectPreview[];
   /** Explains why `previews` is empty when `failures` is also empty. */

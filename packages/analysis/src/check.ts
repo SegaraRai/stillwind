@@ -1,5 +1,4 @@
-import type { WorkspaceResult } from "@stillwind/host";
-
+import type { ReportedResult } from "./reported.ts";
 import { rewriteFiles, type RewriteOptions } from "./rewrite-files.ts";
 import type { RewriteFileFailure } from "./rewrite.ts";
 
@@ -12,7 +11,7 @@ export interface CheckResult {
   /** Absolute paths that changed when fix is true, or need sorting when fix is false. */
   changed: string[];
   /** Findings from original sources without fix, or from final sorted sources with fix. */
-  results: WorkspaceResult[];
+  results: ReportedResult[];
   /** Targets that could not be read, rewritten, or saved. */
   failures: RewriteFileFailure[];
   /**
