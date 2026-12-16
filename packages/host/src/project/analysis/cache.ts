@@ -3,13 +3,15 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { fingerprint } from "@stillwind/native";
+import { fingerprint, type NativeTypeFact } from "@stillwind/native";
+import type { PreparedSource, ProjectInput } from "@stillwind/projection";
 
 import type { EditorResult } from "../../editor/index.ts";
+import type { UnverifiedRange } from "../../semantics/index.ts";
 import type { AnalysisResult } from "./project.ts";
 
 /** Version of the stored format. A file with another version is ignored. */
-const FORMAT = 1;
+const FORMAT = 3;
 
 /**
  * Size and modification time of a file, or its absence. Two equal stamps mean that the file is
@@ -40,6 +42,23 @@ export interface CachedAnalysis {
   sort?: EditorResult;
 }
 
+/** Checker answers stored for one prepared source. */
+export interface CachedSource {
+  /** Fingerprint of the source text that the answers belong to. */
+  text: string;
+  /** Resolved identities of the source's imports, keyed by authored specifier. */
+  imports?: Record<string, string>;
+  /** Checker facts of the source and the import closure that they were collected with. */
+  facts?: {
+    /** Fingerprint of the texts of the source and of every source that it imports. */
+    closure: string;
+    /** Verified facts. */
+    facts: NativeTypeFact[];
+    /** Ranges of the source whose facts could not be verified. */
+    unverified: UnverifiedRange[];
+  };
+}
+
 /** Contents of a cache file. */
 interface CacheFile {
   /** {@link FORMAT} of the writer. */
@@ -50,6 +69,18 @@ interface CacheFile {
   files: Record<string, FileStamp>;
   /** Stored analyses keyed by entry resolver identity. */
   entries: Record<string, CachedAnalysis>;
+  /** Stored checker answers keyed by source resolver identity. */
+  sources: Record<string, CachedSource>;
+  /** Stored component projections keyed by source resolver identity. */
+  projections: Record<
+    string,
+    {
+      /** Fingerprint of the serialized loaded input. */
+      input: string;
+      /** Prepared source with its projection. */
+      source: PreparedSource;
+    }
+  >;
 }
 
 /**
@@ -71,17 +102,18 @@ export class AnalysisCache {
   readonly #files: Record<string, FileStamp>;
   /** Stored analyses, including the analyses that this run adds. */
   readonly #entries: Record<string, CachedAnalysis>;
+  /** Stored checker answers, including the answers that this run adds. */
+  readonly #sources: Record<string, CachedSource>;
+  /** Stored component projections, including the projections that this run adds. */
+  readonly #projections: CacheFile["projections"];
 
-  private constructor(
-    file: string,
-    key: string,
-    files: Record<string, FileStamp>,
-    entries: Record<string, CachedAnalysis>,
-  ) {
+  private constructor(file: string, key: string, stored?: CacheFile) {
     this.#file = file;
     this.#key = key;
-    this.#files = files;
-    this.#entries = entries;
+    this.#files = stored?.files ?? {};
+    this.#entries = stored?.entries ?? {};
+    this.#sources = stored?.sources ?? {};
+    this.#projections = stored?.projections ?? {};
   }
 
   /**
@@ -99,13 +131,13 @@ export class AnalysisCache {
       if (stored.format === FORMAT && stored.key === fullKey) {
         const current = await stamps(Object.keys(stored.files));
         if (Object.entries(stored.files).every(([id, stamp]) => sameStamp(stamp, current[id]))) {
-          return new AnalysisCache(file, fullKey, stored.files, stored.entries);
+          return new AnalysisCache(file, fullKey, stored);
         }
       }
     } catch {
       // A missing or damaged file is replaced on the next write.
     }
-    return new AnalysisCache(file, fullKey, {}, {});
+    return new AnalysisCache(file, fullKey);
   }
 
   /**
@@ -144,6 +176,71 @@ export class AnalysisCache {
   }
 
   /**
+   * Finds the stored import answers of a source.
+   *
+   * @param id - Source resolver identity.
+   * @param text - Fingerprint of the current source text.
+   * @returns Resolved identities keyed by authored specifier, or undefined when none are stored for
+   * this text.
+   */
+  imports(id: string, text: string): ReadonlyMap<string, string> | undefined {
+    const stored = this.#sources[id];
+    return stored?.text === text && stored.imports
+      ? new Map(Object.entries(stored.imports))
+      : undefined;
+  }
+
+  /**
+   * Finds the stored checker facts of a source.
+   *
+   * @param id - Source resolver identity.
+   * @param closure - Fingerprint of the current texts of the source and of every source that it
+   * imports.
+   * @returns The stored facts, or undefined when none are stored for this closure.
+   */
+  facts(id: string, closure: string): NonNullable<CachedSource["facts"]> | undefined {
+    const facts = this.#sources[id]?.facts;
+    return facts?.closure === closure ? facts : undefined;
+  }
+
+  /**
+   * Adds or replaces the checker answers of a source for the next {@link save}.
+   *
+   * @param id - Source resolver identity.
+   * @param source - Answers to store. The cache keeps the object.
+   */
+  storeSource(id: string, source: CachedSource): void {
+    this.#sources[id] = source;
+  }
+
+  /**
+   * Finds a stored projection of a component, or stores the projection that `prepare` creates.
+   *
+   * @param input - Loaded component that is not prepared yet.
+   * @param prepare - Prepares `input` when no projection is stored for it.
+   * @returns The stored or new prepared source.
+   * @throws If `prepare` fails.
+   */
+  async prepared(
+    input: ProjectInput,
+    prepare: (input: ProjectInput) => Promise<PreparedSource>,
+  ): Promise<PreparedSource> {
+    const key = fingerprint(JSON.stringify(input));
+    const stored = this.#projections[input.resolverId];
+    if (stored?.input === key) {
+      return stored.source;
+    }
+    const source = await prepare(input);
+    if (source.kind === "projected") {
+      this.#projections[input.resolverId] = {
+        input: key,
+        source,
+      };
+    }
+    return source;
+  }
+
+  /**
    * Writes the stored analyses with the stamps of the shared input files. Writing replaces the
    * file in one rename, so a concurrent reader sees the old or the new file.
    *
@@ -158,6 +255,8 @@ export class AnalysisCache {
       key: this.#key,
       files: await stamps(paths),
       entries: this.#entries,
+      sources: this.#sources,
+      projections: this.#projections,
     };
     const temporary = `${this.#file}.${process.pid}.tmp`;
     try {
@@ -238,9 +337,9 @@ let tools: Promise<Record<string, FileStamp>> | undefined;
 
 /**
  * Stamps the files whose code produces analysis results: this module, the entry and native
- * binaries of `@stillwind/native`, and the package files of `@stillwind/projection`, `tsrs`, and
- * the bundled TypeScript. A rebuilt or updated package changes a stamp even without a version
- * change.
+ * binaries of `@stillwind/native`, the package files of `@stillwind/projection`, `tsrs`, and the
+ * bundled TypeScript, and the package metadata of the component converters that projection uses.
+ * A rebuilt or updated package changes a stamp even without a version change.
  *
  * @returns Stamps keyed by path.
  */
@@ -251,6 +350,22 @@ function toolStamps(): Promise<Record<string, FileStamp>> {
     for (const name of ["@stillwind/native", "@stillwind/projection", "tsrs", "typescript-6"]) {
       try {
         const entry = require.resolve(name);
+        if (name === "@stillwind/projection") {
+          // Projections record the versions of these converters, which projection resolves.
+          const local = createRequire(entry);
+          for (const converter of [
+            "svelte2tsx",
+            "svelte",
+            "@vue/language-core",
+            "@astrojs/astro2tsx",
+          ]) {
+            try {
+              files.push(local.resolve(`${converter}/package.json`));
+            } catch {
+              // A converter that is not installed projects no file.
+            }
+          }
+        }
         files.push(entry);
         const directory = path.dirname(entry);
         for (const candidate of [directory, path.dirname(directory)]) {

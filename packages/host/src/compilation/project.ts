@@ -6,7 +6,12 @@ import type {
   NativeTypeFact,
   ProjectModuleOutput,
 } from "@stillwind/native";
-import { checkerEnvironment, prepareSource, type PreparedSource } from "@stillwind/projection";
+import {
+  checkerEnvironment,
+  prepareSource,
+  type PreparedSource,
+  type ProjectInput,
+} from "@stillwind/projection";
 
 import type {
   SemanticInputs,
@@ -148,6 +153,8 @@ export class CompilationProject {
     revision: 0,
     maps: new Map<string, Map<string, unknown>>(),
   };
+  /** Prepares loaded inputs in place of `prepareSource`, for example from stored projections. */
+  #prepareInput: (input: ProjectInput) => Promise<PreparedSource> = prepareSource;
   /** Last backend and inputs installed by this project. */
   #installed?: {
     backend: TypeFactsBackend;
@@ -343,19 +350,21 @@ export class CompilationProject {
    * @param source - Checker source that {@link install} returned.
    * @returns Shared facts and unverified ranges, or undefined when they are not kept.
    */
-  availableFacts(source: TypeFactSource): Readonly<AvailableFacts> | undefined {
+  availableFacts(source: Pick<TypeFactSource, "resolverId">): Readonly<AvailableFacts> | undefined {
     return this.#availableFacts?.get(sourceKey(source.resolverId));
   }
 
   /**
    * Keeps collected available facts and unverified ranges for reuse when sources are fixed.
    *
-   * @param source - Checker source that {@link install} returned for the current revision.
+   * @param source - Checker source that {@link install} returned for the current revision, or a
+   * prepared source whose facts an earlier run collected with the same text of the source and of
+   * every source that it imports.
    * @param facts - Verified facts collected for that source.
    * @param unverified - Unverified ranges collected for that source.
    */
   retainAvailableFacts(
-    source: TypeFactSource,
+    source: Pick<TypeFactSource, "resolverId">,
     facts: NativeTypeFact[],
     unverified: UnverifiedRange[],
   ): void {
@@ -896,6 +905,17 @@ ${exports}`;
   }
 
   /**
+   * Replaces the preparation of the sources that this project loads, for example to reuse stored
+   * projections.
+   *
+   * @param prepare - Returns the source that `prepareSource` returns for the input. Omission
+   * restores `prepareSource`.
+   */
+  usePreparation(prepare: (input: ProjectInput) => Promise<PreparedSource> = prepareSource): void {
+    this.#prepareInput = prepare;
+  }
+
+  /**
    * Finds the checker answers that {@link resolve} keeps for every import of a source.
    *
    * @param backend - Backend that later queries use.
@@ -910,6 +930,11 @@ ${exports}`;
     resolverId: string,
     inputs?: SemanticInputs,
   ): ReadonlyMap<string, string> | undefined {
+    const linked =
+      this.#linked?.revision === this.#revision ? this.#linked.answers.get(resolverId) : undefined;
+    if (linked) {
+      return linked;
+    }
     const answers = this.#resolutions?.get(resolverId);
     const installed = this.#installed;
     if (
@@ -922,6 +947,17 @@ ${exports}`;
       return undefined;
     }
     return answers.resolved;
+  }
+
+  /**
+   * Finds the answers that the last {@link link} in this revision found for a source.
+   *
+   * @param id - Resolver identity of a prepared source.
+   * @returns Resolved identities keyed by authored specifier, or undefined when link has not run in
+   * this revision or did not answer the source. Do not mutate the map.
+   */
+  linkedImports(id: string): ReadonlyMap<string, string> | undefined {
+    return this.#linked?.revision === this.#revision ? this.#linked.answers.get(id) : undefined;
   }
 
   /**
@@ -964,38 +1000,69 @@ ${exports}`;
   }
 
   /**
-   * Resolves the imports of every prepared source with the checker, and loads and scans the
-   * sources that they resolve to, until no new source is found. Each round changes the checker
-   * inputs once, while traversal that finds the sources one at a time changes them once for each
-   * new source. Afterwards, {@link resolvedImports} answers every import of the prepared sources.
+   * Resolves the imports of every prepared source, and loads and scans the sources that they
+   * resolve to, until no new source is found. Each round asks the checker once for the sources
+   * without known answers, while traversal that finds the sources one at a time changes the checker
+   * inputs once for each new source. A loaded source keeps the answers of the other sources,
+   * because the checker reads a file that is not loaded from the disk. Afterwards,
+   * {@link resolvedImports} and {@link importClosure} answer every import of the prepared sources.
    *
-   * @param backend - Backend that resolves imports. Without setProjectSources, answers are not kept.
+   * @param backend - Returns the backend that resolves imports. It is called only when a source has
+   * no known answers.
    * @param host - Host that loads the sources and decides which identities are loaded as source.
    * @param session - Initialized session used to scan loaded sources.
    * @param inputs - File overlays and ambient declarations of the analyses that follow.
-   * @returns Completion of linking. Invalidation stops the rounds. Load and scan failures are left
-   * for the analysis that reaches the source.
+   * @param known - Returns answers that an earlier run found for a source with the same text, or
+   * undefined to ask the checker.
+   * @returns Completion of linking. Invalidation stops the rounds, and a missing backend leaves the
+   * sources unlinked. Load and scan failures are left for the analysis that reaches the source.
    * @throws If checker input preparation, installation, or import resolution fails.
    */
   async link(
-    backend: TypeFactsBackend,
+    backend: () => TypeFactsBackend | undefined,
     host: CompilerHost,
     session: NativeProjectSession,
     inputs?: SemanticInputs,
+    known?: (source: PreparedSource) => ReadonlyMap<string, string> | undefined,
   ): Promise<void> {
     const revision = this.#revision;
     const attempted = new Set<string>();
+    const answers = new Map<string, ReadonlyMap<string, string>>();
+    const asked = new Set<string>();
     for (;;) {
-      const sources = [...this.#sources.values()].flatMap((record) => {
-        try {
-          return [this.#checkerSource(record)];
-        } catch {
-          return [];
+      const unknown: TypeFactSource[] = [];
+      for (const record of this.#sources.values()) {
+        const id = record.source.resolverId;
+        if (answers.has(id) || asked.has(id)) {
+          continue;
         }
-      });
-      const answers = await this.resolve(backend, sources, inputs);
-      if (revision !== this.#revision) {
-        return;
+        const kept = known?.(record.source);
+        if (kept) {
+          answers.set(id, kept);
+          continue;
+        }
+        try {
+          unknown.push(this.#checkerSource(record));
+        } catch {
+          asked.add(id);
+        }
+      }
+      if (unknown.length > 0) {
+        const service = backend();
+        if (!service) {
+          return;
+        }
+        const resolved = await this.resolve(service, unknown, inputs);
+        if (revision !== this.#revision) {
+          return;
+        }
+        for (const source of unknown) {
+          asked.add(source.resolverId);
+          const found = resolved.get(source.resolverId);
+          if (found) {
+            answers.set(source.resolverId, found);
+          }
+        }
       }
       const targets = new Set<string>();
       for (const resolved of answers.values()) {
@@ -1039,7 +1106,7 @@ ${exports}`;
       return;
     }
     const input = await loadSource(host, id);
-    const source = "kind" in input ? input : await prepareSource(input);
+    const source = "kind" in input ? input : await this.#prepareInput(input);
     if (revision !== this.#revision) {
       return;
     }

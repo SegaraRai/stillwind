@@ -267,7 +267,7 @@ commands reuses the result of a file while all of these stay the same:
 - the configuration file and the files that it imports
 - the stylesheets and plugin files of the project
 - the files that TypeScript reads, and the paths where it looked for a file and found none
-- the installed Stillwind and TypeScript packages
+- the installed Stillwind and TypeScript packages, and the Svelte, Vue, and Astro converters
 - the file itself and every source file that it imports, directly or indirectly
 
 The CLI analyzes the other files again. It compares source files by content, and the other

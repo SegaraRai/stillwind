@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { fingerprint, type BindingReport, type NativeDesignSystemLoader } from "@stillwind/native";
+import { prepareSource } from "@stillwind/projection";
 
 import {
   analyzeModule,
@@ -367,8 +368,15 @@ export class AnalysisProject {
       }
       const missed = entries.filter((entry) => !stored.has(entry));
       if (missed.length > 0) {
-        await this.#prepareEntries(missed, revision, documents);
-        await this.#analyzeGraph(missed, revision, documents);
+        if (cache) {
+          this.#compilation.usePreparation((input) => cache.prepared(input, prepareSource));
+        }
+        try {
+          await this.#prepareEntries(missed, revision, documents);
+          await this.#analyzeGraph(missed, revision, documents, cache);
+        } finally {
+          this.#compilation.usePreparation();
+        }
       }
       if (stored.size > 0) {
         if (this.#kept?.revision !== revision) {
@@ -496,6 +504,43 @@ export class AnalysisProject {
   }
 
   /**
+   * Fingerprints the import closure of every prepared source whose closure is known, so that
+   * checker facts collected with the same closure can be reused.
+   *
+   * @returns Fingerprints of the texts of each source and of every source that it imports, keyed
+   * by resolver identity.
+   */
+  #closureFingerprints(): Map<string, string> {
+    const texts = new Map<string, string>();
+    const text = (id: string, code: string) => {
+      let value = texts.get(id);
+      if (value === undefined) {
+        value = fingerprint(code);
+        texts.set(id, value);
+      }
+      return value;
+    };
+    const closures = new Map<string, string>();
+    for (const key of this.#compilation.sourceKeys()) {
+      const source = this.#compilation.source(key);
+      const closure = source && this.#compilation.importClosure([source.resolverId]);
+      if (source && closure) {
+        closures.set(
+          source.resolverId,
+          fingerprint(
+            JSON.stringify(
+              [...closure]
+                .map(([id, item]) => [id, text(id, item.document.code)])
+                .sort((a, b) => (a[0] < b[0] ? -1 : 1)),
+            ),
+          ),
+        );
+      }
+    }
+    return closures;
+  }
+
+  /**
    * Finds a result that {@link analyzeAll} kept.
    *
    * @param entry - Full resolver identity.
@@ -513,6 +558,8 @@ export class AnalysisProject {
    * @param entries - Full resolver IDs. Stylesheets and unsupported entries are skipped.
    * @param revision - Revision captured with `documents`.
    * @param documents - Original buffers captured when the transaction was queued.
+   * @param cache - Optional cache whose import answers and facts the analysis reuses, and which
+   * receives the answers and facts of every prepared source.
    * @returns Completion. A failure keeps no results, so each entry is analyzed alone and reports
    * its own failure.
    */
@@ -520,9 +567,10 @@ export class AnalysisProject {
     entries: readonly string[],
     revision: number,
     documents: ReadonlyMap<string, string>,
+    cache?: AnalysisCache,
   ): Promise<void> {
     const scripts = entries.filter((entry) => !isStylesheet(entry) && this.host.supports?.(entry));
-    if (this.#closed || scripts.length < 2) {
+    if (this.#closed || scripts.length === 0) {
       return;
     }
     try {
@@ -533,10 +581,31 @@ export class AnalysisProject {
       const loader = this.#css.loader!;
       const session = this.#css.session!;
       const inputs = { overlayFiles: documents };
-      const backend = this.#semanticBackend();
-      if (backend && this.host.typeFactsResolution) {
+      if (this.host.typeFacts !== false && this.host.typeFactsResolution) {
         // Traversal resolves imports that the link step leaves unanswered and records its failures.
-        await this.#compilation.link(backend, this.host, session, inputs).catch(() => {});
+        await this.#compilation
+          .link(
+            () => this.#semanticBackend(),
+            this.host,
+            session,
+            inputs,
+            cache &&
+              ((source) => cache.imports(source.resolverId, fingerprint(source.document.code))),
+          )
+          .catch(() => {});
+      }
+      const closures = cache ? this.#closureFingerprints() : new Map<string, string>();
+      for (const [id, closure] of closures) {
+        const facts = cache?.facts(id, closure);
+        if (facts) {
+          this.#compilation.retainAvailableFacts(
+            {
+              resolverId: id,
+            },
+            facts.facts,
+            facts.unverified,
+          );
+        }
       }
       const graphs = await analyzeModules(
         session,
@@ -582,6 +651,24 @@ export class AnalysisProject {
         this.#editors.set(entry, {
           revision,
           snapshot: editor,
+        });
+      }
+      for (const [id, closure] of closures) {
+        const source = this.#compilation.source(id)!;
+        const imports = this.#compilation.linkedImports(id);
+        const facts = this.#compilation.availableFacts(source);
+        cache!.storeSource(id, {
+          text: fingerprint(source.document.code),
+          ...(imports && {
+            imports: Object.fromEntries(imports),
+          }),
+          ...(facts && {
+            facts: {
+              closure,
+              facts: facts.facts,
+              unverified: facts.unverified,
+            },
+          }),
         });
       }
       this.#kept = {
