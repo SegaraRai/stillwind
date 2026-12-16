@@ -1,6 +1,6 @@
 {
   "name": "stillwind",
-  "version": "0.15.5",
+  "version": "0.16.0",
   "description": "Write Tailwind CSS v4 utilities in components, enforce your design system, and ship static CSS",
   "keywords": [
     "alpinejs",

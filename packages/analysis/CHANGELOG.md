@@ -1,5 +1,26 @@
 # @stillwind/analysis
 
+## 0.16.0
+
+### Minor Changes
+
+- `stillwind check`, `stillwind lint`, and `stillwind fmt --check` now store the result of each file in `node_modules/.cache/stillwind` and reuse it in later runs while the file, the source files that it imports, the configuration, the stylesheets, and the TypeScript inputs stay the same. A repeated check of a 230-file SvelteKit project takes about 2 seconds instead of 9. Pass `--no-cache` to analyze every file. `--fix` and `fmt` without `--check` do not use stored results.
+
+  `check()`, `lint()`, and `format()` from `@stillwind/analysis/node` accept `cache: true` for the same behavior. A reused result has no `graph.modules`, `graph.batches`, or `graph.fixes`, and its `graph.dependencies` contains only unresolved and unsupported dependencies.
+
+### Patch Changes
+
+- `stillwind check`, `stillwind lint`, and `stillwind fmt` no longer fail with `RangeError: Invalid string length` and `Stillwind analysis worker closed` on large projects. Each import that analysis follows now appears once in `graph.dependencies`.
+
+  In the results of `check()`, `lint()`, `format()`, and `inspect()` from `@stillwind/analysis/node`, `graph` no longer contains `modules`, `batches`, or `fixes`, and `graph.sources` contains only the sources that `graph.unverified` names. Read findings from `reports`.
+
+- `stillwind check`, `stillwind lint`, and `stillwind fmt` now analyze all files of a project together, so a module that many files import is checked and compiled once instead of once for each importer. A 230-file SvelteKit project that took 29 seconds now takes about 9 seconds. The findings and the sorted output stay the same.
+
+- Updated dependencies:
+  - @stillwind/config@0.16.0
+  - @stillwind/host@0.16.0
+  - @stillwind/native@0.16.0
+
 ## 0.15.5
 
 ### Patch Changes
