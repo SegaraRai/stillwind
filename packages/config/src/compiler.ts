@@ -74,6 +74,7 @@ export interface BaseConfig {
   css?: string;
   /**
    * Orders utilities by authored definition positions or Tailwind property metadata.
+   * Authored order uses the property metadata for utilities whose definitions share a name.
    * Defaults to authored.
    */
   utilityOrder?: "authored" | "tailwind";

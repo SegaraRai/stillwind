@@ -312,31 +312,30 @@ fn resolve_candidate(
             resolution
         }
     };
+    let groups = std::iter::once(resolution.declaration.as_str())
+        .chain(
+            resolution
+                .nested
+                .iter()
+                .filter(|rule| !rule.compatibility)
+                .map(|rule| rule.declaration.as_str()),
+        )
+        .chain(resolution.additional.iter().flat_map(|target| {
+            std::iter::once(target.declaration.as_str()).chain(
+                target
+                    .nested
+                    .iter()
+                    .filter(|rule| !rule.compatibility)
+                    .map(|rule| rule.declaration.as_str()),
+            )
+        }));
+    let properties = UtilityPropertySort::from_groups(groups, resolution.tw_sort.as_deref());
     let order = match theme.utility_order() {
-        UtilityOrderMode::Authored => UtilityOrder::Authored(resolution.position),
-        UtilityOrderMode::Tailwind => {
-            let groups = std::iter::once(resolution.declaration.as_str())
-                .chain(
-                    resolution
-                        .nested
-                        .iter()
-                        .filter(|rule| !rule.compatibility)
-                        .map(|rule| rule.declaration.as_str()),
-                )
-                .chain(resolution.additional.iter().flat_map(|target| {
-                    std::iter::once(target.declaration.as_str()).chain(
-                        target
-                            .nested
-                            .iter()
-                            .filter(|rule| !rule.compatibility)
-                            .map(|rule| rule.declaration.as_str()),
-                    )
-                }));
-            UtilityOrder::Tailwind(UtilityPropertySort::from_groups(
-                groups,
-                resolution.tw_sort.as_deref(),
-            ))
-        }
+        UtilityOrderMode::Authored => UtilityOrder::Authored {
+            position: resolution.position,
+            properties,
+        },
+        UtilityOrderMode::Tailwind => UtilityOrder::Tailwind(properties),
     };
     let mut banners = resolution.banners;
     for group in &resolution.diagnostic_data.token_uses {

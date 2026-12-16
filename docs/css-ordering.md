@@ -82,15 +82,20 @@ Rule:
   Iconify plugin in either class order.
 - Contested shorthand and longhand declarations keep their order; a later declaration
   only replaces an earlier one when the two cannot interact.
-- Equal positions fall back to the candidate spelling, which keeps the output stable.
+- Several definitions can share a name, and therefore a position, while they set
+  different properties: `text-*` sets a color or a font size, and `border-*` sets a
+  color or a width. Utilities at equal positions compare as in `utilityOrder: "tailwind"`:
+  by property indices, descending declaration count, and then numeric-aware candidate
+  spelling. `text-base text-sm text-red-50 text-red-100` is therefore in order: font
+  sizes come before colors, and `50` comes before `100`.
 
 Why: migrating from Tailwind should not require auditing which declaration wins, so the
 package's utilities are required to be effectively compatible with Tailwind - the same
 observable result, not the same textual order - and the definitions are positioned with
-that goal in mind. Using the definition position as the sort key keeps the requirement
-inside the CSS itself: there is no second ordering table that can drift from the
-definitions, and a reviewer can see where a utility sits relative to the ones it can
-affect. Grouping the definitions by feature domain keeps the registry readable; the
+that goal in mind. Using the definition position as the first sort key keeps the order of
+differently named definitions inside the CSS itself, so a reviewer can see where a
+utility sits relative to the ones it can affect. A shared name has only one position, so
+Tailwind's generated property table orders the utilities within it. Grouping the definitions by feature domain keeps the registry readable; the
 price is that properties which cannot affect each other may sit in a different relative
 order than in Tailwind, which is unobservable and therefore accepted.
 

@@ -598,7 +598,7 @@ impl<'a> ClassUnits<'a> {
                 selector: None,
                 container: None,
                 nested: Vec::new(),
-                order: UtilityOrder::Authored(None),
+                order: UtilityOrder::authored(None),
                 candidate: (LeanString::new()).into(),
             };
             if let Some(plan) = transition.plan {

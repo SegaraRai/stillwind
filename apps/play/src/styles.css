@@ -18,7 +18,7 @@ contains the document defaults and the utilities that several workbench parts sh
   }
 
   body {
-    @apply overflow-hidden font-sans text-foreground text-ui antialiased bg-background;
+    @apply overflow-hidden font-sans text-ui text-foreground antialiased bg-background;
   }
 
   /* `data-theme` holds the stored preference. Without it, the system color scheme applies. */

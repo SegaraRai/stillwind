@@ -153,7 +153,7 @@ const stops = featureTopics.flatMap((topic, scene) =>
           aria-label={topic.name}
         >
           <p
-            {...style("mbe-8 max-inline-165 min-block-[2lh] text-muted text-small/[1.6]", {
+            {...style("mbe-8 max-inline-165 min-block-[2lh] text-small/[1.6] text-muted", {
               [features("data-enhanced")]: {
                 "short-features:": {
                   "outline:": "mbe-6",
@@ -207,7 +207,7 @@ const stops = featureTopics.flatMap((topic, scene) =>
           >
             <svg
               {...style(
-                "absolute inset-0 hidden block-full inline-full opacity-35 pointer-events-none fill-none stroke-1 stroke-muted",
+                "absolute inset-0 hidden block-full inline-full opacity-35 pointer-events-none fill-none stroke-muted stroke-1",
                 {
                   [features("data-enhanced")]: "block",
                 },

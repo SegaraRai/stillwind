@@ -44,7 +44,7 @@ function buildTree(files: string[]): TreeNode[] {
 const fileRow = style.ref();
 
 const row = style(
-  "flex ps-(--indent) pe-2 block-5.5 inline-full items-center gap-1.5 text-start text-muted text-ui whitespace-nowrap cursor-pointer",
+  "flex ps-(--indent) pe-2 block-5.5 inline-full items-center gap-1.5 text-start text-ui text-muted whitespace-nowrap cursor-pointer",
   {
     "hover:": "text-foreground bg-surface-muted/60",
     "aria-[current=page]:": "text-foreground bg-selection",
@@ -52,7 +52,7 @@ const row = style(
 );
 
 const fileButton = style(
-  "flex ps-(--indent) pe-2 block-5.5 min-inline-0 flex-1 items-center gap-1.5 text-start text-muted text-ui whitespace-nowrap cursor-pointer",
+  "flex ps-(--indent) pe-2 block-5.5 min-inline-0 flex-1 items-center gap-1.5 text-start text-ui text-muted whitespace-nowrap cursor-pointer",
   {
     [fileRow("hover")]: "text-foreground",
     "aria-[current=page]:": "text-foreground",
@@ -168,7 +168,7 @@ export function Explorer({
                     setError(undefined);
                   }}
                   {...style(
-                    "px-1 block-5.5 min-inline-0 flex-1 text-foreground text-ui bg-editor border border-accent outline-none",
+                    "px-1 block-5.5 min-inline-0 flex-1 text-ui text-foreground bg-editor border border-accent outline-none",
                     { "aria-invalid:": "border-danger" },
                   )}
                 />
@@ -379,7 +379,7 @@ export function Explorer({
                       setError(undefined);
                     }}
                     {...style(
-                      "px-1 block-5.5 min-inline-0 flex-1 text-foreground text-ui bg-editor border border-accent outline-none placeholder:text-subtle",
+                      "px-1 block-5.5 min-inline-0 flex-1 text-ui text-foreground bg-editor border border-accent outline-none placeholder:text-subtle",
                       { "aria-invalid:": "border-danger" },
                     )}
                   />

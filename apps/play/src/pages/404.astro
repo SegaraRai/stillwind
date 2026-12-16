@@ -60,7 +60,7 @@ const gutter = style("inline-6 shrink-0 text-end text-subtle select-none");
         <div {...style("flex p-6 flex-col gap-5 inline:p-8")}>
           <div>
             <h1 {...style("mbe-2 text-heading font-semibold")}>Page not found</h1>
-            <p {...style("text-muted text-small")}>
+            <p {...style("text-small text-muted")}>
               There’s nothing at this path. If someone shared a playground link with you, check that
               it was copied in full.
             </p>
@@ -103,7 +103,7 @@ const gutter = style("inline-6 shrink-0 text-end text-subtle select-none");
             <a
               href={import.meta.env.BASE_URL}
               {...style(
-                "inline-flex px-4 block-9 items-center gap-2 text-action-foreground text-small font-medium bg-action rounded-control hover:bg-action-hover",
+                "inline-flex px-4 block-9 items-center gap-2 text-small text-action-foreground font-medium bg-action rounded-control hover:bg-action-hover",
               )}
             >
               Open the playground
@@ -112,7 +112,7 @@ const gutter = style("inline-6 shrink-0 text-end text-subtle select-none");
             <a
               href={URL_DOCS}
               {...style(
-                "text-muted text-small underline-offset-4 hover:text-foreground hover:underline",
+                "text-small text-muted underline-offset-4 hover:text-foreground hover:underline",
               )}
             >
               Read the docs

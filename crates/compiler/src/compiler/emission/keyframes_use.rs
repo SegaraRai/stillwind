@@ -193,7 +193,7 @@ fn resolve_keyframes_use(
         selector: None,
         container: None,
         nested: Vec::new(),
-        order: UtilityOrder::Authored(None),
+        order: UtilityOrder::authored(None),
         candidate: (LeanString::new()).into(),
     }
 }

@@ -218,7 +218,7 @@ const results = [
               data-heading={index}
             >
               <p
-                {...style("max-inline-105 text-muted text-small/relaxed", {
+                {...style("max-inline-105 text-small/relaxed text-muted", {
                   [story("data-enhanced")]: {
                     "max-sidebar:": "max-inline-full text-ui/normal",
                   },
@@ -361,7 +361,7 @@ const results = [
                     <svg
                       {...style({
                         [story("data-enhanced")]:
-                          "absolute inset-0 overflow-visible block-full inline-full fill-none stroke-1 stroke-current",
+                          "absolute inset-0 overflow-visible block-full inline-full fill-none stroke-current stroke-1",
                       })}
 
                       aria-hidden="true"
@@ -609,7 +609,7 @@ const results = [
         )}
       >
         <h3 {...style("mbe-4 text-lead tracking-tight")}>{frame.name}</h3>
-        <p {...style("mbs-5 max-inline-105 text-muted text-small/relaxed")}>{frame.description}</p>
+        <p {...style("mbs-5 max-inline-105 text-small/relaxed text-muted")}>{frame.description}</p>
         {frame.id === "format" && (
           <p {...style("mbs-7 font-mono text-caption text-muted")}>{sourceLabels[0]}</p>
         )}

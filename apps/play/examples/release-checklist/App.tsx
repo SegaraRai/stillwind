@@ -67,7 +67,7 @@ export function App() {
           )}
         >
           <div>
-            <p {...style("text-muted text-sm")}>Release 2.4</p>
+            <p {...style("text-sm text-muted")}>Release 2.4</p>
             <h1 {...style("text-title font-semibold")}>Release checklist</h1>
           </div>
           <ThemeSwitch value={theme} onChange={setTheme} />
@@ -139,7 +139,7 @@ export function App() {
                   >
                     {task.title}
                   </p>
-                  <p {...style("flex items-center gap-2 text-muted text-sm")}>
+                  <p {...style("flex items-center gap-2 text-sm text-muted")}>
                     {task.owner}
                     <span
                       data-priority={task.priority}
@@ -181,7 +181,7 @@ export function App() {
             ))}
           </ul>
           {visible.length === 0 && (
-            <p {...style("text-muted text-sm")}>Every task is done.</p>
+            <p {...style("text-sm text-muted")}>Every task is done.</p>
           )}
           <form
             onSubmit={add}
@@ -220,7 +220,7 @@ export function App() {
         >
           <p {...style("flex items-baseline justify-between")}>
             <span {...style("font-medium")}>Progress</span>
-            <span {...style("text-muted text-sm")}>
+            <span {...style("text-sm text-muted")}>
               {done} of {tasks.length} done
             </span>
           </p>

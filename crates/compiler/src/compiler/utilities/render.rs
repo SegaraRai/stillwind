@@ -553,7 +553,7 @@ mod render_step_tests {
             selector: (selector.map(LeanString::from)).map(Into::into),
             container: None,
             nested: Vec::new(),
-            order: UtilityOrder::Authored(None),
+            order: UtilityOrder::authored(None),
             candidate: "x".into(),
         }
     }

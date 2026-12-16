@@ -132,7 +132,7 @@ export function ProblemList({
                   </span>
                   <span
                     {...style(
-                      "px-1.5 min-inline-4.5 text-center text-foreground text-label font-semibold bg-surface-muted rounded-full",
+                      "px-1.5 min-inline-4.5 text-center text-label text-foreground font-semibold bg-surface-muted rounded-full",
                     )}
                   >
                     {items.length}

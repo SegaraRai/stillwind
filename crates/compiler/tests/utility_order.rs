@@ -73,6 +73,35 @@ fn tailwind_resolved_property_sort_matches_upstream() {
 }
 
 #[test]
+fn authored_order_groups_utilities_with_a_shared_name_by_property() {
+    let source = css_source(FileId(1), "").unwrap();
+    let snapshot = DesignSystemSnapshot::from_source(
+        &source,
+        CssSourceName::from("test.css"),
+        DesignSystemOptions::default(),
+    )
+    .unwrap();
+    for expected in [
+        "text-base text-sm text-sm/6 text-xs text-[13px] text-red-50 text-red-100",
+        "border-2 border-10 border-red-50 border-red-100",
+    ] {
+        let mut candidates: Vec<_> = expected
+            .split(' ')
+            .map(|candidate| {
+                let resolved = resolve_utility(candidate, snapshot.theme())
+                    .unwrap()
+                    .unwrap();
+                (candidate, resolved.order)
+            })
+            .collect();
+        candidates.reverse();
+        candidates.sort_by(|(a, left), (b, right)| left.compare(a, right, b));
+        let actual: Vec<_> = candidates.iter().map(|(name, _)| *name).collect();
+        assert_eq!(actual.join(" "), expected);
+    }
+}
+
+#[test]
 fn emitted_precedence_uses_property_sequences_counts_and_numeric_names() {
     let theme = css_source(
         FileId(1),

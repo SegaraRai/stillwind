@@ -1,7 +1,8 @@
 //! Tailwind 4.3.3 utility ordering before CSS optimization and variant application.
 //!
 //! [`UtilityOrder`] is the sort key of one resolved rule: authored registration
-//! position by default, or Tailwind property metadata when the theme selects it.
+//! position and then Tailwind property metadata by default, or only the metadata when
+//! the theme selects it.
 //! Property metadata follows Tailwind's `src/property-order.ts`; comparison follows
 //! `compile.ts` and `utils/compare.ts`. The adjacent data file retains upstream order.
 
@@ -18,28 +19,57 @@ use super::tailwind_property_order::PROPERTIES;
 /// Utility precedence within a variant context, pinned to the snapshot's ordering mode.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum UtilityOrder {
-    /// First registration offset; synthetic utilities have no registration.
-    Authored(Option<usize>),
+    /// Registration position, then declaration metadata for rules that share it.
+    Authored {
+        /// First registration offset; synthetic utilities have no registration.
+        position: Option<usize>,
+        /// Resolved declaration metadata before optimization. It separates definitions
+        /// that share a name but set different properties, such as the font sizes and
+        /// colors of `text-*`.
+        properties: UtilityPropertySort,
+    },
     /// Resolved declaration metadata before optimization.
     Tailwind(UtilityPropertySort),
 }
 
 impl UtilityOrder {
+    /// Returns an authored key without declaration metadata, for rules whose position
+    /// and candidate spelling are enough to order them.
+    #[must_use]
+    pub fn authored(position: Option<usize>) -> Self {
+        Self::Authored {
+            position,
+            properties: UtilityPropertySort::default(),
+        }
+    }
+
     /// Compares two rules' precedence; `left` and `right` are their candidate spellings.
     ///
-    /// Authored keys compare by registration position, Tailwind keys by property
-    /// metadata, and a tie falls back to the names: byte order in authored mode,
-    /// Tailwind's numeric-aware comparison in Tailwind mode. Keys of different modes
-    /// compare by mode, so a synthetic rule, which has no registration position, sorts
-    /// ahead of a resolved utility in either mode.
+    /// Authored keys compare by registration position and then by property metadata.
+    /// Tailwind keys compare by property metadata. In both modes a tie falls back to
+    /// Tailwind's numeric-aware comparison of the names. Keys of different modes compare
+    /// by mode, so a synthetic rule, which has no registration position, sorts ahead of
+    /// a resolved utility in either mode.
     pub fn compare(&self, left: &str, other: &Self, right: &str) -> Ordering {
         match (self, other) {
-            (Self::Authored(a), Self::Authored(b)) => a.cmp(b).then_with(|| left.cmp(right)),
+            (
+                Self::Authored {
+                    position,
+                    properties,
+                },
+                Self::Authored {
+                    position: other_position,
+                    properties: other_properties,
+                },
+            ) => position
+                .cmp(other_position)
+                .then_with(|| properties.compare(other_properties))
+                .then_with(|| compare_candidates(left, right)),
             (Self::Tailwind(a), Self::Tailwind(b)) => {
                 a.compare(b).then_with(|| compare_candidates(left, right))
             }
-            (Self::Authored(_), Self::Tailwind(_)) => Ordering::Less,
-            (Self::Tailwind(_), Self::Authored(_)) => Ordering::Greater,
+            (Self::Authored { .. }, Self::Tailwind(_)) => Ordering::Less,
+            (Self::Tailwind(_), Self::Authored { .. }) => Ordering::Greater,
         }
     }
 }

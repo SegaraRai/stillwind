@@ -519,7 +519,7 @@ console.log(styled, primaryCall, largeCall, card);`;
     // Conditional comments on whole style() call and isolated conditional literals.
     const wholeStyled = await hover(current, source, "style(");
     expect(wholeStyled).toContain("display: block");
-    expect(wholeStyled).toContain("/* active */\n& {\n  opacity: 1;\n  opacity: .5;");
+    expect(wholeStyled).toContain("/* active */\n& {\n  opacity: .5;\n  opacity: 1;");
     expect(wholeStyled).toContain("/* !active */\n& {\n  display: none;");
     expect(wholeStyled).toContain('/* size === "sm" */\n& {\n  display: inline;');
     expect(wholeStyled).toContain('/* size === "lg" */\n& {\n  display: grid;');

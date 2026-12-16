@@ -224,7 +224,7 @@ pub(super) fn rule_contribution<'a>(
             selector: selector.map(Into::into),
             container: None,
             nested: Vec::new(),
-            order: UtilityOrder::Authored(None),
+            order: UtilityOrder::authored(None),
             candidate: (LeanString::new()).into(),
         };
         plan.apply_rule(&mut utility);

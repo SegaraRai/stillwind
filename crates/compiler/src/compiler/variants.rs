@@ -463,7 +463,7 @@ mod tests {
             selector: None,
             container: None,
             nested: Vec::new(),
-            order: UtilityOrder::Authored(None),
+            order: UtilityOrder::authored(None),
             candidate: (LeanString::new()).into(),
         };
         assert_eq!(

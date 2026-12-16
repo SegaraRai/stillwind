@@ -193,7 +193,8 @@ mod boundary_tests {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum UtilityOrderMode {
-    /// Uses definition positions after CSS imports are expanded.
+    /// Uses definition positions after CSS imports are expanded, then Tailwind property
+    /// metadata and candidate comparison for utilities that share a position.
     #[default]
     Authored,
     /// Uses Tailwind property metadata and candidate comparison.

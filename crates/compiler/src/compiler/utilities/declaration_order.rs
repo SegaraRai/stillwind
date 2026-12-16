@@ -246,7 +246,7 @@ mod tests {
                 selector: None,
                 container: None,
                 nested: Vec::new(),
-                order: UtilityOrder::Authored(Some(2)),
+                order: UtilityOrder::authored(Some(2)),
                 candidate: "ml-2".to_lean_str(),
             },
             CompiledUtility {
@@ -260,7 +260,7 @@ mod tests {
                 selector: None,
                 container: None,
                 nested: Vec::new(),
-                order: UtilityOrder::Authored(Some(1)),
+                order: UtilityOrder::authored(Some(1)),
                 candidate: "mx-3".to_lean_str(),
             },
             CompiledUtility {
@@ -274,7 +274,7 @@ mod tests {
                 selector: None,
                 container: None,
                 nested: Vec::new(),
-                order: UtilityOrder::Authored(Some(0)),
+                order: UtilityOrder::authored(Some(0)),
                 candidate: "m-4".to_lean_str(),
             },
         ];
@@ -300,7 +300,7 @@ mod tests {
                 selector: None,
                 container: None,
                 nested: Vec::new(),
-                order: UtilityOrder::Authored(Some(usize::MAX)),
+                order: UtilityOrder::authored(Some(usize::MAX)),
                 candidate: "[all:unset]".to_lean_str(),
             },
             CompiledUtility {
@@ -314,7 +314,7 @@ mod tests {
                 selector: None,
                 container: None,
                 nested: Vec::new(),
-                order: UtilityOrder::Authored(Some(1)),
+                order: UtilityOrder::authored(Some(1)),
                 candidate: "skew-x-6".to_lean_str(),
             },
         ];
@@ -340,7 +340,7 @@ mod tests {
                 selector: None,
                 container: None,
                 nested: Vec::new(),
-                order: UtilityOrder::Authored(None),
+                order: UtilityOrder::authored(None),
                 candidate: (LeanString::new()).into(),
             },
             CompiledUtility {
@@ -354,7 +354,7 @@ mod tests {
                 selector: None,
                 container: None,
                 nested: Vec::new(),
-                order: UtilityOrder::Authored(None),
+                order: UtilityOrder::authored(None),
                 candidate: (LeanString::new()).into(),
             },
         ];
@@ -395,7 +395,7 @@ mod tests {
             selector: None,
             container: None,
             nested: Vec::new(),
-            order: UtilityOrder::Authored(None),
+            order: UtilityOrder::authored(None),
             candidate: (LeanString::new()).into(),
         };
         let first = make("transform:rotate(1deg)!important;");

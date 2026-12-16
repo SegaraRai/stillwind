@@ -39,7 +39,7 @@ const displayTitle = title ?? variant.label;
   <span {...style(variant.icon, "mbs-1 shrink-0")} aria-hidden="true"></span>
   <div {...style("min-inline-0 flex-1")}>
     <p {...style("mbe-2 text-body font-semibold")}>{displayTitle}</p>
-    <div {...style("text-foreground text-small aside-body")}>
+    <div {...style("text-small text-foreground aside-body")}>
       <slot />
     </div>
   </div>

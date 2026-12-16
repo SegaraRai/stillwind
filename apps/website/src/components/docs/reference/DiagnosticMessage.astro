@@ -10,7 +10,7 @@ interface Props {
 const { diagnostic } = Astro.props;
 ---
 
-<div {...style("p-4 text-danger text-small bg-danger/5 rounded-control border-danger border-s-2")}>
+<div {...style("p-4 text-small text-danger bg-danger/5 rounded-control border-danger border-s-2")}>
   <p>
     <strong>{diagnostic.code}</strong>: {diagnostic.message}
   </p>

@@ -42,7 +42,10 @@ For example, the variant order in step 4 only applies to rules for the same
 class. It does not move a rule ahead of CSS from an earlier file or call.
 
 The default `utilityOrder` setting is `"authored"`. In this mode, utilities from
-plugins come before utilities defined in the stylesheet. Set `utilityOrder` to
+plugins come before utilities defined in the stylesheet. Utilities whose
+definitions share a name, such as `text-*`, are grouped by the properties they
+set and then sorted by name, with numbers in numeric order: `text-base text-sm
+text-red-50 text-red-100`. Set `utilityOrder` to
 `"tailwind"` to use Tailwind's property order instead. See
 [Configuration](/docs/configuration#generated-css).
 

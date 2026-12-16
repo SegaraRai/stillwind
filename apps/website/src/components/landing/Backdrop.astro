@@ -35,7 +35,7 @@ const gusts = streamlines
           <path
             data-streamline={index}
             {...style(
-              "fill-none stroke-1 stroke-backdrop-streamline [vector-effect:non-scaling-stroke]",
+              "fill-none stroke-backdrop-streamline stroke-1 [vector-effect:non-scaling-stroke]",
             )}
           />
         ))}
@@ -46,7 +46,7 @@ const gusts = streamlines
             data-streamline={index}
             data-still
             {...style(
-              "fill-none stroke-1 stroke-backdrop-streamline [vector-effect:non-scaling-stroke]",
+              "fill-none stroke-backdrop-streamline stroke-1 [vector-effect:non-scaling-stroke]",
             )}
           />
         ))}
@@ -59,7 +59,7 @@ const gusts = streamlines
             style={timing}
             {...style(
               gust("ease-linear infinite"),
-              "opacity-60 fill-none stroke-[1.25] stroke-accent [stroke-dasharray:60_940] [stroke-linecap:round] [vector-effect:non-scaling-stroke]",
+              "opacity-60 fill-none stroke-accent stroke-[1.25] [stroke-dasharray:60_940] [stroke-linecap:round] [vector-effect:non-scaling-stroke]",
             )}
           />
         ))}

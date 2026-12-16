@@ -935,7 +935,7 @@ export default function Playground() {
         <h2 id="confirm-preset-title" {...style("text-small font-semibold")}>
           Discard your changes?
         </h2>
-        <p {...style("mbs-2 text-muted text-ui")}>
+        <p {...style("mbs-2 text-ui text-muted")}>
           Opening {pendingPreset?.title} will discard your edits in the current workspace.
         </p>
         <div {...style("flex mbs-4 justify-end gap-2")}>
@@ -943,7 +943,7 @@ export default function Playground() {
             type="button"
             onClick={() => setPendingPreset(undefined)}
             {...style(
-              "px-3 py-1.5 text-muted text-ui bg-surface-muted rounded-control cursor-pointer hover:text-foreground",
+              "px-3 py-1.5 text-ui text-muted bg-surface-muted rounded-control cursor-pointer hover:text-foreground",
             )}
           >
             Cancel
@@ -960,7 +960,7 @@ export default function Playground() {
               location.reload();
             }}
             {...style(
-              "px-3 py-1.5 text-action-foreground text-ui bg-action rounded-control cursor-pointer hover:bg-action-hover",
+              "px-3 py-1.5 text-ui text-action-foreground bg-action rounded-control cursor-pointer hover:bg-action-hover",
             )}
           >
             Discard and open
