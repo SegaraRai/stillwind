@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { fingerprint, type NativeTypeFact } from "@stillwind/native";
 import type { PreparedSource, ProjectInput } from "@stillwind/projection";
 
+import { cleanModuleId } from "../../compilation/index.ts";
 import type { EditorResult } from "../../editor/index.ts";
 import type { UnverifiedRange } from "../../semantics/index.ts";
 import type { AnalysisResult } from "./project.ts";
@@ -92,6 +93,10 @@ interface CacheFile {
  * graph, plugin files, files that the checker reads or probes, including paths that did not
  * exist, and the files of the Stillwind and TypeScript packages. A probed path that appears later
  * can change import resolution, so its absence is stored too.
+ *
+ * Writing drops the records of files that no longer exist. A run that reuses no stored record
+ * replaces the whole file with the records and shared input files of that run, so records and
+ * input files that earlier runs needed do not accumulate.
  */
 export class AnalysisCache {
   /** Absolute path of the cache file. */
@@ -106,6 +111,14 @@ export class AnalysisCache {
   readonly #sources: Record<string, CachedSource>;
   /** Stored component projections, including the projections that this run adds. */
   readonly #projections: CacheFile["projections"];
+  /** Whether this run reused a record that an earlier run stored. */
+  #reused = false;
+  /** Entries, sources, and projections that this run stored, keyed by resolver identity. */
+  readonly #added = {
+    entries: new Set<string>(),
+    sources: new Set<string>(),
+    projections: new Set<string>(),
+  };
 
   private constructor(file: string, key: string, stored?: CacheFile) {
     this.#file = file;
@@ -162,7 +175,29 @@ export class AnalysisCache {
         return undefined;
       }
     }
+    this.#reused = true;
     return stored;
+  }
+
+  /**
+   * Checks whether the file lists entries of files that no longer exist, so that a {@link save}
+   * would remove them.
+   *
+   * @param entries - Entries of the current run, which exist.
+   * @returns Whether a stored entry outside `entries` names a missing file.
+   */
+  async hasMissingEntries(entries: readonly string[]): Promise<boolean> {
+    const current = new Set(entries);
+    const others = Object.keys(this.#entries).filter((entry) => !current.has(entry));
+    const exists = await Promise.all(
+      others.map((entry) =>
+        stat(cleanModuleId(entry)).then(
+          () => true,
+          () => false,
+        ),
+      ),
+    );
+    return exists.includes(false);
   }
 
   /**
@@ -173,6 +208,7 @@ export class AnalysisCache {
    */
   store(entry: string, analysis: CachedAnalysis): void {
     this.#entries[entry] = analysis;
+    this.#added.entries.add(entry);
   }
 
   /**
@@ -185,9 +221,11 @@ export class AnalysisCache {
    */
   imports(id: string, text: string): ReadonlyMap<string, string> | undefined {
     const stored = this.#sources[id];
-    return stored?.text === text && stored.imports
-      ? new Map(Object.entries(stored.imports))
-      : undefined;
+    if (stored?.text !== text || !stored.imports) {
+      return undefined;
+    }
+    this.#reused = true;
+    return new Map(Object.entries(stored.imports));
   }
 
   /**
@@ -200,7 +238,11 @@ export class AnalysisCache {
    */
   facts(id: string, closure: string): NonNullable<CachedSource["facts"]> | undefined {
     const facts = this.#sources[id]?.facts;
-    return facts?.closure === closure ? facts : undefined;
+    if (facts?.closure !== closure) {
+      return undefined;
+    }
+    this.#reused = true;
+    return facts;
   }
 
   /**
@@ -211,6 +253,7 @@ export class AnalysisCache {
    */
   storeSource(id: string, source: CachedSource): void {
     this.#sources[id] = source;
+    this.#added.sources.add(id);
   }
 
   /**
@@ -228,6 +271,7 @@ export class AnalysisCache {
     const key = fingerprint(JSON.stringify(input));
     const stored = this.#projections[input.resolverId];
     if (stored?.input === key) {
+      this.#reused = true;
       return stored.source;
     }
     const source = await prepare(input);
@@ -236,6 +280,7 @@ export class AnalysisCache {
         input: key,
         source,
       };
+      this.#added.projections.add(input.resolverId);
     }
     return source;
   }
@@ -244,19 +289,19 @@ export class AnalysisCache {
    * Writes the stored analyses with the stamps of the shared input files. Writing replaces the
    * file in one rename, so a concurrent reader sees the old or the new file.
    *
-   * @param files - Paths of the shared input files that this run read, in addition to the files
-   * that the opened file listed.
+   * @param files - Paths of the shared input files that this run read. They are added to the files
+   * that the opened file listed, or replace them when this run reused no stored record.
    * @returns Completion. Write failures are ignored.
    */
   async save(files: Iterable<string>): Promise<void> {
-    const paths = new Set([...Object.keys(this.#files), ...files]);
+    const paths = new Set([...(this.#reused ? Object.keys(this.#files) : []), ...files]);
     const contents: CacheFile = {
       format: FORMAT,
       key: this.#key,
       files: await stamps(paths),
-      entries: this.#entries,
-      sources: this.#sources,
-      projections: this.#projections,
+      entries: await this.#kept(this.#entries, this.#added.entries),
+      sources: await this.#kept(this.#sources, this.#added.sources),
+      projections: await this.#kept(this.#projections, this.#added.projections),
     };
     const temporary = `${this.#file}.${process.pid}.tmp`;
     try {
@@ -266,6 +311,32 @@ export class AnalysisCache {
     } catch {
       await rm(temporary, { force: true }).catch(() => {});
     }
+  }
+
+  /**
+   * Selects the records to write: the records of existing files, and only the records that this
+   * run stored when it reused no stored record.
+   *
+   * @param records - Records keyed by resolver identity.
+   * @param added - Resolver identities of the records that this run stored.
+   * @returns The selected records.
+   */
+  async #kept<T>(
+    records: Record<string, T>,
+    added: ReadonlySet<string>,
+  ): Promise<Record<string, T>> {
+    const ids = Object.keys(records).filter((id) => this.#reused || added.has(id));
+    const exists = await Promise.all(
+      ids.map((id) =>
+        stat(cleanModuleId(id)).then(
+          () => true,
+          () => false,
+        ),
+      ),
+    );
+    return Object.fromEntries(
+      ids.flatMap((id, index) => (exists[index] ? [[id, records[id]]] : [])),
+    );
   }
 }
 

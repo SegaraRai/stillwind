@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -555,7 +555,10 @@ export class AnalysisWorkspace {
 
 /**
  * Chooses the cache file of each project of a configuration and the key that the configuration
- * files give.
+ * files give, and removes the cache files that no project of this configuration uses any longer:
+ * files of project indices at or above `count`, and temporary files that an interrupted write
+ * left. A run that writes the same cache file at the same time can lose its write, which only makes
+ * its results miss in a later run.
  *
  * @param configFile - Absolute configuration path.
  * @param dependencies - Configuration files and imports recorded during evaluation.
@@ -573,11 +576,21 @@ async function cacheOptions(
       .map(async (file) => [file, await readFile(file, "utf8").catch(() => null)] as const),
   );
   const directory = path.join(path.dirname(configFile), "node_modules", ".cache", "stillwind");
+  const prefix = `analysis-${fingerprint(configFile).slice(0, 16)}-`;
+  const stale = (name: string) => {
+    if (!name.startsWith(prefix)) {
+      return false;
+    }
+    const [index, ...rest] = name.slice(prefix.length).split(".");
+    return rest.join(".") !== "json" || !/^\d+$/.test(index) || Number(index) >= count;
+  };
+  for (const name of await readdir(directory).catch(() => [])) {
+    if (stale(name)) {
+      await rm(path.join(directory, name), { force: true }).catch(() => {});
+    }
+  }
   return Array.from({ length: count }, (_, project) => ({
-    file: path.join(
-      directory,
-      `analysis-${fingerprint(`${configFile}\0${project}`).slice(0, 16)}.json`,
-    ),
+    file: path.join(directory, `${prefix}${project}.json`),
     key: fingerprint(JSON.stringify([contents, project])),
   }));
 }

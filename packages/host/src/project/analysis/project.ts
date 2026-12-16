@@ -404,6 +404,8 @@ export class AnalysisProject {
       }
       if (cache && missed.length > 0 && !this.#discardReason(revision)) {
         await this.#store(cache, missed, results, entries, revision);
+      } else if (cache && (await cache.hasMissingEntries(entries))) {
+        await cache.save([]);
       }
       return results;
     });

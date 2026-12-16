@@ -275,8 +275,9 @@ files by size and modification time. A fresh checkout or install changes the mod
 times, so it makes every file be analyzed again.
 
 `--fix` and `fmt` without `--check` save files, so they analyze every file and keep no results.
-`--no-cache` analyzes every file and leaves the stored results unchanged. To remove the stored
-results, delete the directory.
+The stored results do not grow without limit: a run removes the results of deleted files, and a
+run that reuses no stored result keeps only its own results. `--no-cache` analyzes every file and
+leaves the stored results unchanged. To remove the stored results, delete the directory.
 
 ## Select files
 
