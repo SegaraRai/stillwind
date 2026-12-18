@@ -1,6 +1,7 @@
 # TypeScript type facts for SFCs
 
-Stillwind's checker uses tsrs 0.24.0, a Rust port of TypeScript 7.1 beta.
+Stillwind's checker uses tsrs 7.1.0-rc.5, a Rust port of TypeScript 7.1 RC
+(7.1.1-rc).
 Vue, Svelte, and Astro converters live in `@stillwind/projection`, which uses
 TypeScript 6.0.3 for operations requiring the JavaScript SDK. Rust has no
 dependency on a TypeScript version.
