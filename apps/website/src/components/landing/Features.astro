@@ -25,7 +25,6 @@ const stops = featureTopics.flatMap((topic, scene) =>
   aria-labelledby="features-title"
   data-features
   {...style(
-    { "--feature-length": featureScrollLength },
     features,
     "relative pbs-16 border-border border-bs",
     {
@@ -36,6 +35,7 @@ const stops = featureTopics.flatMap((topic, scene) =>
         },
       ],
     },
+    { "--feature-length": featureScrollLength },
   )}
 >
   <div

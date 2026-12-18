@@ -1,7 +1,7 @@
+import type { CallExpression, Expression, Node } from "@oxc-project/types";
 import type { PreviewOptions } from "@stillwind/config";
 import type { NativeCandidateContext, NativeEditorQuery } from "@stillwind/native";
 import type { PreparedSource } from "@stillwind/projection";
-import ts from "typescript-6";
 
 import type { PluginRuntime } from "../../css/plugins/runtime.ts";
 import { CandidateQueries, markerDocumentation, segments } from "../candidates.ts";
@@ -12,6 +12,7 @@ import type { EditorRequest, EditorResult } from "../request.ts";
 import { escapeContent } from "../sort.ts";
 import { SourceIndex } from "./inputs.ts";
 import type { UtilityLiteral } from "./literal.ts";
+import { isPropertyAccess, isPropertyAssignment, isStringLike, stringValue } from "./syntax.ts";
 
 /** Most catalog candidates that one completion request adds. */
 const CATALOG_COMPLETIONS = 200;
@@ -20,7 +21,7 @@ const CATALOG_COMPLETIONS = 200;
  * Answers source completion, hover, and color queries using a captured editor snapshot.
  */
 export class SourceQueries {
-  /** Checker ASTs, stable aliases, and captured emission plans for the graph's sources. */
+  /** Parsed trees, stable aliases, and captured emission plans for the graph's sources. */
   readonly #index: SourceIndex;
 
   /** Native design system and effective lint policy captured during construction. */
@@ -375,7 +376,7 @@ export class SourceQueries {
         const range = this.#index.range(source, node);
         return preview && range ? this.#formatExpressionPreview(preview, range) : undefined;
       }
-      if (ts.isCallExpression(node)) {
+      if (node.type === "CallExpression") {
         const recipeCall = this.#recipeCallPreview(source, node);
         const range = this.#index.range(source, node);
         if (recipeCall && range) {
@@ -389,7 +390,7 @@ export class SourceQueries {
         if (!preview) {
           const init = this.#index.initializer(source, node);
           if (init) {
-            if (ts.isCallExpression(init.node)) {
+            if (init.node.type === "CallExpression") {
               preview = this.#recipeCallPreview(init.source, init.node);
             }
             if (!preview) {
@@ -427,7 +428,7 @@ export class SourceQueries {
           };
         }
       }
-      node = node.parent;
+      node = node.parent ?? undefined;
     }
     return reference
       ? this.#formatExpressionPreview(reference.preview, reference.range)
@@ -444,11 +445,8 @@ export class SourceQueries {
    * @returns Assembled preview for matching recipe values, or undefined if `node` is not a
    * recipe call.
    */
-  #recipeCallPreview(
-    source: PreparedSource,
-    node: ts.CallExpression,
-  ): GeneratedPreview | undefined {
-    const init = this.#index.initializer(source, node.expression);
+  #recipeCallPreview(source: PreparedSource, node: CallExpression): GeneratedPreview | undefined {
+    const init = this.#index.initializer(source, node.callee);
     const initSite = init && this.#index.previewSite(init.source, init.node);
     const recipe = initSite?.native.recipe;
     if (!recipe) {
@@ -458,30 +456,33 @@ export class SourceQueries {
     const arg = node.arguments[0];
     const selected = new Map<string, string | undefined>();
     const dynamic = new Set<string>();
-    if (arg && !(ts.isIdentifier(arg) && arg.text === "undefined")) {
-      if (!ts.isObjectLiteralExpression(arg)) {
+    if (arg && !(arg.type === "Identifier" && arg.name === "undefined")) {
+      if (arg.type !== "ObjectExpression") {
         return this.#index.previews.preview(initSite.native);
       }
       for (const property of arg.properties) {
-        if (ts.isSpreadAssignment(property)) {
+        if (property.type === "SpreadElement") {
           return this.#index.previews.preview(initSite.native);
         }
-        if (ts.isShorthandPropertyAssignment(property)) {
-          dynamic.add(property.name.text);
+        if (property.shorthand && property.key.type === "Identifier") {
+          dynamic.add(property.key.name);
           continue;
         }
-        if (!ts.isPropertyAssignment(property) || ts.isComputedPropertyName(property.name)) {
+        if (!isPropertyAssignment(property) || property.computed) {
           return this.#index.previews.preview(initSite.native);
         }
-        const axis = ts.isStringLiteralLike(property.name)
-          ? property.name.text
-          : ts.isNumericLiteral(property.name) || ts.isIdentifier(property.name)
-            ? property.name.text
-            : undefined;
+        const key = property.key;
+        const axis = isStringLike(key)
+          ? stringValue(key)
+          : key.type === "Identifier"
+            ? key.name
+            : key.type === "Literal" && typeof key.value === "number"
+              ? String(key.value)
+              : undefined;
         if (!axis) {
           return this.#index.previews.preview(initSite.native);
         }
-        const option = this.#staticRecipeOption(property.initializer);
+        const option = this.#staticRecipeOption(property.value);
         if (!option) {
           dynamic.add(axis);
         } else {
@@ -519,35 +520,30 @@ export class SourceQueries {
    * @returns Normalized option key wrapped in an object (`value: undefined` for nullish
    * literals), or `undefined` when the expression is dynamic.
    */
-  #staticRecipeOption(expr: ts.Expression):
+  #staticRecipeOption(expr: Expression):
     | {
         value: string | undefined;
       }
     | undefined {
-    const inner = ts.isParenthesizedExpression(expr) ? expr.expression : expr;
-    if (ts.isStringLiteralLike(inner)) {
+    const inner = expr.type === "ParenthesizedExpression" ? expr.expression : expr;
+    if (isStringLike(inner)) {
       return {
-        value: inner.text,
+        value: stringValue(inner),
       };
     }
-    if (ts.isNumericLiteral(inner)) {
+    if (inner.type === "Literal" && typeof inner.value === "number") {
       return {
-        value: String(Number(inner.text)),
+        value: String(inner.value),
       };
     }
-    if (inner.kind === ts.SyntaxKind.TrueKeyword) {
+    if (inner.type === "Literal" && typeof inner.value === "boolean") {
       return {
-        value: "true",
-      };
-    }
-    if (inner.kind === ts.SyntaxKind.FalseKeyword) {
-      return {
-        value: "false",
+        value: String(inner.value),
       };
     }
     if (
-      inner.kind === ts.SyntaxKind.NullKeyword ||
-      (ts.isIdentifier(inner) && inner.text === "undefined")
+      (inner.type === "Literal" && inner.value === null && inner.raw === "null") ||
+      (inner.type === "Identifier" && inner.name === "undefined")
     ) {
       return {
         value: undefined,
@@ -562,26 +558,31 @@ export class SourceQueries {
    * keyframe frame property) by combining the captured input and use sites it contains.
    *
    * @param source - Prepared source containing `node`.
-   * @param node - Candidate AST node during ancestor traversal.
+   * @param node - Candidate node during ancestor traversal.
    * @returns Combined preview and original UTF-16 range, or undefined when `node` is not a
    * compound sub-expression with captured inner sites.
    */
   #subtreePreview(
     source: PreparedSource,
-    node: ts.Node,
+    node: Node,
   ): { preview: GeneratedPreview; range: readonly [number, number] } | undefined {
     if (!(
-      ts.isBinaryExpression(node) ||
-      ts.isConditionalExpression(node) ||
-      ts.isElementAccessExpression(node) ||
-      ts.isArrayLiteralExpression(node) ||
-      ts.isObjectLiteralExpression(node) ||
-      ts.isPropertyAssignment(node)
+      [
+        "BinaryExpression",
+        "LogicalExpression",
+        "AssignmentExpression",
+        "SequenceExpression",
+        "ConditionalExpression",
+        "ArrayExpression",
+        "ObjectExpression",
+      ].includes(node.type) ||
+      (node.type === "MemberExpression" && node.computed) ||
+      isPropertyAssignment(node)
     )) {
       return undefined;
     }
     if (
-      ts.isCallExpression(node.parent) &&
+      node.parent?.type === "CallExpression" &&
       node.parent.arguments.length === 1 &&
       node.parent.arguments[0] === node &&
       this.#index.previewSite(source, node.parent)
@@ -776,7 +777,7 @@ export class SourceQueries {
           // with the token's own range, so a template token uses that capture.
           site:
             literal.site ??
-            (ts.isTemplateLiteralToken(literal.node)
+            (literal.quote === "`"
               ? this.#index.previews.input(source, token.start, token.end)
               : undefined),
         })),
@@ -854,7 +855,7 @@ export class SourceQueries {
   }[] {
     // In `${trigger("hover:")}:block`, the `:` after a substitution separates the
     // substituted variant from the utility, so it is not part of the utility token.
-    const continued = ts.isTemplateMiddle(literal.node) || ts.isTemplateTail(literal.node);
+    const continued = literal.continued;
     return [...literal.text.matchAll(/\S+/gu)].flatMap((match) => {
       const skip = continued && match.index === 0 && match[0].startsWith(":") ? 1 : 0;
       const text = match[0].slice(skip);
@@ -886,27 +887,28 @@ export class SourceQueries {
    */
   #variantPreview(source: PreparedSource, offset: number): EditorResult["hover"] | false {
     let node = this.#index.nodeAt(source, offset);
-    let expression: ts.Node | undefined;
+    let expression: Node | undefined;
     let reference = false;
     while (
       node &&
-      (ts.isIdentifier(node) ||
-        ts.isStringLiteralLike(node) ||
-        ts.isPropertyAccessExpression(node) ||
-        ts.isParenthesizedExpression(node) ||
-        ts.isTaggedTemplateExpression(node) ||
-        (ts.isCallExpression(node) && !this.#index.styleCall(node)))
+      (node.type === "Identifier" ||
+        isStringLike(node) ||
+        isPropertyAccess(node) ||
+        node.type === "ParenthesizedExpression" ||
+        node.type === "TaggedTemplateExpression" ||
+        (node.type === "CallExpression" && !this.#index.styleCall(source, node)))
     ) {
-      const callee = ts.isCallExpression(node)
-        ? node.expression
-        : ts.isTaggedTemplateExpression(node)
-          ? node.tag
-          : undefined;
+      const callee =
+        node.type === "CallExpression"
+          ? node.callee
+          : node.type === "TaggedTemplateExpression"
+            ? node.tag
+            : undefined;
       if (callee && this.#refCallee(source, callee)) {
         reference = true;
       }
       expression = node;
-      node = node.parent;
+      node = node.parent ?? undefined;
     }
     const range = expression && this.#index.range(source, expression);
     if (!reference || !range) {
@@ -934,22 +936,22 @@ export class SourceQueries {
    * @param callee - Call target or template tag to inspect.
    * @returns Whether the root receiver resolves to a `ref` asset.
    */
-  #refCallee(source: PreparedSource, callee: ts.Expression): boolean {
-    while (ts.isParenthesizedExpression(callee)) {
+  #refCallee(source: PreparedSource, callee: Expression): boolean {
+    while (callee.type === "ParenthesizedExpression") {
       callee = callee.expression;
     }
     if (this.#index.asset(source, callee)?.identity.kind === "ref") {
       return true;
     }
-    if (ts.isPropertyAccessExpression(callee) && ["at", "in"].includes(callee.name.text)) {
-      let receiver: ts.Expression = callee.expression;
-      while (ts.isParenthesizedExpression(receiver)) {
+    if (isPropertyAccess(callee) && ["at", "in"].includes(callee.property.name)) {
+      let receiver: Expression = callee.object;
+      while (receiver.type === "ParenthesizedExpression") {
         receiver = receiver.expression;
       }
-      if (ts.isCallExpression(receiver)) {
-        return this.#refCallee(source, receiver.expression);
+      if (receiver.type === "CallExpression") {
+        return this.#refCallee(source, receiver.callee);
       }
-      if (ts.isTaggedTemplateExpression(receiver)) {
+      if (receiver.type === "TaggedTemplateExpression") {
         return this.#refCallee(source, receiver.tag);
       }
       return this.#index.asset(source, receiver)?.identity.kind === "ref";

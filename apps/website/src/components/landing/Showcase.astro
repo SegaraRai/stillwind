@@ -109,10 +109,10 @@ const results = [
 
   aria-labelledby="style-title"
   {...style(
-    { "--stop-count": showcaseScenes.length },
-    { "--showcase-length": showcaseScrollLength },
     story,
     "relative",
+    { "--stop-count": showcaseScenes.length },
+    { "--showcase-length": showcaseScrollLength },
     {
       [documentRoot("data-header-mounted")]: "scroll-mbs-0",
       "data-enhanced:": "block-[calc((1+var(--showcase-length))*100svh)]",

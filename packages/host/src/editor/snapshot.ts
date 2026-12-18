@@ -47,7 +47,7 @@ export class EditorSnapshot {
   /** First fix actions from compilation reports, captured in original coordinates. */
   readonly #fixes: readonly (readonly BindingEdit[])[];
 
-  /** Checker ASTs, stable aliases, and captured emission plans for the graph's sources. */
+  /** Parsed trees, stable aliases, and captured emission plans for the graph's sources. */
   #index?: SourceIndex;
   /** Inputs for building `#index` on first use. Present only while `#withoutStillwind` defers it. */
   readonly #indexInit?: {

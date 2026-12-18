@@ -1,17 +1,35 @@
 import type {
+  CallExpression,
+  Expression,
+  Node,
+  ObjectExpression,
+  ObjectProperty,
+  TemplateElement,
+} from "@oxc-project/types";
+import type {
   NativeAssetRecord,
   NativeCandidateContext,
   NativeLintComment,
   NativeProjectSession,
 } from "@stillwind/native";
 import type { PreparedSource } from "@stillwind/projection";
-import ts from "typescript-6";
 
 import type { ModuleAnalysis } from "../../compilation/request.ts";
 import { GeneratedPreviews, type PreviewSite } from "../previews.ts";
-import { SourceBindings, walk, type BindingsCache } from "./bindings.ts";
+import { SourceBindings, type BindingsCache } from "./bindings.ts";
 import { decodeLiteral, type UtilityLiteral } from "./literal.ts";
 import { classifyInput, type InputOrder } from "./order.ts";
+import {
+  isPropertyAccess,
+  isPropertyAssignment,
+  isStringLike,
+  isWrapper,
+  literalToken,
+  propertyName,
+  walk,
+  type StringLike,
+  type SyntaxTree,
+} from "./syntax.ts";
 
 /**
  * An array, argument list, or object written directly in a style input.
@@ -19,8 +37,8 @@ import { classifyInput, type InputOrder } from "./order.ts";
 export interface StyleInputContainer {
   /** Prepared source whose original text supplies the inputs to reorder. */
   source: PreparedSource;
-  /** Checker AST node. Use `SourceIndex.range` to obtain original document coordinates. */
-  node: ts.ArrayLiteralExpression | ts.CallExpression | ts.ObjectLiteralExpression;
+  /** Node of the source's tree. Use `SourceIndex.range` to obtain original document coordinates. */
+  node: Node & { type: "ArrayExpression" | "CallExpression" | "ObjectExpression" };
 }
 
 /**
@@ -28,12 +46,12 @@ export interface StyleInputContainer {
  * Passing a cache also defers CSS preview rendering until a query needs it.
  */
 export interface SourceIndexCache extends BindingsCache {
-  /** Literals and containers indexed per module, with the original buffer and checker AST. */
+  /** Literals and containers indexed per module, with the original buffer and parsed tree. */
   indexed?: Map<
     string,
     {
       code: string;
-      ast: ts.SourceFile;
+      tree: SyntaxTree;
       literals: UtilityLiteral[];
       containers: StyleInputContainer[];
     }
@@ -63,13 +81,13 @@ export class SourceIndex {
   /**
    * Captures generated previews, rescans graph sources for producer records unless the cache keeps
    * their scans, and binds aliases.
-   * Checker ASTs use projected text when present. Editor ranges address original buffers.
+   * Trees use projected text when present. Editor ranges address original buffers.
    * Source scanning updates the session's source registry and can replace reports for a failed scan.
    *
    * @param graph - Original buffers and resolved dependencies for the analyzed source revisions.
    * Its prepared sources must remain unchanged while the index is used.
    * @param session - Session whose analyses for modules match these revisions. Captures are taken
-   * before rescanning, and later queries use the captured plans and the in-memory ASTs.
+   * before rescanning, and later queries use the captured plans and the in-memory trees.
    * @param modules - Module IDs successfully compiled from these buffers. Failed scans have no capture.
    * @param cache - Editor state shared with other indexes of the same project revision. With a cache,
    * previews are captured without CSS until {@link GeneratedPreviews.ensureRendered} runs.
@@ -84,11 +102,11 @@ export class SourceIndex {
     this.previews = new GeneratedPreviews(graph, session, modules, !cache);
     this.#bindings = new SourceBindings(graph, session, cache);
 
-    for (const { source, ast } of this.#bindings.files.values()) {
-      // A shared AST with the same buffer yields the same literals. Copies take this graph's
+    for (const { source, tree } of this.#bindings.files.values()) {
+      // A shared tree with the same buffer yields the same literals. Copies take this graph's
       // prepared source.
       const cachedIndex = cache?.indexed?.get(source.moduleId);
-      if (cachedIndex && cachedIndex.code === source.document.code && cachedIndex.ast === ast) {
+      if (cachedIndex && cachedIndex.code === source.document.code && cachedIndex.tree === tree) {
         for (const literal of cachedIndex.literals) {
           this.#literals.push({ ...literal, source });
         }
@@ -99,29 +117,29 @@ export class SourceIndex {
       }
       const literalStart = this.#literals.length;
       const containerStart = this.#containers.length;
-      walk(ast, (node) => {
+      walk(tree, (node) => {
         if (
-          ts.isTaggedTemplateExpression(node) &&
-          ts.isNoSubstitutionTemplateLiteral(node.template) &&
+          node.type === "TaggedTemplateExpression" &&
+          node.quasi.expressions.length === 0 &&
           this.asset(source, node.tag)?.identity.kind === "ref"
         ) {
-          this.#literal(source, node.template, "", "elementVariants");
+          this.#literal(source, tree, node.quasi as StringLike, "", "elementVariants");
           return;
         }
 
-        if (!ts.isCallExpression(node)) {
+        if (node.type !== "CallExpression") {
           return;
         }
-        if (this.asset(source, node.expression)?.identity.kind === "ref") {
+        if (this.asset(source, node.callee)?.identity.kind === "ref") {
           const [argument] = node.arguments;
-          if (node.arguments.length === 1 && ts.isStringLiteralLike(argument)) {
-            this.#literal(source, argument, "", "elementVariants");
+          if (node.arguments.length === 1 && isStringLike(argument)) {
+            this.#literal(source, tree, argument, "", "elementVariants");
           }
           return;
         }
 
         const asset = this.asset(source, node);
-        if (asset?.identity.kind === "style" || this.#bindings.styleImport(node.expression)) {
+        if (asset?.identity.kind === "style" || this.#bindings.styleImport(source, node.callee)) {
           if (node.arguments.length > 1) {
             this.#containers.push({
               source,
@@ -129,91 +147,87 @@ export class SourceIndex {
             });
           }
           for (const argument of node.arguments) {
-            this.#input(source, argument);
+            this.#input(source, tree, argument);
           }
           return;
         }
         if (
           asset?.identity.kind === "keyframes" ||
-          this.#bindings.producer(node.expression, "keyframes")
+          this.#bindings.producer(source, node.callee, "keyframes")
         ) {
-          this.#keyframes(source, node.arguments[0]);
+          this.#keyframes(source, tree, node.arguments[0]);
           return;
         }
         if (
           asset?.identity.kind === "viewTransition" ||
-          this.#bindings.producer(node.expression, "viewTransition")
+          this.#bindings.producer(source, node.callee, "viewTransition")
         ) {
           const body = node.arguments[0];
-          if (body && ts.isObjectLiteralExpression(body)) {
+          if (body?.type === "ObjectExpression") {
             for (const property of body.properties) {
-              if (!ts.isPropertyAssignment(property) || ts.isComputedPropertyName(property.name)) {
+              if (!isPropertyAssignment(property) || property.computed) {
                 continue;
               }
-              const name = ts.isStringLiteralLike(property.name)
-                ? property.name.text
-                : property.name.getText();
               if (
-                ["group", "old", "new", "imagePair"].includes(name) &&
-                ts.isStringLiteralLike(property.initializer)
+                ["group", "old", "new", "imagePair"].includes(propertyName(property)) &&
+                isStringLike(property.value)
               ) {
-                this.#literal(source, property.initializer, "", "viewTransitionUtilities");
+                this.#literal(source, tree, property.value, "", "viewTransitionUtilities");
               }
             }
           }
           return;
         }
-        if (this.#bindings.producer(node.expression, "css")) {
-          const inputs = [...node.arguments];
+        if (this.#bindings.producer(source, node.callee, "css")) {
+          const inputs: Node[] = [...node.arguments];
           const options = inputs.at(-1);
           const anchored =
             options !== undefined &&
             isCssOptions(options) &&
             options.properties.some(
-              (property) =>
-                ts.isPropertyAssignment(property) && propertyName(property) === "selector",
+              (property) => isPropertyAssignment(property) && propertyName(property) === "selector",
             );
           if (options !== undefined && isCssOptions(options)) {
             inputs.pop();
             for (const property of options.properties) {
               if (
-                ts.isPropertyAssignment(property) &&
+                isPropertyAssignment(property) &&
                 propertyName(property) === "template" &&
-                ts.isStringLiteralLike(property.initializer)
+                isStringLike(property.value)
               ) {
-                this.#literal(source, property.initializer, "", "cssTemplate");
+                this.#literal(source, tree, property.value, "", "cssTemplate");
               }
             }
           }
           for (const input of inputs) {
-            this.#cssInput(source, input, "", anchored ? "anchoredDocument" : "document");
+            this.#cssInput(source, tree, input, "", anchored ? "anchoredDocument" : "document");
           }
           return;
         }
-        if (this.#bindings.producer(node.expression, "media")) {
+        if (this.#bindings.producer(source, node.callee, "media")) {
           for (const argument of node.arguments) {
-            if (ts.isStringLiteralLike(argument)) {
-              this.#literal(source, argument, "", "mediaVariants");
+            if (isStringLike(argument)) {
+              this.#literal(source, tree, argument, "", "mediaVariants");
             }
           }
           return;
         }
-        if (this.#bindings.producer(node.expression, "when")) {
+        if (this.#bindings.producer(source, node.callee, "when")) {
           for (const argument of node.arguments) {
-            if (ts.isStringLiteralLike(argument)) {
-              this.#literal(source, argument, "", "elementVariants");
+            if (isStringLike(argument)) {
+              this.#literal(source, tree, argument, "", "elementVariants");
             }
           }
           return;
         }
-        if (this.#bindings.producer(node.expression, "recipe")) {
-          this.#recipe(source, node);
+        if (this.#bindings.producer(source, node.callee, "recipe")) {
+          this.#recipe(source, tree, node);
           return;
         }
-        if (this.asset(source, node.expression)?.identity.kind === "keyframes") {
+        if (this.asset(source, node.callee)?.identity.kind === "keyframes") {
           const options = node.arguments[0];
-          if (options && ts.isStringLiteralLike(options)) {
-            this.#literal(source, options, "", "animationOptions");
+          if (isStringLike(options)) {
+            this.#literal(source, tree, options, "", "animationOptions");
           }
         }
       });
@@ -225,20 +239,29 @@ export class SourceIndex {
           .sites(source)
           .some((site) => site.native.kind === "input" && site.native.context)
       ) {
-        walk(ast, (node) => {
-          if (!ts.isStringLiteralLike(node) && !ts.isTemplateLiteralToken(node)) {
+        walk(tree, (node) => {
+          let literal: StringLike | TemplateElement;
+          if (isStringLike(node)) {
+            literal = node;
+          } else if (
+            node.type === "TemplateElement" &&
+            node.parent?.type === "TemplateLiteral" &&
+            node.parent.expressions.length > 0
+          ) {
+            literal = node;
+          } else {
             return;
           }
-          const range = this.range(source, node);
+          const range = this.range(source, literalToken(tree, literal));
           const site = range && this.previews.input(source, ...range);
           if (site?.native.context) {
-            this.#literal(source, node, "", site.native.context, site);
+            this.#literal(source, tree, literal, "", site.native.context, site);
           }
         });
       }
       cache?.indexed?.set(source.moduleId, {
         code: source.document.code,
-        ast,
+        tree,
         literals: this.#literals.slice(literalStart),
         containers: this.#containers.slice(containerStart),
       });
@@ -254,32 +277,31 @@ export class SourceIndex {
    * values, and missing bodies add no literals.
    *
    * @param source - Prepared source stored in this index.
-   * @param node - Body in that source's checker AST, or undefined for a missing argument.
+   * @param tree - Tree of `source`.
+   * @param node - Body in that tree, or undefined for a missing argument.
    * Recognized quoted conditions and frame utilities are appended to `literals`.
    */
-  #keyframes(source: PreparedSource, node: ts.Node | undefined): void {
-    if (!node || !ts.isObjectLiteralExpression(node)) {
+  #keyframes(source: PreparedSource, tree: SyntaxTree, node: Node | undefined): void {
+    if (node?.type !== "ObjectExpression") {
       return;
     }
 
     for (const property of node.properties) {
-      if (!ts.isPropertyAssignment(property) || ts.isComputedPropertyName(property.name)) {
+      if (!isPropertyAssignment(property) || property.computed) {
         continue;
       }
 
-      const name = ts.isStringLiteralLike(property.name)
-        ? property.name.text
-        : property.name.getText();
-      if (name.endsWith(":") || ts.isObjectLiteralExpression(property.initializer)) {
-        if (ts.isStringLiteralLike(property.name)) {
-          this.#literal(source, property.name, "", "definitionVariants");
+      const name = propertyName(property);
+      if (name.endsWith(":") || property.value.type === "ObjectExpression") {
+        if (isStringLike(property.key)) {
+          this.#literal(source, tree, property.key, "", "definitionVariants");
         }
-        this.#keyframes(source, property.initializer);
+        this.#keyframes(source, tree, property.value);
       } else if (
         /^(?:from|to|(?:\d+(?:\.\d+)?%)(?:\s*,\s*\d+(?:\.\d+)?%)*)$/.test(name) &&
-        ts.isStringLiteralLike(property.initializer)
+        isStringLike(property.value)
       ) {
-        this.#literal(source, property.initializer, "", "keyframesFrame");
+        this.#literal(source, tree, property.value, "", "keyframesFrame");
       }
     }
   }
@@ -289,52 +311,65 @@ export class SourceIndex {
    * Arrays and objects receive a category only when all children share one non-ref category.
    *
    * @param source - Prepared source stored in this index.
-   * @param node - Input or property in that source's checker AST.
+   * @param node - Input or property in that source's tree, or null for an array hole.
    * @returns The grouping category, or a barrier for unknown, mixed, empty, or computed input.
    * Ref markers and supported projection calls share the declaration's opaque identity.
    */
-  inputOrder(source: PreparedSource, node: ts.Node): InputOrder {
+  inputOrder(source: PreparedSource, node: Node | null): InputOrder {
     return classifyInput(source, node, (source, node) => this.asset(source, node));
   }
 
   /**
-   * Maps a checker node to an exact range in its original document.
+   * Maps a tree node to an exact range in its original document.
    * For projections, an anchor is accepted only when the intervening and selected text match
    * the original buffer. A conflicting mapping at the node's start prevents fallback to an anchor.
    *
-   * @param source - Prepared source whose checker AST contains `node`.
-   * @param node - Node from this index, with leading trivia excluded from its selected range.
+   * @param source - Prepared source whose tree contains `node`.
+   * @param node - Node or token range from this index, without leading trivia.
    * @returns Inclusive start and exclusive end in original UTF-16 coordinates, or undefined
    * when a projection cannot map the text exactly.
    */
-  range(source: PreparedSource, node: ts.Node): [number, number] | undefined {
+  range(
+    source: PreparedSource,
+    node: { readonly start: number; readonly end: number },
+  ): [number, number] | undefined {
     return this.#bindings.range(source, node);
   }
 
   /**
-   * Resolves a native producer or an alias through stable variable initializers and imports.
-   * Both successful resolutions and misses are cached for the AST node.
+   * Returns the parsed tree of a source in this index.
    *
-   * @param source - Prepared source whose checker AST contains `node`.
+   * @param source - Prepared source of this index.
+   * @returns The tree, or undefined for a source outside the index.
+   */
+  tree(source: PreparedSource): SyntaxTree | undefined {
+    return this.#bindings.files.get(source.checkerFileName.replaceAll("\\", "/"))?.tree;
+  }
+
+  /**
+   * Resolves a native producer or an alias through stable variable initializers and imports.
+   * Both successful resolutions and misses are cached for the node.
+   *
+   * @param source - Prepared source whose tree contains `node`.
    * @param node - Node from this index. Alias chains may reach another source in the same graph.
    * @returns A shared native record that callers must keep unchanged, or undefined when no
    * producer is found. Mutated bindings and cyclic aliases stop alias resolution.
    */
-  asset(source: PreparedSource, node: ts.Node): NativeAssetRecord | undefined {
+  asset(source: PreparedSource, node: Node): NativeAssetRecord | undefined {
     return this.#bindings.asset(source, node);
   }
 
   /**
    * Follows a stable variable or import reference to its initializer expression.
    *
-   * @param source - Prepared source whose checker AST contains `node`.
+   * @param source - Prepared source whose tree contains `node`.
    * @param node - Reference expression to resolve.
    * @returns The declaring source and initializer expression, or undefined when unresolved.
    */
   initializer(
     source: PreparedSource,
-    node: ts.Node,
-  ): { source: PreparedSource; node: ts.Expression } | undefined {
+    node: Node,
+  ): { source: PreparedSource; node: Expression } | undefined {
     return this.#bindings.initializer(source, node);
   }
 
@@ -342,14 +377,14 @@ export class SourceIndex {
    * Recognizes a call of an imported Stillwind style producer or of one of its methods,
    * such as `style()` or `style.when()`.
    *
-   * @param node - Call in one of this index's checker ASTs.
+   * @param source - Prepared source whose tree contains `node`.
+   * @param node - Call in that tree.
    * @returns Whether the callee is a supported `style` import or a method of one.
    */
-  styleCall(node: ts.CallExpression): boolean {
+  styleCall(source: PreparedSource, node: CallExpression): boolean {
     return (
-      this.#bindings.styleImport(node.expression) ||
-      (ts.isPropertyAccessExpression(node.expression) &&
-        this.#bindings.styleImport(node.expression.expression))
+      this.#bindings.styleImport(source, node.callee) ||
+      (isPropertyAccess(node.callee) && this.#bindings.styleImport(source, node.callee.object))
     );
   }
 
@@ -365,16 +400,16 @@ export class SourceIndex {
   }
 
   /**
-   * Finds a captured expression contribution at `node` in `source`'s checker AST.
+   * Finds a captured expression contribution at `node` in `source`'s tree.
    * Exact non-input ranges take precedence; calls then try their receiver's use site.
    * Invalid sites remain identifiable.
    *
-   * @param source - Prepared source whose checker AST contains `node`.
+   * @param source - Prepared source whose tree contains `node`.
    * @param node - Expression or call in this index.
    * @returns A shared captured occurrence, or undefined for unmapped or unrecognized expressions.
    * Callers must keep the returned site unchanged.
    */
-  previewSite(source: PreparedSource, node: ts.Node): PreviewSite | undefined {
+  previewSite(source: PreparedSource, node: Node): PreviewSite | undefined {
     const range = this.range(source, node);
     if (!range) {
       return undefined;
@@ -384,13 +419,11 @@ export class SourceIndex {
     const exact = sites.find(
       (site) => site.native.kind !== "input" && site.start === range[0] && site.end === range[1],
     );
-    if (exact || !ts.isCallExpression(node)) {
+    if (exact || node.type !== "CallExpression") {
       return exact;
     }
 
-    const receiver = ts.isPropertyAccessExpression(node.expression)
-      ? node.expression.expression
-      : node.expression;
+    const receiver = isPropertyAccess(node.callee) ? node.callee.object : node.callee;
     const receiverRange = this.range(source, receiver);
     return receiverRange
       ? sites.find(
@@ -403,14 +436,14 @@ export class SourceIndex {
   }
 
   /**
-   * Finds the smallest mapped AST node that contains an original document position.
+   * Finds the smallest mapped node that contains an original document position.
    *
    * @param source - Prepared source whose checker filename selects a file in this index.
    * @param offset - Original UTF-16 cursor offset. Containment uses half-open ranges.
    * @returns The containing node, or undefined when the file is absent or no mapped node
    * contains the position. A position at a node's exclusive end does not select that node.
    */
-  nodeAt(source: PreparedSource, offset: number): ts.Node | undefined {
+  nodeAt(source: PreparedSource, offset: number): Node | undefined {
     return this.#bindings.nodeAt(source, offset);
   }
 
@@ -420,46 +453,45 @@ export class SourceIndex {
    * no literals.
    *
    * @param source - Prepared source stored in this index.
-   * @param node - Input in that source's checker AST.
+   * @param tree - Tree of `source`.
+   * @param node - Input in that tree.
    * @param prefix - Variants of the enclosing groups, each ending in `:`.
    * @param context - Input role of the call: `anchoredDocument` when it has a `selector`
    * option, and `document` otherwise.
    */
   #cssInput(
     source: PreparedSource,
-    node: ts.Node,
+    tree: SyntaxTree,
+    node: Node | null,
     prefix: string,
     context: "document" | "anchoredDocument",
   ): void {
-    if (ts.isStringLiteralLike(node)) {
-      this.#literal(source, node, prefix, context);
+    if (isStringLike(node)) {
+      this.#literal(source, tree, node, prefix, context);
       return;
     }
-    if (ts.isArrayLiteralExpression(node)) {
+    if (node?.type === "ArrayExpression") {
       for (const element of node.elements) {
-        this.#cssInput(source, element, prefix, context);
+        this.#cssInput(source, tree, element, prefix, context);
       }
       return;
     }
-    if (
-      ts.isParenthesizedExpression(node) ||
-      ts.isAsExpression(node) ||
-      ts.isSatisfiesExpression(node)
-    ) {
-      this.#cssInput(source, node.expression, prefix, context);
+    if (isWrapper(node, false)) {
+      this.#cssInput(source, tree, node.expression, prefix, context);
       return;
     }
-    if (ts.isObjectLiteralExpression(node)) {
+    if (node?.type === "ObjectExpression") {
       for (const property of node.properties) {
-        if (!ts.isPropertyAssignment(property) || ts.isComputedPropertyName(property.name)) {
+        if (!isPropertyAssignment(property) || property.computed) {
           continue;
         }
-        this.#key(source, property, prefix, context);
+        this.#key(source, tree, property, prefix, context);
         const name = propertyName(property);
         if (name === "" || name.endsWith(":")) {
           this.#cssInput(
             source,
-            property.initializer,
+            tree,
+            property.value,
             name === ":" ? prefix : prefix + name,
             context,
           );
@@ -473,78 +505,70 @@ export class SourceIndex {
    * Arrays and both conditional branches are traversed. Logical `&&`, `||`, and `??`
    * expressions contribute only their right operand, and unrecognized syntax adds nothing.
    *
-   * @param source - Prepared source whose checker AST contains `node`.
-   * @param node - Input expression to inspect. Object properties ending in `:` contribute
-   * their values under the accumulated group variants. The keys `""` and `":"` add no variants.
-   * String-literal keys are recorded as variant keys.
+   * @param source - Prepared source whose tree contains `node`.
+   * @param tree - Tree of `source`.
+   * @param node - Input expression to inspect, or null for an array hole. Object properties
+   * ending in `:` contribute their values under the accumulated group variants. The keys `""`
+   * and `":"` add no variants. String-literal keys are recorded as variant keys.
    * @param prefix - Decoded enclosing variants, including trailing colons. Nested group
    * names are appended before their literals are recorded.
    */
-  #input(source: PreparedSource, node: ts.Node, prefix = ""): void {
-    if (ts.isStringLiteralLike(node)) {
-      this.#literal(source, node, prefix);
+  #input(source: PreparedSource, tree: SyntaxTree, node: Node | null, prefix = ""): void {
+    if (!node) {
       return;
     }
-    if (ts.isTemplateExpression(node)) {
-      this.#literal(source, node.head, prefix);
-      for (const span of node.templateSpans) {
-        this.#literal(source, span.literal, prefix);
+    if (isStringLike(node)) {
+      this.#literal(source, tree, node, prefix);
+      return;
+    }
+    if (node.type === "TemplateLiteral") {
+      for (const quasi of node.quasis) {
+        this.#literal(source, tree, quasi, prefix);
       }
       return;
     }
-    if (ts.isArrayLiteralExpression(node)) {
+    if (node.type === "ArrayExpression") {
       this.#containers.push({
         source,
         node,
       });
       for (const element of node.elements) {
-        this.#input(source, element, prefix);
+        this.#input(source, tree, element, prefix);
       }
       return;
     }
-    if (ts.isConditionalExpression(node)) {
-      this.#input(source, node.whenTrue, prefix);
-      this.#input(source, node.whenFalse, prefix);
+    if (node.type === "ConditionalExpression") {
+      this.#input(source, tree, node.consequent, prefix);
+      this.#input(source, tree, node.alternate, prefix);
       return;
     }
-    if (
-      ts.isBinaryExpression(node) &&
-      [
-        ts.SyntaxKind.AmpersandAmpersandToken,
-        ts.SyntaxKind.BarBarToken,
-        ts.SyntaxKind.QuestionQuestionToken,
-      ].includes(node.operatorToken.kind)
-    ) {
-      this.#input(source, node.right, prefix);
+    if (node.type === "LogicalExpression") {
+      this.#input(source, tree, node.right, prefix);
       return;
     }
-    if (
-      ts.isParenthesizedExpression(node) ||
-      ts.isAsExpression(node) ||
-      ts.isSatisfiesExpression(node)
-    ) {
-      this.#input(source, node.expression, prefix);
+    if (isWrapper(node, false)) {
+      this.#input(source, tree, node.expression, prefix);
       return;
     }
-    if (ts.isElementAccessExpression(node) || ts.isPropertyAccessExpression(node)) {
-      this.#table(source, node.expression, prefix);
+    if (node.type === "MemberExpression") {
+      this.#table(source, tree, node.object, prefix);
       return;
     }
-    if (ts.isObjectLiteralExpression(node)) {
+    if (node.type === "ObjectExpression") {
       this.#containers.push({
         source,
         node,
       });
       for (const property of node.properties) {
-        if (!ts.isPropertyAssignment(property) || ts.isComputedPropertyName(property.name)) {
+        if (!isPropertyAssignment(property) || property.computed) {
           continue;
         }
-        this.#key(source, property, prefix, "utility");
+        this.#key(source, tree, property, prefix, "utility");
         const name = propertyName(property);
         if (name !== "" && !name.endsWith(":")) {
           continue;
         }
-        this.#input(source, property.initializer, name === ":" ? prefix : prefix + name);
+        this.#input(source, tree, property.value, name === ":" ? prefix : prefix + name);
       }
     }
   }
@@ -554,33 +578,30 @@ export class SourceIndex {
    * Literal spreads are traversed, and keys are not utilities. A table is not a sortable
    * container, because reordering its entries would change which entry an index selects.
    *
-   * @param source - Prepared source whose checker AST contains `node`.
+   * @param source - Prepared source whose tree contains `node`.
+   * @param tree - Tree of `source`.
    * @param node - Receiver of the lookup. Other receivers add nothing.
    * @param prefix - Decoded enclosing group variants, including trailing colons.
    */
-  #table(source: PreparedSource, node: ts.Node, prefix: string): void {
-    while (
-      ts.isParenthesizedExpression(node) ||
-      ts.isAsExpression(node) ||
-      ts.isSatisfiesExpression(node)
-    ) {
+  #table(source: PreparedSource, tree: SyntaxTree, node: Node, prefix: string): void {
+    while (isWrapper(node, false)) {
       node = node.expression;
     }
-    const values: ts.Node[] = ts.isArrayLiteralExpression(node) ? [...node.elements] : [];
-    if (ts.isObjectLiteralExpression(node)) {
+    const values: (Node | null)[] = node.type === "ArrayExpression" ? [...node.elements] : [];
+    if (node.type === "ObjectExpression") {
       for (const property of node.properties) {
-        if (ts.isPropertyAssignment(property)) {
-          values.push(property.initializer);
-        } else if (ts.isSpreadAssignment(property)) {
-          this.#table(source, property.expression, prefix);
+        if (isPropertyAssignment(property)) {
+          values.push(property.value);
+        } else if (property.type === "SpreadElement") {
+          this.#table(source, tree, property.argument, prefix);
         }
       }
     }
     for (const value of values) {
-      if (ts.isSpreadElement(value)) {
-        this.#table(source, value.expression, prefix);
-      } else if (ts.isStringLiteralLike(value)) {
-        this.#literal(source, value, prefix);
+      if (value?.type === "SpreadElement") {
+        this.#table(source, tree, value.argument, prefix);
+      } else if (isStringLike(value)) {
+        this.#literal(source, tree, value, prefix);
       }
     }
   }
@@ -590,27 +611,28 @@ export class SourceIndex {
    * empty, or `":"` is recorded, so completion can suggest variants while the key is written.
    * `class`, `className`, and custom-property keys are not variant keys.
    *
-   * @param source - Prepared source whose checker AST contains `property`.
+   * @param source - Prepared source whose tree contains `property`.
+   * @param tree - Tree of `source`.
    * @param property - Property of an object written directly in a style input.
    * @param prefix - Decoded variants of the enclosing keys, each ending in `:`.
    * @param context - Input role of the values that the key applies to.
    */
   #key(
     source: PreparedSource,
-    property: ts.PropertyAssignment,
+    tree: SyntaxTree,
+    property: ObjectProperty,
     prefix: string,
     context: NativeCandidateContext,
   ): void {
-    const name = property.name;
-    if (
-      !ts.isStringLiteralLike(name) ||
-      name.text === "class" ||
-      name.text === "className" ||
-      name.text.startsWith("--")
-    ) {
+    const name = property.key;
+    if (!isStringLike(name)) {
       return;
     }
-    const literal = this.#literal(source, name, prefix, context);
+    const text = propertyName(property);
+    if (text === "class" || text === "className" || text.startsWith("--")) {
+      return;
+    }
+    const literal = this.#literal(source, tree, name, prefix, context);
     if (literal) {
       literal.key = true;
     }
@@ -620,7 +642,8 @@ export class SourceIndex {
    * Records the variant keys of a `style.recipe()` call. The compiler captures the utility
    * literals of the call, so this method adds only keys.
    *
-   * @param source - Prepared source whose checker AST contains `call`.
+   * @param source - Prepared source whose tree contains `call`.
+   * @param tree - Tree of `source`.
    * @param call - Call whose callee is the `recipe` method of a Stillwind style import.
    * Keys are read from the base input, which is the first argument or, when a configuration is
    * the only argument, its `base` field, from each value of `slots`, from each option of
@@ -628,71 +651,70 @@ export class SourceIndex {
    * `compoundSlots`. With `slots`, an object whose keys all name slots is read slot by slot.
    * Other syntax adds nothing.
    */
-  #recipe(source: PreparedSource, call: ts.CallExpression): void {
-    let base: ts.Expression | undefined = call.arguments[0];
-    let config: ts.Expression | undefined = call.arguments[1];
+  #recipe(source: PreparedSource, tree: SyntaxTree, call: CallExpression): void {
+    let base: Node | undefined = call.arguments[0];
+    let config: Node | undefined = call.arguments[1];
     if (call.arguments.length === 1 && base && isRecipeDefinition(base)) {
       config = base;
       base = undefined;
     }
-    if (!config || !ts.isObjectLiteralExpression(config)) {
-      this.#recipeInput(source, base, "");
+    if (config?.type !== "ObjectExpression") {
+      this.#recipeInput(source, tree, base, "");
       return;
     }
     const entries = config.properties.filter(
-      (property): property is ts.PropertyAssignment =>
-        ts.isPropertyAssignment(property) && !ts.isComputedPropertyName(property.name),
+      (property): property is ObjectProperty =>
+        isPropertyAssignment(property) && !property.computed,
     );
     this.#recipeInput(
       source,
-      base ?? entries.find((property) => propertyName(property) === "base")?.initializer,
+      tree,
+      base ?? entries.find((property) => propertyName(property) === "base")?.value,
       "",
     );
     const slots = new Set<string>();
     for (const property of entries) {
-      if (
-        propertyName(property) === "slots" &&
-        ts.isObjectLiteralExpression(property.initializer)
-      ) {
+      if (propertyName(property) === "slots" && property.value.type === "ObjectExpression") {
         slots.add("base");
-        for (const slot of property.initializer.properties) {
-          if (ts.isPropertyAssignment(slot) && !ts.isComputedPropertyName(slot.name)) {
+        for (const slot of property.value.properties) {
+          if (isPropertyAssignment(slot) && !slot.computed) {
             slots.add(propertyName(slot));
-            this.#recipeInput(source, slot.initializer, "");
+            this.#recipeInput(source, tree, slot.value, "");
           }
         }
       }
     }
     for (const property of entries) {
       const name = propertyName(property);
-      const value = property.initializer;
-      if (name === "variants" && ts.isObjectLiteralExpression(value)) {
+      const value = property.value;
+      if (name === "variants" && value.type === "ObjectExpression") {
         for (const axis of value.properties) {
-          if (ts.isPropertyAssignment(axis) && ts.isObjectLiteralExpression(axis.initializer)) {
-            for (const option of axis.initializer.properties) {
-              if (ts.isPropertyAssignment(option)) {
-                this.#recipeSlotInput(source, option.initializer, slots);
+          if (isPropertyAssignment(axis) && axis.value.type === "ObjectExpression") {
+            for (const option of axis.value.properties) {
+              if (isPropertyAssignment(option)) {
+                this.#recipeSlotInput(source, tree, option.value, slots);
               }
             }
           }
         }
       } else if (
         (name === "compoundVariants" || name === "compoundSlots") &&
-        ts.isArrayLiteralExpression(value)
+        value.type === "ArrayExpression"
       ) {
         for (const compound of value.elements) {
-          if (!ts.isObjectLiteralExpression(compound)) {
+          if (compound?.type !== "ObjectExpression") {
             continue;
           }
           for (const entry of compound.properties) {
             if (
-              ts.isPropertyAssignment(entry) &&
-              !ts.isComputedPropertyName(entry.name) &&
+              isPropertyAssignment(entry) &&
+              !entry.computed &&
               ["class", "className"].includes(propertyName(entry))
             ) {
               this.#recipeSlotInput(
                 source,
-                entry.initializer,
+                tree,
+                entry.value,
                 name === "compoundVariants" ? slots : new Set(),
               );
             }
@@ -705,77 +727,81 @@ export class SourceIndex {
   /**
    * Records the variant keys in a recipe input that may select inputs by slot.
    *
-   * @param source - Prepared source whose checker AST contains `node`.
+   * @param source - Prepared source whose tree contains `node`.
+   * @param tree - Tree of `source`.
    * @param node - An input for the `base` slot, or an object whose keys all name slots.
    * @param slots - Declared slot names including `base`, or an empty set without slots.
    */
-  #recipeSlotInput(source: PreparedSource, node: ts.Node, slots: ReadonlySet<string>): void {
+  #recipeSlotInput(
+    source: PreparedSource,
+    tree: SyntaxTree,
+    node: Node,
+    slots: ReadonlySet<string>,
+  ): void {
     if (
       slots.size > 0 &&
-      ts.isObjectLiteralExpression(node) &&
+      node.type === "ObjectExpression" &&
       node.properties.length > 0 &&
       node.properties.every(
         (property) =>
-          ts.isPropertyAssignment(property) &&
-          !ts.isComputedPropertyName(property.name) &&
-          slots.has(propertyName(property)),
+          isPropertyAssignment(property) && !property.computed && slots.has(propertyName(property)),
       )
     ) {
       for (const property of node.properties) {
-        this.#recipeInput(source, (property as ts.PropertyAssignment).initializer, "");
+        this.#recipeInput(source, tree, (property as ObjectProperty).value, "");
       }
       return;
     }
-    this.#recipeInput(source, node, "");
+    this.#recipeInput(source, tree, node, "");
   }
 
   /**
    * Records the variant keys in one recipe utility input, including keys in nested arrays and
    * variant groups.
    *
-   * @param source - Prepared source whose checker AST contains `node`.
+   * @param source - Prepared source whose tree contains `node`.
+   * @param tree - Tree of `source`.
    * @param node - recipe input, or undefined for an omitted argument.
    * @param prefix - Decoded variants of the enclosing keys, each ending in `:`.
    */
-  #recipeInput(source: PreparedSource, node: ts.Node | undefined, prefix: string): void {
-    while (
-      node &&
-      (ts.isParenthesizedExpression(node) ||
-        ts.isAsExpression(node) ||
-        ts.isSatisfiesExpression(node))
-    ) {
+  #recipeInput(
+    source: PreparedSource,
+    tree: SyntaxTree,
+    node: Node | null | undefined,
+    prefix: string,
+  ): void {
+    while (isWrapper(node, false)) {
       node = node.expression;
     }
-    if (!node) {
-      return;
-    }
-    if (ts.isArrayLiteralExpression(node)) {
+    if (node?.type === "ArrayExpression") {
       for (const element of node.elements) {
-        this.#recipeInput(source, element, prefix);
+        this.#recipeInput(source, tree, element, prefix);
       }
       return;
     }
-    if (ts.isObjectLiteralExpression(node)) {
+    if (node?.type === "ObjectExpression") {
       for (const property of node.properties) {
-        if (!ts.isPropertyAssignment(property) || ts.isComputedPropertyName(property.name)) {
+        if (!isPropertyAssignment(property) || property.computed) {
           continue;
         }
-        this.#key(source, property, prefix, "utility");
+        this.#key(source, tree, property, prefix, "utility");
         const name = propertyName(property);
         if (name === "" || name.endsWith(":")) {
-          this.#recipeInput(source, property.initializer, name === ":" ? prefix : prefix + name);
+          this.#recipeInput(source, tree, property.value, name === ":" ? prefix : prefix + name);
         }
       }
     }
   }
 
   /**
-   * Records decoded content and original UTF-16 boundaries for a literal in `source`'s AST.
+   * Records decoded content and original UTF-16 boundaries for a literal in `source`'s tree.
    * A captured `site` overrides an existing entry's context and plan at the same content start.
-   * Unmapped ranges or decoding that disagrees with the AST add nothing.
+   * Unmapped ranges or decoding that disagrees with the parsed value add nothing.
    *
-   * @param source - Prepared source whose checker AST contains `node`.
-   * @param node - String or template token whose raw spelling supplies the source boundaries.
+   * @param source - Prepared source whose tree contains `node`.
+   * @param tree - Tree of `source`.
+   * @param node - String literal, template without substitutions, or template text whose raw
+   * spelling supplies the source boundaries.
    * @param prefix - Decoded enclosing group variants, including trailing colons.
    * @param context - Input role stored with a new entry. Defaults to ordinary utilities.
    * @param site - Optional captured input. An existing entry keeps its prefix and boundaries
@@ -785,22 +811,24 @@ export class SourceIndex {
    */
   #literal(
     source: PreparedSource,
-    node: UtilityLiteral["node"],
+    tree: SyntaxTree,
+    node: StringLike | TemplateElement,
     prefix: string,
     context: NativeCandidateContext = "utility",
     site?: PreviewSite,
   ): UtilityLiteral | undefined {
-    const range = this.range(source, node);
-    if (!range) {
+    const token = literalToken(tree, node);
+    const range = this.range(source, token);
+    if (!range || token.text === undefined) {
       return undefined;
     }
 
     const raw = source.document.code.slice(...range);
-    const suffix =
-      ts.isTemplateHead(node) || ts.isTemplateMiddle(node) ? 2 : node.isUnterminated ? 0 : 1;
+    // A literal that the repaired parse closed has no closing delimiter in the buffer.
+    const suffix = token.end > tree.limit ? 0 : token.closing;
     const content = raw.slice(1, suffix ? -suffix : undefined);
     const decoded = decodeLiteral(content, range[0] + 1);
-    if (decoded?.text === node.text) {
+    if (decoded?.text === token.text) {
       const previous = this.#literals.find(
         (literal) => literal.source === source && literal.boundaries[0] === decoded.boundaries[0],
       );
@@ -814,7 +842,8 @@ export class SourceIndex {
 
       const literal: UtilityLiteral = {
         source,
-        node,
+        quote: token.quote,
+        continued: token.continued,
         prefix,
         context,
         site,
@@ -825,16 +854,6 @@ export class SourceIndex {
     }
     return undefined;
   }
-}
-
-/**
- * Returns the written name of a property with a literal or identifier key.
- *
- * @param property - Property assignment whose key is not computed.
- * @returns The decoded key text.
- */
-function propertyName(property: ts.PropertyAssignment): string {
-  return ts.isStringLiteralLike(property.name) ? property.name.text : property.name.getText();
 }
 
 /** Fields of a `style.recipe()` configuration object. */
@@ -855,16 +874,14 @@ const recipeConfigFields = new Set([
  * @param node - The only argument of a `style.recipe()` call.
  * @returns Whether the compiler reads the argument as the configuration rather than the base.
  */
-function isRecipeDefinition(node: ts.Node): node is ts.ObjectLiteralExpression {
+function isRecipeDefinition(node: Node): node is ObjectExpression {
   return (
-    ts.isObjectLiteralExpression(node) &&
+    node.type === "ObjectExpression" &&
     node.properties.some(
       (property) =>
-        !ts.isSpreadAssignment(property) &&
-        !ts.isComputedPropertyName(property.name) &&
-        recipeConfigFields.has(
-          ts.isStringLiteralLike(property.name) ? property.name.text : property.name.getText(),
-        ),
+        property.type === "Property" &&
+        !property.computed &&
+        recipeConfigFields.has(propertyName(property)),
     )
   );
 }
@@ -876,14 +893,14 @@ function isRecipeDefinition(node: ts.Node): node is ts.ObjectLiteralExpression {
  * @param node - Last argument of a `style.css()` call.
  * @returns Whether the compiler reads the argument as options rather than an input.
  */
-function isCssOptions(node: ts.Node): node is ts.ObjectLiteralExpression {
+function isCssOptions(node: Node): node is ObjectExpression {
   return (
-    ts.isObjectLiteralExpression(node) &&
+    node.type === "ObjectExpression" &&
     node.properties.length > 0 &&
     node.properties.every(
       (property) =>
-        ts.isPropertyAssignment(property) &&
-        !ts.isComputedPropertyName(property.name) &&
+        isPropertyAssignment(property) &&
+        !property.computed &&
         ["template", "selector"].includes(propertyName(property)),
     )
   );

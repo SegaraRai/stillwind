@@ -44,28 +44,15 @@ Sources: [checker](../packages/host/src/semantics/node/checker.ts),
 
 ## Remaining TypeScript 6 users
 
-The host still parses and binds editor sources with TypeScript 6. TypeScript 7 has
-no in-process JavaScript parser or binder, so these synchronous features cannot
-switch to it without a different design:
-
-- `editor/sort.ts` and `editor/source/` parse source files with
-  `createSourceFile` and resolve symbols and assignments with a binder program.
-- `semantics/checker-source.ts` parses checker buffers and scans tokens.
-- The browser host (`semantics/browser/`) runs a TypeScript 6 language service,
-  because the WebAssembly builds of TypeScript 7 and tsrs are experimental or have
-  no API server.
-
-Move the editor parsing and binding to Oxc in Rust, or to a TypeScript 7 process,
-and decide how the browser host obtains type facts. Keep the observable editor
-behavior that the language-server tests cover. The `rsbuild2-svelte5`,
+The browser host (`semantics/browser/`) runs a TypeScript 6 language service, because
+the WebAssembly builds of TypeScript 7 and tsrs are experimental or have no API server.
+Decide how the browser host obtains type facts without it. The `rsbuild2-svelte5`,
 `astro7-react19-svelte5-vue3`, and `next16-react19` fixtures stay on TypeScript 6
 while `svelte-preprocess` and `@astrojs/svelte` accept only TypeScript 6 or earlier,
 and while Next.js requires the TypeScript 6 API unless it type-checks through the
 TypeScript CLI.
 
-Sources: [editor sources](../packages/host/src/editor/source/),
-[checker source](../packages/host/src/semantics/checker-source.ts),
-[browser host](../packages/host/src/semantics/browser/),
+Sources: [browser host](../packages/host/src/semantics/browser/),
 [TypeScript 6 catalog](../pnpm-workspace.yaml).
 
 ## Conditional utility completions
@@ -543,3 +530,14 @@ Gatsby emit one stylesheet. Decide whether these hosts need split emission.
 Sources: [chunk loader](../packages/integration/src/vite/chunk-styles.ts),
 [Astro integration](../packages/integration/src/astro/index.ts),
 [split route contract](../e2e/harness/src/split.ts).
+
+## Editor parsing of incomplete sources
+
+Editor features parse sources with Oxc, which stops at a fatal syntax error. The host
+then parses the text up to the end of the line that contains the error, after it closes
+the strings, templates, comments, and brackets that the text leaves open. Code after
+that line gets no completion, hover, or sorting until the error is fixed. TypeScript 6
+recovered from such errors and kept that code. Test this while typing in editors that do
+not close quotes and brackets, and decide whether the host needs a recovering parse.
+
+Sources: [editor syntax](../packages/host/src/editor/source/syntax.ts).

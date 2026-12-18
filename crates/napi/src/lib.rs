@@ -63,8 +63,9 @@ pub use api::{
     summarize_source_input,
 };
 pub use editor::{
-    NativeStylesheetPluginPath, candidate_segments, completion_detail, custom_property_references,
-    decode_arbitrary_value, editor_css_source, stylesheet_catalog_input, stylesheet_plugin_paths,
+    NativeEditorSyntax, NativeStylesheetPluginPath, candidate_segments, completion_detail,
+    custom_property_references, decode_arbitrary_value, editor_css_source, editor_syntax,
+    stylesheet_catalog_input, stylesheet_plugin_paths,
 };
 pub use fingerprint::fingerprint;
 pub use minify::{NativeCssMinifyOptions, NativeMinifiedCss, minify_css};

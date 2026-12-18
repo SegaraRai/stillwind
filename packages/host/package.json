@@ -62,6 +62,7 @@
   "devDependencies": {
     "@astrojs/astro2tsx": "0.1.5",
     "@astrojs/compiler": "4.0.0",
+    "@oxc-project/types": "0.158.0",
     "@stillwind-internal/tools-workspace": "workspace:*",
     "@types/node": "catalog:",
     "@vue/compiler-sfc": "^3.5.46",

@@ -1,12 +1,13 @@
+import type { Node } from "@oxc-project/types";
 import type { UtilitySortOptions } from "@stillwind/config";
 import type { PreparedSource } from "@stillwind/projection";
-import ts from "typescript-6";
 
 import type { CandidateQueries } from "./candidates.ts";
 import type { EditorEdit } from "./request.ts";
 import type { SourceIndex } from "./source/inputs.ts";
-import type { UtilityLiteral } from "./source/literal.ts";
+import { decodeLiteral, type UtilityLiteral } from "./source/literal.ts";
 import { orderInputs, type InputOrderItem } from "./source/order.ts";
+import { elementStart } from "./source/syntax.ts";
 
 /**
  * Composes existing edits with utility sorting and grouping of direct style inputs.
@@ -58,7 +59,7 @@ export function sortSource(
           const end = literal.boundaries[match.index + match[0].length];
           const edit = seed.find((edit) => edit.start === start && edit.end === end);
           return {
-            token: edit ? decodeReplacement(edit.newText, literal) : match[0],
+            token: edit ? decodeReplacement(edit.newText) : match[0],
             text: edit?.newText ?? source.document.code.slice(start, end),
           };
         });
@@ -121,19 +122,22 @@ export function sortSource(
   }
 
   if (options.arrays !== false) {
+    const tree = index.tree(source);
     const containers = index.containers
-      .filter((container) => container.source === source)
-      .sort((a, b) => a.node.end - a.node.pos - (b.node.end - b.node.pos));
+      .filter((container) => container.source === source && container.node.end <= tree!.limit)
+      .sort((a, b) => a.node.end - a.node.start - (b.node.end - b.node.start));
     for (const container of containers) {
-      const elements = ts.isArrayLiteralExpression(container.node)
-        ? container.node.elements
-        : ts.isCallExpression(container.node)
-          ? container.node.arguments
-          : container.node.properties;
-      const items = [...elements].map((node) => {
-        const range = index.range(source, node);
-        const offset = range ? range[0] - node.getStart() : 0;
-        const start = node.getFullStart() + offset;
+      const elements: readonly (Node | null)[] =
+        container.node.type === "ArrayExpression"
+          ? container.node.elements
+          : container.node.type === "CallExpression"
+            ? container.node.arguments
+            : container.node.properties;
+      const items = elements.map((node, position) => {
+        const fullStart = elementStart(tree!, container.node, elements, position);
+        const range = node ? index.range(source, node) : undefined;
+        const offset = range && node ? range[0] - node.start : 0;
+        const start = fullStart + offset;
         const end = range?.[1] ?? 0;
         const text = range
           ? applyEdits(
@@ -148,7 +152,7 @@ export function sortSource(
             )
           : "";
         const order: InputOrderItem["order"] = index.inputOrder(source, node);
-        const ambiguousComment = /^[^\r\n]*(?:\/\/|\/\*)/.test(text) && node.pos > elements.pos;
+        const ambiguousComment = /^[^\r\n]*(?:\/\/|\/\*)/.test(text) && position > 0;
         return {
           node,
           start,
@@ -156,9 +160,9 @@ export function sortSource(
           text,
           order:
             range &&
+            node &&
             !ambiguousComment &&
-            source.document.code.slice(start, end) ===
-              node.getSourceFile().text.slice(node.getFullStart(), node.end)
+            source.document.code.slice(start, end) === tree!.text.slice(fullStart, node.end)
               ? order
               : {
                   kind: "barrier" as const,
@@ -177,7 +181,10 @@ export function sortSource(
           /^[^\r\n]*(?:\/\/|\/\*)/.test(tail) ||
           (next &&
             /^[^\r\n]*(?:\/\/|\/\*)/.test(
-              next.text.slice(0, next.text.length - (next.node.end - next.node.getStart())),
+              next.text.slice(
+                0,
+                next.text.length - (next.node ? next.node.end - next.node.start : 0),
+              ),
             ));
         if (attachedToPrevious) {
           item.order = {
@@ -241,12 +248,12 @@ export function applyEdits(source: string, edits: readonly EditorEdit[]): string
  * Escapes replacement content for an existing JS string or template token.
  *
  * @param text - Decoded replacement text without surrounding delimiters.
- * @param literal - Indexed literal whose AST token supplies the quote or backtick delimiter.
+ * @param literal - Indexed literal that supplies the quote or backtick delimiter.
  * @returns Content without delimiters, with backslashes, the delimiter, tabs, CR, and LF escaped.
  * Template content also escapes `${` so it cannot introduce an interpolation.
  */
 export function escapeContent(text: string, literal: UtilityLiteral): string {
-  const quote = ts.isTemplateLiteralToken(literal.node) ? "`" : literal.node.getText()[0];
+  const quote = literal.quote;
   let escaped = text
     .replaceAll("\\", "\\\\")
     .replaceAll(quote, `\\${quote}`)
@@ -260,24 +267,13 @@ export function escapeContent(text: string, literal: UtilityLiteral): string {
 }
 
 /**
- * Decodes a seeded replacement using the original literal's delimiter.
+ * Decodes a seeded replacement as the content of a JS string.
  *
- * @param text - Source spelling of replacement content that can be wrapped in that delimiter.
- * @param literal - Indexed literal that supplies the quote or backtick delimiter.
- * @returns TypeScript's decoded string value, or the supplied text when parsing produces a
- * different initializer kind. Parser diagnostics are not checked.
+ * @param text - Source spelling of replacement content.
+ * @returns The decoded string value, or the supplied text when it has an invalid escape.
  */
-function decodeReplacement(text: string, literal: UtilityLiteral): string {
-  const quote = ts.isTemplateLiteralToken(literal.node) ? "`" : literal.node.getText()[0];
-  const file = ts.createSourceFile(
-    "literal.ts",
-    `const value=${quote}${text}${quote};`,
-    ts.ScriptTarget.Latest,
-    true,
-  );
-  const node = (file.statements[0] as ts.VariableStatement).declarationList.declarations[0]
-    .initializer;
-  return node && ts.isStringLiteralLike(node) ? node.text : text;
+function decodeReplacement(text: string): string {
+  return decodeLiteral(text, 0)?.text ?? text;
 }
 
 /**

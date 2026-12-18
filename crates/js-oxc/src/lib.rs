@@ -28,6 +28,8 @@
 //! - [`declarations`] collects ref and stored-variant declarations before the main
 //!   visit.
 //! - [`demand`] finds the imports that unresolved values need.
+//! - [`editor_syntax`] parses a buffer and binds its identifiers for the host's editor
+//!   features.
 //! - [`entry`] coordinates parsing and extraction.
 //! - [`expressions`] lowers style inputs.
 //! - [`forward`] recognizes `style.forward()` arguments.
@@ -72,6 +74,7 @@ mod bindings;
 mod contract;
 mod declarations;
 mod demand;
+mod editor_syntax;
 mod entry;
 mod expressions;
 mod forward;
@@ -96,5 +99,6 @@ mod view_transition;
 mod visit;
 
 pub use analyzer::OxcSourceAnalyzer;
+pub use editor_syntax::{EditorSyntax, editor_syntax};
 pub use entry::{ParsedJavaScript, parse};
 pub use normalization::{NormalizedProjection, normalize_projection};

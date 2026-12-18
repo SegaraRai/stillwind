@@ -1,10 +1,11 @@
 import { TraceMap, decodedMappings } from "@jridgewell/trace-mapping";
-import type { NativeAssetRecord } from "@stillwind/native";
-import type { CheckerBuffer, PreparedSource } from "@stillwind/projection";
+import type { Program } from "@oxc-project/types";
+import { editorSyntax, type NativeAssetRecord } from "@stillwind/native";
+import type { CheckerBuffer, PreparedSource, ScriptSyntax } from "@stillwind/projection";
 import * as path from "pathe";
-import ts from "typescript-6";
 
 import { byteToUtf16 } from "../compilation/module-source.ts";
+import { decodeLiteral } from "../editor/source/literal.ts";
 import type { TypeFactSource } from "./backend.ts";
 
 /** Checker-only insertion/replacement in input-buffer UTF-16 coordinates. */
@@ -205,7 +206,7 @@ export class CheckerSource {
           throw new Error(`Cannot locate producer in ${source.moduleId}`);
         }
         const syntax = source.kind === "direct" ? source.syntax : source.projection.syntax;
-        const separator = endsArgumentList(call, scriptKinds[syntax.language]) ? "" : ",";
+        const separator = endsArgumentList(call, syntax) ? "" : ",";
         const identity = `{readonly __stillwindDeclarationIdentity:${JSON.stringify(key)}}`;
         const javascript = syntax.language === "js" || syntax.language === "jsx";
         const argument = javascript
@@ -229,13 +230,11 @@ export class CheckerSource {
     }[] = [];
     for (const resolution of source.resolutions ?? []) {
       for (const [at, end] of this.targets(resolution.start, resolution.end, "moduleSpecifier")) {
-        const scanner = ts.createScanner(ts.ScriptTarget.Latest, true);
-        scanner.setText(buffer.source.slice(at, end));
-        scanner.scan();
+        const literal = buffer.source.slice(at, end);
         specifiers.push({
           start: at,
           end,
-          text: scanner.getTokenValue(),
+          text: decodeLiteral(literal.slice(1, -1), 0)?.text ?? literal.slice(1, -1),
         });
         this.#edits.push({
           at,
@@ -498,31 +497,36 @@ function base64url(text: string): string {
     .replace(/=+/, "");
 }
 
-/** Script kinds of the checker buffer languages. */
-const scriptKinds = {
-  js: ts.ScriptKind.JS,
-  jsx: ts.ScriptKind.JSX,
-  ts: ts.ScriptKind.TS,
-  tsx: ts.ScriptKind.TSX,
-  dts: ts.ScriptKind.TS,
-} as const;
-
 /**
  * Reports whether a new argument can follow the existing arguments of a call without a comma.
  *
  * @param call - Text of one call expression, ending with its closing parenthesis.
- * @param kind - Script kind of the checker buffer that contains the call.
+ * @param syntax - Dialect and module grammar of the checker buffer that contains the call.
  * @returns Whether the call has no arguments or ends them with a trailing comma, as in `f()` or
  * `f(a,)`.
  * @throws If the text does not parse as a single call expression.
  */
-function endsArgumentList(call: string, kind: ts.ScriptKind): boolean {
-  const file = ts.createSourceFile("call.ts", call, ts.ScriptTarget.Latest, false, kind);
-  const statement = file.statements.length === 1 ? file.statements[0] : undefined;
-  const expression =
-    statement && ts.isExpressionStatement(statement) ? statement.expression : undefined;
-  if (!expression || !ts.isCallExpression(expression) || expression.end !== call.length) {
+function endsArgumentList(call: string, syntax: ScriptSyntax): boolean {
+  const parsed = editorSyntax(call, syntax).program;
+  const statements = parsed ? (JSON.parse(parsed) as Program).body : [];
+  const statement = statements.length === 1 ? statements[0] : undefined;
+  const expression = statement?.type === "ExpressionStatement" ? statement.expression : undefined;
+  if (expression?.type !== "CallExpression" || expression.end !== call.length) {
     throw new Error("Cannot parse producer call");
   }
-  return expression.arguments.length === 0 || expression.arguments.hasTrailingComma === true;
+  const last = expression.arguments.at(-1);
+  if (!last) {
+    return true;
+  }
+  // Each match takes a whole comment, so a comma inside a comment is not a trailing comma.
+  const trivia = /\s+|\/\/[^\n\r\u2028\u2029]*|\/\*[\s\S]*?\*\//uy;
+  let position = last.end;
+  for (;;) {
+    trivia.lastIndex = position;
+    const match = trivia.exec(call);
+    if (!match) {
+      return call[position] === ",";
+    }
+    position += match[0].length;
+  }
 }

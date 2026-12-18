@@ -1,3 +1,4 @@
+import type { Expression, ImportDeclaration, ModuleExportName, Node } from "@oxc-project/types";
 import type {
   NativeAssetRecord,
   NativeLintComment,
@@ -5,24 +6,40 @@ import type {
   NativeProjectSession,
 } from "@stillwind/native";
 import type { PreparedSource } from "@stillwind/projection";
-import ts from "typescript-6";
 
 import type { PreparedGraph } from "../../compilation/project.ts";
 import type { ModuleAnalysis } from "../../compilation/request.ts";
 import { projectionPoints } from "../../semantics/checker-source.ts";
+import { isPropertyAccess, isWrapper, parseSyntax, walk, type SyntaxTree } from "./syntax.ts";
 
-/** In-memory binder program over fixed sources, with the symbols that assignments change. */
+/** Parsed checker buffers of a fixed source graph, with the import links between them. */
 export interface BindingsProgram {
-  /** Parsed checker ASTs keyed by checker filename, with the text each was parsed from. */
-  files: Map<string, { text: string; ast: ts.SourceFile }>;
-  /** Binder for the files above. */
-  checker: ts.TypeChecker;
-  /** Symbols found in assignment or increment/decrement targets in any file of the program. */
-  mutated: Set<ts.Symbol>;
+  /** Parsed buffers keyed by checker filename, with the text each was parsed from. */
+  files: Map<string, BindingsFile>;
+}
+
+/** One parsed checker buffer of a {@link BindingsProgram}. */
+interface BindingsFile {
+  /** Checker text that `tree` was parsed from. */
+  text: string;
+  /** Parsed text, parent links, and symbols. */
+  tree: SyntaxTree;
+  /** Prepared source whose resolver identity selects the import links of this file. */
+  source: PreparedSource;
+  /** Checker filenames of resolved imports, keyed by module specifier. */
+  imports: Map<string, string>;
+}
+
+/** A symbol of one file in a {@link BindingsProgram}. */
+interface BoundSymbol {
+  /** Checker filename of the declaring file. */
+  file: string;
+  /** Index into the symbol table of that file's tree. */
+  index: number;
 }
 
 /**
- * Scan results and a binder program that editor snapshots of one unchanged project revision
+ * Scan results and parsed buffers that editor snapshots of one unchanged project revision
  * share. Maps are keyed by full compiler module identity, and each entry records the text it
  * was built from, so a changed text builds the entry again.
  */
@@ -39,9 +56,8 @@ export interface BindingsCache {
   /** Returns the project's prepared sources and import links for building `program`. */
   projectGraph?: () => PreparedGraph;
   /**
-   * Binder over the whole project graph. A binder uses it only when every one of its source
-   * texts matches. Assignments in any file of the project graph then exclude a symbol from
-   * stable aliases.
+   * Parsed buffers of the whole project graph. A binder uses them only when every one of its
+   * source texts matches, so that snapshots do not parse unchanged sources again.
    */
   program?: BindingsProgram;
 }
@@ -86,10 +102,10 @@ export class SourceBindings {
   readonly files = new Map<
     string,
     {
-      /** Prepared source that owns this AST and its projection correspondences. */
+      /** Prepared source that owns this tree and its projection correspondences. */
       source: PreparedSource;
-      /** AST parsed from direct source text or the prepared projection. */
-      ast: ts.SourceFile;
+      /** Tree parsed from direct source text or the prepared projection. */
+      tree: SyntaxTree;
     }
   >();
 
@@ -99,24 +115,21 @@ export class SourceBindings {
   /** Comments with `swlint-*` directives keyed by module identity, from each source's scan. */
   readonly #lintComments = new Map<string, NativeLintComment[]>();
 
-  /** Resolved producers and cached misses for nodes in the captured checker ASTs. */
-  readonly #nodeAssets = new WeakMap<ts.Node, NativeAssetRecord | undefined>();
+  /** Resolved producers and cached misses for nodes in the captured trees. */
+  readonly #nodeAssets = new WeakMap<Node, NativeAssetRecord | undefined>();
 
   /** Projection points of each source, keyed by module identity. */
   readonly #points = new Map<string, ProjectionPoints>();
 
-  /** Binder over the in-memory files and the graph's resolved import dependencies. */
-  readonly #checker: ts.TypeChecker;
-
-  /** Symbols found in assignment or increment/decrement targets, excluded from stable aliases. */
-  readonly #mutated: Set<ts.Symbol>;
+  /** Parsed files and import links of the graph, or of the project graph that contains it. */
+  readonly #program: BindingsProgram;
 
   /**
-   * Parses sources, scans declaration records, and binds imports without reading disk.
+   * Parses sources, scans declaration records, and links imports without reading disk.
    *
    * @param graph - Fixed sources and resolved dependencies from one analysis. Do not mutate its sources.
    * @param session - Session used to scan those sources. Capture previews before constructing this binder.
-   * @param cache - Scan results and binder program shared with other binders of the same project
+   * @param cache - Scan results and parsed program shared with other binders of the same project
    * revision. A source whose scan the cache or the project keeps is not scanned again.
    * @throws If source scanning or projection mapping fails.
    */
@@ -126,7 +139,7 @@ export class SourceBindings {
     cache?: BindingsCache,
   ) {
     for (const source of graph.sources) {
-      const text = source.kind === "direct" ? source.document.code : source.projection.code;
+      const text = checkerText(source);
       const cachedPoints = cache?.points.get(source.moduleId);
       if (cachedPoints && cachedPoints.code === text) {
         this.#points.set(source.moduleId, cachedPoints);
@@ -165,111 +178,100 @@ export class SourceBindings {
     const shared = cache?.program;
     const canReuseShared =
       shared !== undefined &&
-      graph.sources.every((source) => {
-        const text = source.kind === "direct" ? source.document.code : source.projection.code;
-        const entry = shared.files.get(checkerName(source.checkerFileName));
-        return entry !== undefined && entry.text === text;
-      });
-
-    if (canReuseShared) {
-      for (const source of graph.sources) {
-        const fileName = checkerName(source.checkerFileName);
-        this.files.set(fileName, {
-          source,
-          ast: shared.files.get(fileName)!.ast,
-        });
-      }
-      this.#checker = shared.checker;
-      this.#mutated = shared.mutated;
-      return;
-    }
-
-    const built = buildBindingsProgram(graph.sources, graph.dependencies);
+      graph.sources.every(
+        (source) =>
+          shared.files.get(checkerName(source.checkerFileName))?.text === checkerText(source),
+      );
+    this.#program = canReuseShared
+      ? shared
+      : buildBindingsProgram(graph.sources, graph.dependencies);
     for (const source of graph.sources) {
       const fileName = checkerName(source.checkerFileName);
       this.files.set(fileName, {
         source,
-        ast: built.files.get(fileName)!.ast,
+        tree: this.#program.files.get(fileName)!.tree,
       });
     }
-    this.#checker = built.checker;
-    this.#mutated = built.mutated;
   }
 
   /**
    * Recognizes a direct method of an imported Stillwind style producer.
    * Other property accesses with the same spelling do not establish producer authority.
    *
-   * @param node - Expression in one of this index's checker ASTs.
+   * @param source - Prepared source whose tree contains `node`.
+   * @param node - Expression in one of this index's trees.
    * @param name - Exact method spelling, such as `keyframes` or `viewTransition`.
    * @returns Whether the receiver is a supported value import of `style` and the method matches.
    */
-  producer(node: ts.Expression, name: string): boolean {
-    return (
-      ts.isPropertyAccessExpression(node) &&
-      node.name.text === name &&
-      this.styleImport(node.expression)
-    );
+  producer(source: PreparedSource, node: Node, name: string): boolean {
+    return isPropertyAccess(node, name) && this.styleImport(source, node.object);
   }
 
   /**
    * Checks direct named imports of `style` and namespace accesses to that export.
    *
-   * @param node - Expression in this index's checker ASTs. Supported imports come from
+   * @param source - Prepared source whose tree contains `node`.
+   * @param node - Expression in this index's trees. Supported imports come from
    * Stillwind's framework and vanilla entrypoints.
    * @returns Whether a value import establishes that producer. Type-only imports and symbols
-   * marked as mutated fail this check.
+   * that are assigned anywhere in their file fail this check.
    */
-  styleImport(node: ts.Expression): boolean {
-    const namespace = ts.isPropertyAccessExpression(node) && node.name.text === "style";
-    if (!ts.isIdentifier(node) && !(namespace && ts.isIdentifier(node.expression))) {
+  styleImport(source: PreparedSource, node: Node): boolean {
+    const namespace = isPropertyAccess(node, "style");
+    const reference = namespace ? node.object : node;
+    if (reference.type !== "Identifier") {
       return false;
     }
-
-    const symbol = this.#checker.getSymbolAtLocation(namespace ? node.expression : node);
-    if (!symbol || this.#mutated.has(symbol)) {
+    const file = checkerName(source.checkerFileName);
+    const symbol = this.#symbolAt(file, reference);
+    if (!symbol || this.#mutated(symbol)) {
       return false;
     }
-
-    return !!symbol.declarations?.some((declaration) => {
-      if (
-        namespace
-          ? !ts.isNamespaceImport(declaration)
-          : !ts.isImportSpecifier(declaration) ||
-            (declaration.propertyName ?? declaration.name).text !== "style" ||
-            declaration.isTypeOnly
-      ) {
-        return false;
-      }
-
-      const owner = ts.isNamespaceImport(declaration)
-        ? declaration.parent.parent
-        : declaration.parent.parent.parent;
-      return (
-        ts.isImportDeclaration(owner) &&
-        owner.importClause?.phaseModifier !== ts.SyntaxKind.TypeKeyword &&
-        ts.isStringLiteral(owner.moduleSpecifier) &&
-        /^stillwind\/(?:alpine|astro|lit|preact|qwik|react|solid|svelte|vanilla|vue)$/.test(
-          owner.moduleSpecifier.text,
-        )
-      );
-    });
+    const specifier = this.#declaration(symbol)?.parent;
+    if (
+      !specifier ||
+      (namespace
+        ? specifier.type !== "ImportNamespaceSpecifier"
+        : specifier.type !== "ImportSpecifier" ||
+          exportName(specifier.imported) !== "style" ||
+          specifier.importKind === "type")
+    ) {
+      return false;
+    }
+    const owner = specifier.parent;
+    return (
+      owner?.type === "ImportDeclaration" &&
+      owner.importKind !== "type" &&
+      /^stillwind\/(?:alpine|astro|lit|preact|qwik|react|solid|svelte|vanilla|vue)$/.test(
+        owner.source.value,
+      )
+    );
   }
 
   /**
-   * Maps a checker node to an exact range in its original document.
+   * Maps a tree node to an exact range in its original document.
    * For projections, an anchor is accepted only when the intervening and selected text match
    * the original buffer. A conflicting mapping at the node's start prevents fallback to an anchor.
+   * A range that a repaired parse extended ends at the end of the parsed buffer text.
    *
-   * @param source - Prepared source whose checker AST contains `node`.
-   * @param node - Node from this index, with leading trivia excluded from its selected range.
+   * @param source - Prepared source whose tree contains `node`.
+   * @param node - Node or token range from this index, without leading trivia.
    * @returns Inclusive start and exclusive end in original UTF-16 coordinates, or undefined
    * when a projection cannot map the text exactly.
    */
-  range(source: PreparedSource, node: ts.Node): [number, number] | undefined {
-    const ast = node.getSourceFile();
-    const start = node.getStart(ast);
-    const end = node.end;
+  range(
+    source: PreparedSource,
+    node: { readonly start: number; readonly end: number },
+  ): [number, number] | undefined {
+    const tree = this.files.get(checkerName(source.checkerFileName))?.tree;
+    if (!tree) {
+      return undefined;
+    }
+    const start = node.start;
+    const end = Math.min(node.end, tree.limit);
+    if (start > end) {
+      return undefined;
+    }
     if (source.kind === "direct") {
       return [start, end];
     }
@@ -279,12 +281,12 @@ export class SourceBindings {
       if (exact === null) {
         return undefined;
       }
-      return source.document.code.slice(exact, exact + end - start) === ast.text.slice(start, end)
+      return source.document.code.slice(exact, exact + end - start) === tree.text.slice(start, end)
         ? [exact, exact + end - start]
         : undefined;
     }
-    if (entry.anchors?.original !== source.document.code || entry.anchors.generated !== ast.text) {
-      entry.anchors = projectionAnchors(entry.points, ast.text, source.document.code);
+    if (entry.anchors?.original !== source.document.code || entry.anchors.generated !== tree.text) {
+      entry.anchors = projectionAnchors(entry.points, tree.text, source.document.code);
     }
     const { positions, originals, reach, reachMax } = entry.anchors;
     // Selects the last anchor at or before `start`.
@@ -312,14 +314,14 @@ export class SourceBindings {
 
   /**
    * Resolves a native producer or an alias through stable variable initializers and imports.
-   * Both successful resolutions and misses are cached for the AST node.
+   * Both successful resolutions and misses are cached for the node.
    *
-   * @param source - Prepared source whose checker AST contains `node`.
+   * @param source - Prepared source whose tree contains `node`.
    * @param node - Node from this index. Alias chains may reach another source in the same graph.
    * @returns A shared native record that callers must keep unchanged, or undefined when no
    * producer is found. Mutated bindings and cyclic aliases stop alias resolution.
    */
-  asset(source: PreparedSource, node: ts.Node): NativeAssetRecord | undefined {
+  asset(source: PreparedSource, node: Node): NativeAssetRecord | undefined {
     if (!this.#nodeAssets.has(node)) {
       this.#nodeAssets.set(node, this.#resolveAsset(source, node, new Set()));
     }
@@ -331,59 +333,25 @@ export class SourceBindings {
    * expression across the captured source graph. Mutated bindings and cyclic aliases stop
    * resolution.
    *
-   * @param source - Prepared source whose checker AST contains `node`.
+   * @param source - Prepared source whose tree contains `node`.
    * @param node - Reference expression to resolve.
    * @returns The declaring source and initializer expression, or undefined when `node` does
    * not reference a stable variable initializer.
    */
   initializer(
     source: PreparedSource,
-    node: ts.Node,
-  ): { source: PreparedSource; node: ts.Expression } | undefined {
-    const seen = new Set<ts.Symbol>();
-    let currentSource = source;
-    let current: ts.Node = node;
-    let resolved: { source: PreparedSource; node: ts.Expression } | undefined;
+    node: Node,
+  ): { source: PreparedSource; node: Expression } | undefined {
+    const seen = new Set<string>();
+    let resolved: { source: PreparedSource; node: Expression } | undefined;
     for (;;) {
-      while (
-        ts.isParenthesizedExpression(current) ||
-        ts.isAsExpression(current) ||
-        ts.isSatisfiesExpression(current) ||
-        ts.isNonNullExpression(current)
-      ) {
-        current = current.expression;
-      }
-      if (ts.isPropertyAccessExpression(current) && ts.isIdentifier(current.expression)) {
-        const receiver = this.#checker.getSymbolAtLocation(current.expression);
-        if (!receiver?.declarations?.some(ts.isNamespaceImport)) {
-          return resolved;
-        }
-      } else if (!ts.isIdentifier(current)) {
+      const next = this.#follow(source, node, seen);
+      if (!next) {
         return resolved;
       }
-      let symbol = this.#checker.getSymbolAtLocation(current);
-      if (!symbol || this.#mutated.has(symbol) || seen.has(symbol)) {
-        return resolved;
-      }
-      seen.add(symbol);
-      if (symbol.flags & ts.SymbolFlags.Alias) {
-        symbol = this.#checker.getAliasedSymbol(symbol);
-        if (this.#mutated.has(symbol) || seen.has(symbol)) {
-          return resolved;
-        }
-        seen.add(symbol);
-      }
-      const declaration = symbol.valueDeclaration;
-      if (!declaration || !ts.isVariableDeclaration(declaration) || !declaration.initializer) {
-        return resolved;
-      }
-      const owner = this.files.get(declaration.getSourceFile().fileName)?.source;
-      if (!owner) {
-        return resolved;
-      }
-      currentSource = owner;
-      current = declaration.initializer;
-      resolved = { source: currentSource, node: declaration.initializer };
+      resolved = next;
+      source = next.source;
+      node = next.node;
     }
   }
 
@@ -402,7 +370,7 @@ export class SourceBindings {
    * Follows a producer range or a stable alias chain without caching intermediate nodes.
    * Exact native producer records take precedence over checks on alias bindings.
    *
-   * @param source - Prepared source whose checker AST contains `node`.
+   * @param source - Prepared source whose tree contains `node`.
    * @param node - Expression to resolve, including supported TypeScript wrappers.
    * @param seen - Symbols already visited in the current chain. Visited symbols are added
    * even when resolution fails, so a separate chain needs a fresh set.
@@ -411,8 +379,8 @@ export class SourceBindings {
    */
   #resolveAsset(
     source: PreparedSource,
-    node: ts.Node,
-    seen: Set<ts.Symbol>,
+    node: Node,
+    seen: Set<string>,
   ): NativeAssetRecord | undefined {
     const range = this.range(source, node);
     if (range) {
@@ -421,61 +389,235 @@ export class SourceBindings {
         return found;
       }
     }
-    if (
-      ts.isParenthesizedExpression(node) ||
-      ts.isAsExpression(node) ||
-      ts.isSatisfiesExpression(node) ||
-      ts.isNonNullExpression(node)
-    ) {
+    if (isWrapper(node)) {
       return this.#resolveAsset(source, node.expression, seen);
     }
-    if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
-      const receiver = this.#checker.getSymbolAtLocation(node.expression);
-      if (!receiver?.declarations?.some(ts.isNamespaceImport)) {
+    const next = this.#follow(source, node, seen);
+    return next ? this.#resolveAsset(next.source, next.node, seen) : undefined;
+  }
+
+  /**
+   * Follows one stable reference, after removing wrappers, to the initializer of the variable
+   * that it names. An imported name is followed through the export chain of its module.
+   *
+   * @param source - Prepared source whose tree contains `node`.
+   * @param node - Identifier or namespace member access, possibly wrapped.
+   * @param seen - Symbols already visited in the current chain. Visited symbols are added.
+   * @returns The declaring source and initializer, or undefined when the reference is not a
+   * stable variable with an initializer, or when the chain revisits a symbol.
+   */
+  #follow(
+    source: PreparedSource,
+    node: Node,
+    seen: Set<string>,
+  ): { source: PreparedSource; node: Expression } | undefined {
+    while (isWrapper(node)) {
+      node = node.expression;
+    }
+    const file = checkerName(source.checkerFileName);
+    let symbol: BoundSymbol | undefined;
+    if (isPropertyAccess(node) && node.object.type === "Identifier") {
+      const receiver = this.#symbolAt(file, node.object);
+      const specifier = receiver && this.#declaration(receiver)?.parent;
+      if (specifier?.type !== "ImportNamespaceSpecifier") {
         return undefined;
       }
-    } else if (!ts.isIdentifier(node)) {
+      const target = this.#program.files
+        .get(file)
+        ?.imports.get((specifier.parent as ImportDeclaration).source.value);
+      symbol = target ? this.#exported(target, node.property.name, new Set()) : undefined;
+    } else if (node.type === "Identifier") {
+      symbol = this.#symbolAt(file, node);
+    }
+    if (!symbol || this.#mutated(symbol) || seen.has(symbolKey(symbol))) {
       return undefined;
     }
-    let symbol = this.#checker.getSymbolAtLocation(node);
-    if (!symbol || this.#mutated.has(symbol) || seen.has(symbol)) {
-      return undefined;
-    }
-    seen.add(symbol);
-    if (symbol.flags & ts.SymbolFlags.Alias) {
-      symbol = this.#checker.getAliasedSymbol(symbol);
-      if (this.#mutated.has(symbol) || seen.has(symbol)) {
+    seen.add(symbolKey(symbol));
+    const aliased = this.#aliased(symbol);
+    if (aliased !== symbol) {
+      if (!aliased || this.#mutated(aliased) || seen.has(symbolKey(aliased))) {
         return undefined;
       }
-      seen.add(symbol);
+      seen.add(symbolKey(aliased));
+      symbol = aliased;
     }
-    const declaration = symbol.valueDeclaration;
-    if (declaration && ts.isVariableDeclaration(declaration) && declaration.initializer) {
-      const owner = this.files.get(declaration.getSourceFile().fileName)?.source;
-      return owner ? this.#resolveAsset(owner, declaration.initializer, seen) : undefined;
+    const declarator = this.#declaration(symbol)?.parent;
+    if (
+      declarator?.type !== "VariableDeclarator" ||
+      declarator.id !== this.#declaration(symbol) ||
+      !declarator.init
+    ) {
+      return undefined;
+    }
+    const owner = this.files.get(symbol.file)?.source;
+    return owner ? { source: owner, node: declarator.init } : undefined;
+  }
+
+  /**
+   * Finds the symbol that an identifier references or declares.
+   *
+   * @param file - Checker filename of the identifier's tree.
+   * @param node - Identifier.
+   * @returns The symbol, or undefined for an unresolved name.
+   */
+  #symbolAt(file: string, node: Node): BoundSymbol | undefined {
+    const index = this.#program.files.get(file)?.tree.symbols.get(node.start);
+    return index === undefined ? undefined : { file, index };
+  }
+
+  /**
+   * Returns the identifier that declares a symbol.
+   *
+   * @param symbol - Symbol of this index's program.
+   * @returns The declaring identifier, whose parent identifies the declaration kind.
+   */
+  #declaration(symbol: BoundSymbol): Node | undefined {
+    return this.#program.files.get(symbol.file)?.tree.declarations[symbol.index];
+  }
+
+  /**
+   * Reports whether a write reference in the declaring file targets a symbol.
+   *
+   * @param symbol - Symbol of this index's program.
+   * @returns Whether the symbol is assigned, updated, or otherwise written.
+   */
+  #mutated(symbol: BoundSymbol): boolean {
+    return this.#program.files.get(symbol.file)?.tree.mutated[symbol.index] ?? false;
+  }
+
+  /**
+   * Resolves an imported name to the symbol that its module chain finally exports.
+   *
+   * @param symbol - Symbol to resolve.
+   * @returns `symbol` itself when it is not a named or default import, the exported symbol, or
+   * undefined when the import has no linked module or no matching export.
+   */
+  #aliased(symbol: BoundSymbol): BoundSymbol | undefined {
+    const specifier = this.#declaration(symbol)?.parent;
+    if (specifier?.type !== "ImportSpecifier" && specifier?.type !== "ImportDefaultSpecifier") {
+      return symbol;
+    }
+    const declaration = specifier.parent as ImportDeclaration;
+    const target = this.#program.files.get(symbol.file)?.imports.get(declaration.source.value);
+    if (!target) {
+      return undefined;
+    }
+    return this.#exported(
+      target,
+      specifier.type === "ImportSpecifier" ? exportName(specifier.imported) : "default",
+      new Set(),
+    );
+  }
+
+  /**
+   * Finds the local symbol that a module exports under a name, through re-exports and
+   * imported bindings.
+   *
+   * @param file - Checker filename of the module.
+   * @param name - Export name, or `default`.
+   * @param seen - Visited `file:name` pairs. Visited pairs are added.
+   * @returns The final local symbol, or undefined for a missing, namespace, or cyclic export.
+   */
+  #exported(file: string, name: string, seen: Set<string>): BoundSymbol | undefined {
+    const entry = this.#program.files.get(file);
+    if (!entry || seen.has(`${file}:${name}`)) {
+      return undefined;
+    }
+    seen.add(`${file}:${name}`);
+    /**
+     * Resolves a local binding that a module exports, following it when it is an import.
+     *
+     * @param node - Identifier that names the binding.
+     * @returns The final symbol, or undefined when it cannot be resolved.
+     */
+    const local = (node: Node): BoundSymbol | undefined => {
+      const symbol = this.#symbolAt(file, node);
+      return symbol && this.#aliased(symbol);
+    };
+    const stars: string[] = [];
+    for (const statement of entry.tree.program.body) {
+      if (statement.type === "ExportNamedDeclaration") {
+        const declaration = statement.declaration;
+        if (declaration?.type === "VariableDeclaration") {
+          for (const declarator of declaration.declarations) {
+            if (declarator.id.type === "Identifier" && declarator.id.name === name) {
+              return this.#symbolAt(file, declarator.id);
+            }
+          }
+        } else if (
+          (declaration?.type === "FunctionDeclaration" ||
+            declaration?.type === "ClassDeclaration") &&
+          declaration.id?.name === name
+        ) {
+          return this.#symbolAt(file, declaration.id);
+        }
+        for (const specifier of statement.specifiers) {
+          if (exportName(specifier.exported) !== name) {
+            continue;
+          }
+          if (statement.source) {
+            const target = entry.imports.get(statement.source.value);
+            return target ? this.#exported(target, exportName(specifier.local), seen) : undefined;
+          }
+          return local(specifier.local);
+        }
+      } else if (statement.type === "ExportDefaultDeclaration" && name === "default") {
+        const declaration = statement.declaration;
+        if (declaration.type === "Identifier") {
+          return local(declaration);
+        }
+        return (declaration.type === "FunctionDeclaration" ||
+          declaration.type === "ClassDeclaration") &&
+          declaration.id
+          ? this.#symbolAt(file, declaration.id)
+          : undefined;
+      } else if (statement.type === "ExportAllDeclaration") {
+        if (statement.exported) {
+          if (exportName(statement.exported) === name) {
+            return undefined;
+          }
+        } else if (name !== "default") {
+          stars.push(statement.source.value);
+        }
+      }
+    }
+    for (const specifier of stars) {
+      const target = entry.imports.get(specifier);
+      const found = target && this.#exported(target, name, seen);
+      if (found) {
+        return found;
+      }
     }
     return undefined;
   }
 
   /**
-   * Finds the smallest mapped AST node that contains an original document position.
+   * Finds the smallest mapped node that contains an original document position.
    *
    * @param source - Prepared source whose checker filename selects a file in this index.
    * @param offset - Original UTF-16 cursor offset. Containment uses half-open ranges.
    * @returns The containing node, or undefined when the file is absent or no mapped node
    * contains the position. A position at a node's exclusive end does not select that node.
+   * The text of a template without substitutions selects the template itself.
    */
-  nodeAt(source: PreparedSource, offset: number): ts.Node | undefined {
+  nodeAt(source: PreparedSource, offset: number): Node | undefined {
     const file = this.files.get(checkerName(source.checkerFileName));
-    let best: ts.Node | undefined;
+    let best: Node | undefined;
     if (file) {
-      walk(file.ast, (node) => {
+      walk(file.tree, (node) => {
+        if (
+          node.type === "TemplateElement" &&
+          node.parent?.type === "TemplateLiteral" &&
+          node.parent.expressions.length === 0
+        ) {
+          return;
+        }
         const range = this.range(source, node);
         if (
           range &&
           range[0] <= offset &&
           offset < range[1] &&
-          (!best || node.end - node.pos < best.end - best.pos)
+          (!best || node.end - node.start < best.end - best.start)
         ) {
           best = node;
         }
@@ -533,19 +675,6 @@ function checkerName(name: string): string {
 }
 
 /**
- * Visits an AST node before its descendants in TypeScript's child order.
- *
- * @param node - Root of the subtree to traverse.
- * @param visit - Callback for each node. It must preserve the tree during traversal.
- * Returning from the callback does not skip descendants.
- * @throws If the callback throws, traversal stops and propagates that error.
- */
-export function walk(node: ts.Node, visit: (node: ts.Node) => void): void {
-  visit(node);
-  ts.forEachChild(node, (child) => walk(child, visit));
-}
-
-/**
  * Orders the unambiguous projection points and measures how far each one maps text exactly.
  *
  * @param points - Generated UTF-16 positions mapped to original positions or to null.
@@ -593,117 +722,75 @@ function projectionAnchors(
 }
 
 /**
- * Builds an in-memory TypeScript program, type checker, and mutated symbol set for a fixed graph.
+ * Parses the checker buffers of a fixed graph and links their imports.
  *
- * @param sources - Prepared sources. Checker ASTs use projected text when present.
+ * @param sources - Prepared sources. Trees use projected text when present.
  * @param dependencies - Import links. The first link for an importer and specifier wins, and links
  * without an identity or to a source outside `sources` resolve to nothing.
- * @returns The program parts for `sources`, keyed by checker filename.
+ * @returns The parsed files of `sources`, keyed by checker filename.
  */
 function buildBindingsProgram(
   sources: readonly PreparedSource[],
   dependencies: readonly { importer: string; specifier: string; id?: string }[],
 ): BindingsProgram {
-  const files = new Map<string, { text: string; ast: ts.SourceFile; source: PreparedSource }>();
   const byResolverId = new Map<string, string>();
   for (const source of sources) {
-    const text = source.kind === "direct" ? source.document.code : source.projection.code;
-    const fileName = checkerName(source.checkerFileName);
-    const ast = ts.createSourceFile(
-      fileName,
-      text,
-      ts.ScriptTarget.Latest,
-      true,
-      ts.ScriptKind.TSX,
-    );
-    files.set(fileName, { text, ast, source });
-    byResolverId.set(source.resolverId, fileName);
+    byResolverId.set(source.resolverId, checkerName(source.checkerFileName));
   }
-  const targets = new Map<string, Map<string, string>>();
+  const links = new Map<string, Map<string, string>>();
   for (const dependency of dependencies) {
-    if (!dependency.id) {
-      continue;
-    }
-    let bySpecifier = targets.get(dependency.importer);
+    const target = dependency.id ? byResolverId.get(dependency.id) : undefined;
+    let bySpecifier = links.get(dependency.importer);
     if (!bySpecifier) {
       bySpecifier = new Map();
-      targets.set(dependency.importer, bySpecifier);
+      links.set(dependency.importer, bySpecifier);
     }
-    if (!bySpecifier.has(dependency.specifier)) {
-      bySpecifier.set(dependency.specifier, dependency.id);
+    if (!bySpecifier.has(dependency.specifier) && dependency.id) {
+      bySpecifier.set(dependency.specifier, target ?? "");
     }
   }
-  const host: ts.CompilerHost = {
-    getSourceFile: (name) => files.get(checkerName(name))?.ast,
-    getDefaultLibFileName: () => "lib.d.ts",
-    writeFile: () => {},
-    getCurrentDirectory: () => "/",
-    getDirectories: () => [],
-    fileExists: (name) => files.has(checkerName(name)),
-    readFile: (name) => files.get(checkerName(name))?.ast.text,
-    getCanonicalFileName: checkerName,
-    useCaseSensitiveFileNames: () => true,
-    getNewLine: () => "\n",
-    resolveModuleNames: (names, containingFile) => {
-      const source = files.get(checkerName(containingFile))?.source;
-      const bySpecifier = source ? targets.get(source.resolverId) : undefined;
-      return names.map((name) => {
-        const targetId = bySpecifier?.get(name);
-        const resolvedFileName = targetId ? byResolverId.get(targetId) : undefined;
-        return resolvedFileName ? { resolvedFileName, extension: ts.Extension.Tsx } : undefined;
-      });
-    },
-  };
-  const program = ts.createProgram(
-    [...files.keys()],
-    {
-      noLib: true,
-      allowJs: true,
-    },
-    host,
-  );
-  const checker = program.getTypeChecker();
-  const mutated = new Set<ts.Symbol>();
-  for (const { ast } of files.values()) {
-    walk(ast, (node) => {
-      const target =
-        ts.isBinaryExpression(node) &&
-        node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-        node.operatorToken.kind <= ts.SyntaxKind.LastAssignment
-          ? node.left
-          : (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
-              [ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken].includes(node.operator)
-            ? node.operand
-            : undefined;
-      if (target) {
-        /**
-         * Records symbols in assignment targets that can contain identifier bindings.
-         * Property accesses do not mark their receiver as a reassigned binding.
-         *
-         * @param node - Identifier or supported destructuring subtree of the target.
-         * Recognized symbols are added to `mutated`, including nested pattern members.
-         */
-        const mark = (node: ts.Node): void => {
-          if (ts.isIdentifier(node)) {
-            const symbol = checker.getSymbolAtLocation(node);
-            if (symbol) {
-              mutated.add(symbol);
-            }
-          } else if (
-            ts.isArrayLiteralExpression(node) ||
-            ts.isObjectLiteralExpression(node) ||
-            ts.isPropertyAssignment(node) ||
-            ts.isShorthandPropertyAssignment(node) ||
-            ts.isSpreadAssignment(node) ||
-            ts.isSpreadElement(node) ||
-            ts.isParenthesizedExpression(node)
-          ) {
-            ts.forEachChild(node, mark);
-          }
-        };
-        mark(target);
-      }
+  const files = new Map<string, BindingsFile>();
+  for (const source of sources) {
+    const text = checkerText(source);
+    const imports = new Map(
+      [...(links.get(source.resolverId) ?? [])].filter(([, target]) => target !== ""),
+    );
+    files.set(checkerName(source.checkerFileName), {
+      text,
+      tree: parseSyntax(text, source.kind === "direct" ? source.syntax : source.projection.syntax),
+      source,
+      imports,
     });
   }
-  return { files, checker, mutated };
+  return { files };
+}
+
+/**
+ * Selects the text that the editor parses for a source.
+ *
+ * @param source - Prepared source.
+ * @returns The original text of a direct source, or the projected text.
+ */
+function checkerText(source: PreparedSource): string {
+  return source.kind === "direct" ? source.document.code : source.projection.code;
+}
+
+/**
+ * Returns the name of a module export or import specifier.
+ *
+ * @param node - Identifier or string literal of the specifier.
+ * @returns The identifier name or the string value.
+ */
+function exportName(node: ModuleExportName): string {
+  return node.type === "Identifier" ? node.name : node.value;
+}
+
+/**
+ * Returns a key that identifies a symbol in a set.
+ *
+ * @param symbol - Symbol of a program.
+ * @returns The checker filename and symbol index.
+ */
+function symbolKey(symbol: BoundSymbol): string {
+  return `${symbol.file}#${symbol.index}`;
 }

@@ -1,6 +1,5 @@
 import type { NativeCandidateContext } from "@stillwind/native";
 import type { PreparedSource } from "@stillwind/projection";
-import ts from "typescript-6";
 
 import type { PreviewSite } from "../previews.ts";
 
@@ -10,8 +9,13 @@ import type { PreviewSite } from "../previews.ts";
 export interface UtilityLiteral {
   /** Prepared source whose original buffer owns all recorded boundaries. */
   source: PreparedSource;
-  /** Literal token in the source's checker AST, which may use projected text. */
-  node: ts.StringLiteralLike | ts.TemplateLiteralToken;
+  /** Quote that encloses the literal's content, or a backtick for template text. */
+  quote: '"' | "'" | "`";
+  /**
+   * True for template text after a substitution. A leading `:` in it separates the substituted
+   * variant from the next utility.
+   */
+  continued: boolean;
   /** Decoded literal content without delimiters or enclosing group variants. */
   text: string;
   /** Variants supplied by surrounding named style groups, including trailing colons. */
@@ -39,7 +43,7 @@ export interface UtilityLiteral {
 /**
  * Decodes JS literal content while mapping every decoded position to its source spelling.
  * CR and CRLF become LF. Escaped line continuations emit no text and move the preceding
- * boundary past the continuation. The caller must compare the result with the AST's decoded text.
+ * boundary past the continuation. The caller must compare the result with the parser's decoded text.
  *
  * @param raw - Literal content without its opening delimiter or closing delimiter/interpolation.
  * @param start - Original UTF-16 offset of the first code unit in `raw`.

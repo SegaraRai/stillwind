@@ -1,6 +1,8 @@
+import type { Node, ObjectProperty } from "@oxc-project/types";
 import type { NativeAssetRecord } from "@stillwind/native";
 import type { PreparedSource } from "@stillwind/projection";
-import ts from "typescript-6";
+
+import { isPropertyAccess, isStringLike, isWrapper, propertyName } from "./syntax.ts";
 
 /** Syntax categories used to group direct style inputs. */
 export type InputOrder =
@@ -136,23 +138,28 @@ function orderRun<T extends InputOrderItem>(
 /**
  * Classifies direct style input syntax and resolved declarations for grouping.
  *
- * @param source - Fixed source whose AST contains node.
- * @param node - Input or property to classify.
+ * @param source - Fixed source whose tree contains node.
+ * @param node - Input or property to classify. A hole in an array is null.
  * @param resolveAsset - Resolves native declaration identities and stable aliases for this source graph.
  * @returns An input category, or a barrier when the input cannot move safely.
  */
 export function classifyInput(
   source: PreparedSource,
-  node: ts.Node,
-  resolveAsset: (source: PreparedSource, node: ts.Node) => NativeAssetRecord | undefined,
+  node: Node | null,
+  resolveAsset: (source: PreparedSource, node: Node) => NativeAssetRecord | undefined,
 ): InputOrder {
-  if (ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) {
-    if (ts.isComputedPropertyName(node.name)) {
+  if (!node) {
+    return {
+      kind: "barrier",
+    };
+  }
+  if (node.type === "Property" && node.parent?.type === "ObjectExpression") {
+    if (node.computed || node.kind !== "init" || node.method) {
       return {
         kind: "barrier",
       };
     }
-    const name = ts.isStringLiteralLike(node.name) ? node.name.text : node.name.getText();
+    const name = propertyName(node as ObjectProperty);
     if (name.startsWith("--")) {
       return {
         kind: "customProperties",
@@ -166,7 +173,7 @@ export function classifyInput(
           kind: "barrier",
         };
   }
-  if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) {
+  if (isStringLike(node) || node.type === "TemplateLiteral") {
     return {
       kind: "utilities",
     };
@@ -185,11 +192,11 @@ export function classifyInput(
     };
   }
   if (
-    ts.isCallExpression(node) &&
-    ts.isPropertyAccessExpression(node.expression) &&
-    ["asAnchor", "asContainer", "positionAnchor"].includes(node.expression.name.text)
+    node.type === "CallExpression" &&
+    isPropertyAccess(node.callee) &&
+    ["asAnchor", "asContainer", "positionAnchor"].includes(node.callee.property.name)
   ) {
-    const ref = resolveAsset(source, node.expression.expression);
+    const ref = resolveAsset(source, node.callee.object);
     if (ref?.identity.kind === "ref") {
       return {
         kind: "ref",
@@ -198,16 +205,11 @@ export function classifyInput(
       };
     }
   }
-  if (
-    ts.isParenthesizedExpression(node) ||
-    ts.isAsExpression(node) ||
-    ts.isSatisfiesExpression(node) ||
-    ts.isNonNullExpression(node)
-  ) {
+  if (isWrapper(node)) {
     return classifyInput(source, node.expression, resolveAsset);
   }
-  if (ts.isArrayLiteralExpression(node) || ts.isObjectLiteralExpression(node)) {
-    const elements = ts.isArrayLiteralExpression(node) ? node.elements : node.properties;
+  if (node.type === "ArrayExpression" || node.type === "ObjectExpression") {
+    const elements = node.type === "ArrayExpression" ? node.elements : node.properties;
     const orders = elements.map((element) => classifyInput(source, element, resolveAsset));
     const first = orders[0];
     if (

@@ -817,6 +817,12 @@ export declare function decodeArbitraryValue(value: string): string
  */
 export declare function editorCssSource(source: string): string
 
+/**
+ * Parses `text` with the dialect and module grammar of `syntax`, and binds its
+ * identifiers. Imports are not resolved.
+ */
+export declare function editorSyntax(text: string, syntax: NativeScriptSyntax): NativeEditorSyntax
+
 /** Returns the compiler's lowercase hexadecimal fingerprint of UTF-8 text or raw bytes. */
 export declare function fingerprint(content: string | Uint8Array): string
 
@@ -1400,6 +1406,29 @@ export interface NativeEditorSite {
 
 /** The source object addressed by a preview. */
 export type NativeEditorSiteKind = 'style' | 'definition' | 'use' | 'input' | 'stylesheet' | 'variant' | 'media' | 'ref'
+
+/** One parsed buffer with its symbol table. Every offset counts UTF-16 code units. */
+export interface NativeEditorSyntax {
+  /**
+   * TS-ESTree JSON of the program with `start` and `end` offsets, or undefined when
+   * the parser stopped at a fatal error. A recoverable error still yields a program.
+   */
+  program?: string
+  /** Start of the first error when the parser stopped at a fatal error. */
+  error?: number
+  /** Start of the declaring binding identifier of each symbol, indexed by symbol. */
+  symbols: Array<number>
+  /**
+   * Whether an assignment, update, or other write reference targets each symbol,
+   * indexed by symbol.
+   */
+  mutated: Array<boolean>
+  /**
+   * Pairs of the start of a resolved identifier reference and the index of its
+   * symbol, flattened as `[start, symbol, start, symbol, ...]`.
+   */
+  references: Array<number>
+}
 
 /**
  * Named entries preserve arbitrary export names, including `__proto__`.

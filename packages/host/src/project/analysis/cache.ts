@@ -408,8 +408,8 @@ let tools: Promise<Record<string, FileStamp>> | undefined;
 
 /**
  * Stamps the files whose code produces analysis results: this module, the entry and native
- * binaries of `@stillwind/native`, the package files of `@stillwind/projection`, `tsrs`, and the
- * bundled TypeScript, and the package metadata of the component converters that projection uses.
+ * binaries of `@stillwind/native`, the package files of `@stillwind/projection` and `tsrs`, and
+ * the package metadata of the component converters that projection uses.
  * A rebuilt or updated package changes a stamp even without a version change.
  *
  * @returns Stamps keyed by path.
@@ -418,7 +418,7 @@ function toolStamps(): Promise<Record<string, FileStamp>> {
   return (tools ??= (async () => {
     const require = createRequire(import.meta.url);
     const files = [fileURLToPath(import.meta.url)];
-    for (const name of ["@stillwind/native", "@stillwind/projection", "tsrs", "typescript-6"]) {
+    for (const name of ["@stillwind/native", "@stillwind/projection", "tsrs"]) {
       try {
         const entry = require.resolve(name);
         if (name === "@stillwind/projection") {

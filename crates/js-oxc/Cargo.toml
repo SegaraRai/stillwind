@@ -15,7 +15,7 @@ stillwind-ir = { path = "../ir" }
 stillwind-semantic = { path = "../semantic" }
 stillwind-source = { path = "../source" }
 lean_string.workspace = true
-oxc.workspace = true
+oxc = { workspace = true, features = ["serialize"] }
 
 [[test]]
 name = "parse"
