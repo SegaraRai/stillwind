@@ -7,8 +7,11 @@ export type {
   TypeFactSource,
   UnverifiedRange,
 } from "../semantics/backend.ts";
-export type { BrowserCheckerOptions } from "../semantics/browser/program.ts";
-export { BrowserTypeFactsService } from "../semantics/browser/service.ts";
+export {
+  BrowserTypeFactsService,
+  type BrowserCheckerOptions,
+  type TypeScriptLoader,
+} from "../semantics/browser/service.ts";
 export {
   BrowserProject,
   virtualPath,

@@ -39,12 +39,28 @@ let initial = true;
 /** Counts workspace openings so compile requests can reject snapshots captured before a reload. */
 let generation = 0;
 let libraries: Promise<[string, string][]> | undefined;
+/** Compiled TypeScript reactor shared by all workspaces. A failed load is not kept. */
+let typescript: Promise<WebAssembly.Module> | undefined;
 /** Files of the latest workspace opening, which discovery searches for configurations. */
 let inventory: Map<string, string> | undefined;
 /** Explicit configuration path of the latest workspace opening. It disables discovery. */
 let explicitConfig: string | undefined;
 /** Error messages of configurations that failed to open, keyed by file or workspace folder. */
 let failures = new Map<string, string>();
+
+/**
+ * Compiles the TypeScript reactor that the build copies beside this worker, once.
+ *
+ * @returns The compiled module for type facts.
+ * @throws If fetching or compiling the reactor fails.
+ */
+function loadTypeScript(): Promise<WebAssembly.Module> {
+  typescript ??= WebAssembly.compileStreaming(fetch(new URL("./tsc.wasm", import.meta.url)));
+  typescript.catch(() => {
+    typescript = undefined;
+  });
+  return typescript;
+}
 
 /**
  * Bundles a module of the captured inventory. The bundler loads on first use.
@@ -116,6 +132,7 @@ async function openWorkspace(
     projects: config.projects,
     files,
     plugins: browserPluginHost(files, bundle, evaluate),
+    typescript: loadTypeScript,
     documentUri: (id) => {
       const uri = new URL(rootUri);
       uri.pathname = id;
@@ -197,7 +214,7 @@ const server = createLanguageServer(connection, {
     initial = false;
     libraries ??= fetch(new URL("./libraries.json", import.meta.url)).then(async (response) => {
       if (!response.ok) {
-        throw new Error("Cannot load bundled TypeScript standard libraries");
+        throw new Error("Cannot load bundled Stillwind packages");
       }
       return (await response.json()) as [string, string][];
     });

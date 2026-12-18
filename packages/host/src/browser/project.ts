@@ -28,7 +28,7 @@ import { attachPlugins, prepareSourcePlugins } from "../css/plugins/session.ts";
 import { EditorSnapshot, type EditorRequest, type EditorResult } from "../editor/index.ts";
 import { compilerOptions, cssEntrypoint } from "../project/options.ts";
 import { StylesheetEditor } from "../project/stylesheet-editor.ts";
-import { BrowserTypeFactsService } from "../semantics/browser/service.ts";
+import { BrowserTypeFactsService, type TypeScriptLoader } from "../semantics/browser/service.ts";
 import { resolveVirtualModule } from "./resolution.ts";
 
 /** Files and evaluated configuration captured for one browser project. */
@@ -50,6 +50,11 @@ export interface BrowserProjectOptions {
    * to the plugins of its configuration.
    */
   plugins?: PluginHost;
+  /**
+   * Loads the TypeScript reactor for type facts when the first query needs them. Omission loads it
+   * from the `@typescript/typescript-wasip1-wasm` package.
+   */
+  typescript?: TypeScriptLoader;
 }
 
 /** Rendered browser CSS and the naming fallbacks observed during its assembly. */
@@ -130,6 +135,7 @@ export class BrowserProject {
       root: options.root,
       files: this.#files,
       tsconfig: options.config.tsconfig,
+      typescript: options.typescript,
     });
   }
 

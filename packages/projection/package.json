@@ -35,7 +35,7 @@
   },
   "dependencies": {
     "@jridgewell/trace-mapping": "catalog:",
-    "tsrs": "7.1.0-rc.5"
+    "tsrs": "7.1.0"
   },
   "devDependencies": {
     "@astrojs/astro2tsx": "^0.1.5",

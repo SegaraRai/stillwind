@@ -15,6 +15,7 @@ use oxc::diagnostics::LabeledSpan;
 use oxc::parser::Parser;
 use oxc::semantic::SemanticBuilder;
 use oxc::span::GetSpan;
+
 use stillwind_ir::{ScriptLanguage, ScriptModuleKind};
 
 use crate::entry::source_type;

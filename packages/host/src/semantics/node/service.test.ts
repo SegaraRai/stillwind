@@ -7,8 +7,9 @@ import { expect, test } from "vite-plus/test";
 
 import { TypeFactsError, type TypeFactSource } from "../backend.ts";
 import { identityKey } from "../checker-source.ts";
-import { resolveTypeFactsEnvironment } from "./project.ts";
-import { collectTypeScriptFacts, TypeScriptFactsService, type AssetRecord } from "./service.ts";
+import type { AssetRecord } from "../tsrs/service.ts";
+import { resolveTypeFactsEnvironment } from "./environment.ts";
+import { collectTypeScriptFacts, TypeScriptFactsService } from "./service.ts";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 

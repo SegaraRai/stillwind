@@ -7,10 +7,10 @@ import { expect, test } from "vite-plus/test";
 
 import { TypeFactsError, type TypeFactSource } from "../src/semantics/backend.ts";
 import { BrowserTypeFactsService } from "../src/semantics/browser/service.ts";
-import { resolveTypeFactsEnvironment } from "../src/semantics/node/project.ts";
+import { resolveTypeFactsEnvironment } from "../src/semantics/node/environment.ts";
 import { TypeScriptFactsService } from "../src/semantics/node/service.ts";
 
-test("browser resolution observes created files, deleted files and changed package exports", () => {
+test("browser resolution observes created files, deleted files and changed package exports", async () => {
   const files = new Map<string, string>();
   const source: TypeFactSource = {
     kind: "direct",
@@ -34,9 +34,10 @@ test("browser resolution observes created files, deleted files and changed packa
     files,
     tsconfig: false,
   });
-  const resolve = () => service.resolveModules([source], new Map()).get(source.resolverId)!;
+  const resolve = async () =>
+    (await service.resolveModules([source], new Map())).get(source.resolverId)!;
   try {
-    expect(resolve().size).toBe(0);
+    expect((await resolve()).size).toBe(0);
     files.set("/workspace/tokens.ts", "export const token=1;");
     files.set(
       "/workspace/node_modules/pkg/package.json",
@@ -47,7 +48,7 @@ test("browser resolution observes created files, deleted files and changed packa
     );
     files.set("/workspace/node_modules/pkg/first.ts", "export const token=1;");
     files.set("/workspace/node_modules/pkg/second.ts", "export const token=2;");
-    expect(resolve()).toEqual(
+    expect(await resolve()).toEqual(
       new Map([
         ["./tokens", "/workspace/tokens.ts"],
         ["pkg", "/workspace/node_modules/pkg/first.ts"],
@@ -60,9 +61,9 @@ test("browser resolution observes created files, deleted files and changed packa
         exports: "./second.ts",
       }),
     );
-    expect(resolve().get("pkg")).toBe("/workspace/node_modules/pkg/second.ts");
+    expect((await resolve()).get("pkg")).toBe("/workspace/node_modules/pkg/second.ts");
     files.delete("/workspace/tokens.ts");
-    expect(resolve().has("./tokens")).toBe(false);
+    expect((await resolve()).has("./tokens")).toBe(false);
   } finally {
     service.close();
   }
@@ -70,7 +71,7 @@ test("browser resolution observes created files, deleted files and changed packa
 
 test.each(["node", "browser"] as const)(
   "%s keeps authored import keys after checker path rewriting",
-  (backend) => {
+  async (backend) => {
     const root = backend === "browser" ? "/workspace" : import.meta.dirname;
     const file = path.join(root, "entry.ts").replaceAll("\\", "/");
     const target = path.join(root, "tokens.ts").replaceAll("\\", "/");
@@ -125,7 +126,9 @@ test.each(["node", "browser"] as const)(
         ["@tokens", target],
       ]);
       for (let attempt = 0; attempt < 2; attempt++) {
-        expect(service.resolveModules([source, dependency], new Map()).get(file)).toEqual(expected);
+        expect((await service.resolveModules([source, dependency], new Map())).get(file)).toEqual(
+          expected,
+        );
       }
     } finally {
       service.close();
@@ -135,7 +138,7 @@ test.each(["node", "browser"] as const)(
 
 test.each(["node", "browser"] as const)(
   "%s treats unresolved recognition probes as optional in both collection modes",
-  (backend) => {
+  async (backend) => {
     const root = backend === "browser" ? "/workspace" : import.meta.dirname;
     const file = path.join(root, "recognition.ts").replaceAll("\\", "/");
     const code = "declare const value: unknown; value;";
@@ -184,9 +187,9 @@ test.each(["node", "browser"] as const)(
         ],
         new Map(),
       );
-      const facts = service.collect([source], new Map());
+      const facts = await service.collect([source], new Map());
       expect(facts.get(source.moduleId)).toEqual([]);
-      expect(service.collectAvailable([source], new Map())).toEqual({
+      expect(await service.collectAvailable([source], new Map())).toEqual({
         facts,
         unverified: [],
       });
@@ -197,15 +200,17 @@ test.each(["node", "browser"] as const)(
           recognitionOnly: false,
         })),
       };
-      expect(() => service.collect([required], new Map())).toThrow(TypeFactsError);
-      expect(service.collectAvailable([required], new Map()).unverified).toHaveLength(1);
+      await expect(async () => service.collect([required], new Map())).rejects.toThrow(
+        TypeFactsError,
+      );
+      expect((await service.collectAvailable([required], new Map())).unverified).toHaveLength(1);
     } finally {
       service.close();
     }
   },
 );
 
-test("browser TS6 and Node TS7 preserve the same finite declaration candidates", async () => {
+test("browser and Node checkers preserve the same finite declaration candidates", async () => {
   const root = fileURLToPath(new URL("../", import.meta.url));
   const sourceCode = `import {style} from 'stillwind/react';
 export const first = style.ref('first');
@@ -266,15 +271,6 @@ selectedStyle;`;
   const files = new Map<string, string>();
   const core = fileURLToPath(new URL("../../core/", import.meta.url));
   await capture(core, "/workspace/node_modules/stillwind", files);
-  const library = path.join(root, "node_modules/typescript-6/lib");
-  for (const name of await readdir(library)) {
-    if (name.endsWith(".d.ts")) {
-      files.set(
-        `/node_modules/typescript/lib/${name}`,
-        await readFile(path.join(library, name), "utf8"),
-      );
-    }
-  }
   const browser = new BrowserTypeFactsService({
     root: "/workspace",
     files,
@@ -283,7 +279,7 @@ selectedStyle;`;
   const node = new TypeScriptFactsService(resolveTypeFactsEnvironment(root, false));
   try {
     const declarations = new Map([["entry.ts", assets]]);
-    const actual = browser.collect([source(virtual)], declarations);
+    const actual = await browser.collect([source(virtual)], declarations);
     const candidates = actual.get("entry.ts")?.[0].value?.value.candidates;
     expect(candidates?.kind).toBe("finite");
     if (candidates?.kind !== "finite") {
@@ -323,9 +319,11 @@ selectedStyle;`;
       ],
     };
     expect(
-      browser.collectAvailable(
-        [changed],
-        new Map([["entry.ts", summarizeSource(widened, "entry.ts", "ts", "module").assets]]),
+      (
+        await browser.collectAvailable(
+          [changed],
+          new Map([["entry.ts", summarizeSource(widened, "entry.ts", "ts", "module").assets]]),
+        )
       ).unverified,
     ).not.toHaveLength(0);
   } finally {

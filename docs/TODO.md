@@ -39,21 +39,33 @@ code path, so the fixture expects this failure there, but this needs testing. Fi
 messages synchronously, then remove `platformFailure` from the Fresh fixture and return
 it to the `primary` tier.
 
-Sources: [checker](../packages/host/src/semantics/node/checker.ts),
+Sources: [Node checker service](../packages/host/src/semantics/node/service.ts),
 [Fresh fixture](../e2e/frameworks/fresh2-vite7-preact10/fixture.ts).
 
 ## Remaining TypeScript 6 users
 
-The browser host (`semantics/browser/`) runs a TypeScript 6 language service, because
-the WebAssembly builds of TypeScript 7 and tsrs are experimental or have no API server.
-Decide how the browser host obtains type facts without it. The `rsbuild2-svelte5`,
-`astro7-react19-svelte5-vue3`, and `next16-react19` fixtures stay on TypeScript 6
-while `svelte-preprocess` and `@astrojs/svelte` accept only TypeScript 6 or earlier,
-and while Next.js requires the TypeScript 6 API unless it type-checks through the
-TypeScript CLI.
+The `rsbuild2-svelte5`, `astro7-react19-svelte5-vue3`, and `next16-react19` fixtures
+stay on TypeScript 6 while `svelte-preprocess` and `@astrojs/svelte` accept only
+TypeScript 6 or earlier, and while Next.js requires the TypeScript 6 API unless it
+type-checks through the TypeScript CLI.
 
-Sources: [browser host](../packages/host/src/semantics/browser/),
-[TypeScript 6 catalog](../pnpm-workspace.yaml).
+Source: [TypeScript 6 catalog](../pnpm-workspace.yaml).
+
+## Browser checker on the TypeScript WebAssembly reactor
+
+The browser host runs the tsrs checker queries in the experimental TypeScript 7 reactor of
+`@typescript/typescript-wasip1-wasm`, because the tsrs WebAssembly build has no API
+server. The reactor is about 54 MB, or 10 MB with brotli, compared with 1.2 MB for the
+TypeScript 6 compiler that the browser host used before. It must have the version that
+tsrs follows, and the transport comes from the `typescript/wasm` module of the same
+version, because tsrs does not export its copy. Each package creates its own `serverFS`
+sentinels, so the browser host translates them for that transport. When tsrs publishes
+a WebAssembly API server and exports its transport, switch to them and remove the
+reactor, the `typescript` peer, and the translation. Test the reactor in Firefox and
+Safari, whose worker stacks may be too small for deep expressions.
+
+Sources: [browser checker](../packages/host/src/semantics/browser/service.ts),
+[web extension worker](../packages/vscode-extension/src/server/browser.ts).
 
 ## Conditional utility completions
 
@@ -270,7 +282,7 @@ process, snapshot, and filesystem counters. Expose round trips, transferred byte
 and server time in host debug telemetry so checker work can be distinguished
 from transport and host work.
 
-Source: [checker service](../packages/host/src/semantics/node/service.ts).
+Source: [checker service](../packages/host/src/semantics/tsrs/service.ts).
 
 Synthetic build/watch benchmarks and reused checker workloads do not establish
 latency for a typed application through filesystem events, subsequent module
@@ -450,7 +462,7 @@ Sources: [checker sources](../packages/host/src/semantics/checker-source.ts),
 [module graph](../packages/host/src/compilation/module-graph.ts),
 [Vite compilation](../packages/integration/src/vite/compile.ts),
 [Vite hot updates](../packages/integration/src/vite/development.ts),
-[export interfaces](../packages/host/src/semantics/node/export-interface.ts),
+[export interfaces](../packages/host/src/semantics/tsrs/export-interface.ts),
 [native compile batches](../crates/napi/src/session/project.rs).
 
 ## Document CSS in Turbopack worker processes

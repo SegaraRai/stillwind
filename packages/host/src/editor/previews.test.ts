@@ -9,8 +9,7 @@ import { applyEdits } from "./sort.ts";
 const entry = "/workspace/entry.tsx";
 
 /**
- * Built package declarations and TypeScript libraries used to resolve actual producer
- * identities.
+ * Built package declarations used to resolve actual producer identities.
  */
 const declarations = (async () => {
   const files = new Map<string, string>();
@@ -24,15 +23,6 @@ const declarations = (async () => {
       files.set(
         `/workspace/node_modules/stillwind/dist/${name.replaceAll("\\", "/")}`,
         await readFile(new URL(`dist/${name.replaceAll("\\", "/")}`, core), "utf8"),
-      );
-    }
-  }
-  const library = new URL("../../node_modules/typescript-6/lib/", import.meta.url);
-  for (const name of await readdir(library)) {
-    if (name.endsWith(".d.ts")) {
-      files.set(
-        `/node_modules/typescript/lib/${name}`,
-        await readFile(new URL(name, library), "utf8"),
       );
     }
   }

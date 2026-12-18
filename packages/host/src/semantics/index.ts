@@ -13,11 +13,8 @@ export {
   type TypeFactSource,
   type UnverifiedRange,
 } from "./backend.ts";
-export type { TypeScriptFactsStats } from "./node/checker.ts";
-export {
-  resolveTypeFactsEnvironment,
-  type TypeFactsEnvironment,
-  type TypeFactsInputs,
-  type TypeScriptProject,
-} from "./node/project.ts";
-export { TypeScriptFactsService, type TypeFact } from "./node/service.ts";
+export { resolveTypeFactsEnvironment } from "./node/environment.ts";
+export { TypeScriptFactsService } from "./node/service.ts";
+export type { TypeScriptFactsStats } from "./tsrs/checker.ts";
+export type { TypeFactsEnvironment, TypeFactsInputs, TypeScriptProject } from "./tsrs/project.ts";
+export type { TypeFact } from "./tsrs/service.ts";

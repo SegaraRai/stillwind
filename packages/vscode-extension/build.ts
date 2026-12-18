@@ -18,17 +18,19 @@ const licenses = {
 const root = import.meta.dirname;
 const output = path.join(root, "dist/extension");
 const browser = path.join(output, "dist/browser");
-const typescriptLibrary = path.resolve(root, "../host/node_modules/typescript-6/lib");
 const require = createRequire(import.meta.url);
+const typescriptReactor = path.dirname(
+  require.resolve("@typescript/typescript-wasip1-wasm/package.json"),
+);
 
 /**
- * Packages whose files the build copies without bundling: the Rolldown WebAssembly
- * binary and the TypeScript library files. The Stillwind binary is covered by the
- * copied Rust, Tailwind CSS, and Webref licenses.
+ * Packages whose files the build copies without bundling: the Rolldown and TypeScript
+ * WebAssembly binaries. The Stillwind binary is covered by the copied Rust, Tailwind CSS,
+ * and Webref licenses.
  */
 const copiedPackages = [
   path.dirname(require.resolve("@rolldown/browser/package.json")),
-  path.dirname(typescriptLibrary),
+  typescriptReactor,
 ];
 
 const packaging =
@@ -47,14 +49,8 @@ if (!packaging) {
     path.join(rolldownBrowser, "rolldown-binding.wasm32-wasi.wasm"),
     path.join(browser, "rolldown-binding.wasm32-wasi.wasm"),
   );
-  const libraries: [string, string][] = await Promise.all(
-    (await readdir(typescriptLibrary))
-      .filter((name) => name.endsWith(".d.ts"))
-      .map(async (name): Promise<[string, string]> => [
-        `/node_modules/typescript/lib/${name}`,
-        await readFile(path.join(typescriptLibrary, name), "utf8"),
-      ]),
-  );
+  await cp(path.join(typescriptReactor, "lib/tsc.wasm"), path.join(browser, "tsc.wasm"));
+  const libraries: [string, string][] = [];
   for (const [name, directory] of [
     ["stillwind", "../core"],
     ["@stillwind/config", "../config"],

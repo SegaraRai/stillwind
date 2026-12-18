@@ -7,13 +7,11 @@ import { defineConfig } from "vite-plus";
 import { playwright } from "vite-plus/test/browser-playwright";
 
 const core = resolve(import.meta.dirname, "../packages/core");
-const library = join(
+const reactor = join(
   dirname(
-    createRequire(resolve(import.meta.dirname, "../packages/host/package.json")).resolve(
-      "typescript-6/package.json",
-    ),
+    createRequire(import.meta.url).resolve("@typescript/typescript-wasip1-wasm/package.json"),
   ),
-  "lib",
+  "lib/tsc.wasm",
 );
 const declarations: [string, string][] = [
   [
@@ -21,7 +19,6 @@ const declarations: [string, string][] = [
     readFileSync(join(core, "package.json"), "utf8"),
   ],
   ...readDeclarations(join(core, "dist"), "/workspace/node_modules/stillwind/dist"),
-  ...readDeclarations(library, "/node_modules/typescript/lib"),
 ];
 
 /**
@@ -58,6 +55,7 @@ export default defineConfig({
     testTimeout: 120_000,
     provide: {
       analysisBrowserFiles: declarations,
+      typescriptReactor: `/@fs/${reactor.replaceAll("\\", "/")}`,
       canonicalBrowserCss: resolveFixtureCss(
         '@import "stillwind"; @theme { --spacing:.25rem; --color-brand:red; }',
       ),

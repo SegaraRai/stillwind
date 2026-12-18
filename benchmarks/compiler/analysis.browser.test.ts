@@ -7,6 +7,8 @@ declare module "vite-plus/test" {
   interface ProvidedContext {
     /** Virtual package metadata and declarations supplied by the browser benchmark config. */
     analysisBrowserFiles: [string, string][];
+    /** Dev server URL of the TypeScript reactor used for type facts. */
+    typescriptReactor: string;
   }
 }
 
@@ -38,6 +40,7 @@ test.for([false, true])(
           ...(typed ? {} : { typeFacts: false as const }),
         },
       ],
+      typescript: () => WebAssembly.compileStreaming(fetch(inject("typescriptReactor"))),
       files: new Map<string, string>([
         ...(typed ? inject("analysisBrowserFiles") : []),
         ["/workspace/theme.css", inject("canonicalBrowserCss")],

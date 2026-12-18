@@ -6,6 +6,7 @@ import {
   type BrowserStylesheetOutput,
   type EditorRequest,
   type PluginHost,
+  type TypeScriptLoader,
 } from "@stillwind/host/browser";
 import { minimatch } from "minimatch";
 import { relative, resolve } from "pathe";
@@ -38,6 +39,11 @@ export interface BrowserWorkspaceOptions {
    * to the plugins of their configurations.
    */
   plugins?: PluginHost;
+  /**
+   * Loads the TypeScript reactor for type facts. Omission loads it from the
+   * `@typescript/typescript-wasip1-wasm` package.
+   */
+  typescript?: TypeScriptLoader;
 }
 
 /**
@@ -121,6 +127,7 @@ export class BrowserAnalysisWorkspace implements AnalysisWorkspaceService {
           files: this.#options.files,
           documentUri: this.#options.documentUri,
           plugins: this.#options.plugins,
+          typescript: this.#options.typescript,
         }),
     );
   }

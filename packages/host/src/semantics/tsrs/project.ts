@@ -1,27 +1,12 @@
-import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
-import path from "node:path";
-import process from "node:process";
-
-import type {
-  NativeAssetRecord as AssetRecord,
-  NativeIdentity as IdentityId,
+import {
+  fingerprint,
+  type NativeAssetRecord as AssetRecord,
+  type NativeIdentity as IdentityId,
 } from "@stillwind/native";
+import * as path from "pathe";
 
 import { TypeFactsError, type TypeFactSource } from "../backend.ts";
 import { CheckerSource, checkerId } from "../checker-source.ts";
-
-/**
- * Normalizes filesystem names used as keys in the virtual checker overlay.
- *
- * @param fileName - Absolute or relative filesystem path.
- * @returns An absolute path with forward slashes, lowercased on Windows to match case-insensitive
- * filesystem lookups.
- */
-export const normalize = (fileName: string) => {
-  const name = path.resolve(fileName).replaceAll("\\", "/");
-  return process.platform === "win32" ? name.toLowerCase() : name;
-};
 
 /**
  * Virtual project files, checker range mappings, and declaration identities prepared for one
@@ -89,41 +74,6 @@ export interface TypeFactsEnvironment {
 }
 
 /**
- * Selects the TypeScript environment before starting a checker.
- *
- * @param root - Filesystem project directory, resolved to an absolute path.
- * @param tsconfig - Absolute or root-relative config path. Omission selects an existing root
- * `tsconfig.json`. False selects isolated defaults even when that file exists.
- * @returns Fixed settings without evaluating configuration or starting the checker.
- * @throws If an explicitly selected path is empty or its configuration file does not exist.
- */
-export function resolveTypeFactsEnvironment(
-  root: string,
-  tsconfig?: string | false,
-): TypeFactsEnvironment {
-  root = path.resolve(root);
-  if (typeof tsconfig === "string" && !tsconfig.trim()) {
-    throw new Error("TypeScript configuration path must not be empty");
-  }
-  const configPath = path.resolve(root, typeof tsconfig === "string" ? tsconfig : "tsconfig.json");
-  if (typeof tsconfig === "string" && !existsSync(configPath)) {
-    throw new Error(`TypeScript configuration does not exist: ${configPath}`);
-  }
-  return {
-    root,
-    project:
-      tsconfig !== false && existsSync(configPath)
-        ? {
-            kind: "configured",
-            configPath,
-          }
-        : {
-            kind: "isolated",
-          },
-  };
-}
-
-/**
  * File contents captured for one collection. Ambient declarations override overlays at matching
  * paths. Prepared checker sources and the generated configuration override both maps.
  */
@@ -140,6 +90,7 @@ export interface TypeFactsInputs {
  * @param sources - Prepared sources with validated mappings, original probes, and dependency
  * resolutions.
  * @param assetsByModuleId - Native declaration records keyed by compiler module identity.
+ * @param normalize - Converts a filename to its overlay key, as `CheckerHost.normalize` describes.
  * @param shadowTsconfigPath - Absolute filename of the generated in-memory TypeScript project.
  * @param project - Consumer configuration to inherit, or isolated compiler defaults.
  * @param inputs - Captured file replacements and declarations required by this collection.
@@ -154,6 +105,7 @@ export interface TypeFactsInputs {
 export function prepareProject(
   sources: readonly TypeFactSource[],
   assetsByModuleId: ReadonlyMap<string, readonly AssetRecord[]>,
+  normalize: (fileName: string) => string,
   shadowTsconfigPath: string,
   project: TypeScriptProject,
   inputs: TypeFactsInputs,
@@ -173,9 +125,11 @@ export function prepareProject(
   for (const source of sources) {
     const declarations = source.kind === "projected" && source.projection.checkerGlobals;
     if (declarations) {
-      const fingerprint = createHash("sha256").update(declarations).digest("hex").slice(0, 16);
       const id = normalize(
-        path.join(path.dirname(shadowTsconfigPath), `.stillwind-globals-${fingerprint}.d.ts`),
+        path.join(
+          path.dirname(shadowTsconfigPath),
+          `.stillwind-globals-${fingerprint(declarations)}.d.ts`,
+        ),
       );
       virtualFiles.set(id, declarations);
       globals.add(id);

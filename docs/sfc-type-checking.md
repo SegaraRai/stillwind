@@ -1,7 +1,6 @@
 # TypeScript type facts for SFCs
 
-Stillwind's checker uses tsrs 7.1.0-rc.5, a Rust port of TypeScript 7.1 RC
-(7.1.1-rc).
+Stillwind's checker uses tsrs 7.1.0, a Rust port of TypeScript 7.1 (7.1.2).
 Vue, Svelte, and Astro converters live in `@stillwind/projection`. The Vue and
 Svelte converters parse component scripts through a `tsc --api` process of the
 same tsrs package. Rust has no dependency on a TypeScript version.
@@ -166,8 +165,10 @@ in the consuming project. tsrs is a regular dependency of both the projection an
 the host, so the converters and the checker use one TypeScript 7 package. The
 converters and the checker run separate `tsc --api` processes.
 
-The checker implementation lives in
-[type-facts.ts](../packages/host/src/semantics/node/service.ts). Projection and
+The checker queries live in
+[semantics/tsrs/](../packages/host/src/semantics/tsrs/). The Node host runs them in a
+`tsc --api` process, and the browser host runs them in the TypeScript 7 WebAssembly
+reactor. Projection and
 compilation integration tests live in [sfc-types.test.ts](../packages/host/tests/sfc-types.test.ts).
 
 ## Projection and edits

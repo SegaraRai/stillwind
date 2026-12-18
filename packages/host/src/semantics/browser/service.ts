@@ -1,53 +1,142 @@
-import type { NativeAssetRecord, NativeIdentity, NativeTypeFact } from "@stillwind/native";
-import ts from "typescript-6";
+import type { NativeAssetRecord, NativeTypeFact } from "@stillwind/native";
+import * as path from "pathe";
+import { serverFS, type FileSystemCallbacks } from "tsrs/fs";
+import { API } from "tsrs/sync";
+import type { SyncTransport } from "tsrs/sync/transport";
 
-import {
-  TypeFactsError,
-  unavailableIdentityMessage,
-  type AvailableFacts,
-  type SemanticInputs,
-  type TypeFactsBackend,
-  type TypeFactSource,
-  type UnverifiedRange,
+import type {
+  AvailableFacts,
+  SemanticInputs,
+  TypeFactsBackend,
+  TypeFactSource,
 } from "../backend.ts";
-import { checkerId, CheckerSource, withRequestedProbes } from "../checker-source.ts";
-import { decode, producerArgumentDiagnostic, visit } from "./facts.ts";
-import { BrowserProgram, type BrowserCheckerOptions } from "./program.ts";
+import type { CheckerHost } from "../tsrs/checker.ts";
+import type { TypeFactsInputs, TypeScriptProject } from "../tsrs/project.ts";
+import { TsrsFactsService } from "../tsrs/service.ts";
 
 /**
- * Answers declaration probes with the browser TypeScript checker.
+ * Loads the TypeScript 7 WebAssembly reactor, the `lib/tsc.wasm` file of
+ * `@typescript/typescript-wasip1-wasm`. The reactor must come from the TypeScript version that the
+ * installed `tsrs` package follows. The service runs it with the `typescript/wasm` module of the
+ * installed `typescript` package, which must have the same version.
+ *
+ * @returns The compiled module. The service instantiates it once and keeps the instance.
+ */
+export type TypeScriptLoader = () => WebAssembly.Module | PromiseLike<WebAssembly.Module>;
+
+/**
+ * Supplies complete virtual files and TypeScript settings for a browser checker.
+ */
+export interface BrowserCheckerOptions {
+  /** Absolute virtual project path. Paths use forward slashes. */
+  root: string;
+  /**
+   * Files include package metadata, declarations, and source documents. The reactor contains the
+   * TypeScript standard libraries. The service reads the map again before each query, so callers
+   * may change it between queries.
+   */
+  files: ReadonlyMap<string, string>;
+  /** Selected virtual tsconfig path. False uses isolated defaults. */
+  tsconfig?: string | false;
+  /**
+   * Loads the TypeScript reactor when the first query starts. Omission loads it from the
+   * `@typescript/typescript-wasip1-wasm` package, which must then be installed. Type facts also
+   * require the `typescript` package of the same version.
+   */
+  typescript?: TypeScriptLoader;
+}
+
+/** Compiled reactor shared by services that use the default loader. */
+let defaultModule: Promise<WebAssembly.Module> | undefined;
+
+/**
+ * Loads the reactor of the installed `@typescript/typescript-wasip1-wasm` package once.
+ *
+ * @returns The compiled module. A failed load is not cached.
+ * @throws If the package is missing, or reading or compiling the module fails.
+ */
+function loadTypeScript(): Promise<WebAssembly.Module> {
+  defaultModule ??= (async () => {
+    const { wasmURL } = await import("@typescript/typescript-wasip1-wasm");
+    if (wasmURL.protocol === "file:") {
+      // A static import of `node:fs` would break browser bundles of this module.
+      const fs = globalThis.process?.getBuiltinModule?.("node:fs");
+      if (!fs) {
+        throw new Error(`Cannot read the TypeScript reactor at ${wasmURL.href}`);
+      }
+      return WebAssembly.compile(await fs.promises.readFile(wasmURL));
+    }
+    return WebAssembly.compileStreaming(fetch(wasmURL));
+  })();
+  defaultModule.catch(() => {
+    defaultModule = undefined;
+  });
+  return defaultModule;
+}
+
+/**
+ * Replaces the tsrs filesystem sentinels in callback results with those of the `typescript`
+ * package. Each package creates its own sentinel symbols, so a transport from `typescript/wasm`
+ * would treat a tsrs `serverFS.useOS` result as file content.
+ *
+ * @param fs - Callbacks that return tsrs sentinels.
+ * @param sentinels - Map from each tsrs sentinel to the matching `typescript` sentinel.
+ * @returns Callbacks with the same results, except that mapped sentinels are replaced.
+ */
+function translateSentinels(
+  fs: FileSystemCallbacks,
+  sentinels: ReadonlyMap<unknown, unknown>,
+): FileSystemCallbacks {
+  const translate = (value: unknown) => (sentinels.has(value) ? sentinels.get(value) : value);
+  return Object.fromEntries(
+    Object.entries(fs).map(([name, callback]) => [
+      name,
+      typeof callback === "function"
+        ? (...args: unknown[]) => translate((callback as (...args: unknown[]) => unknown)(...args))
+        : translate(callback),
+    ]),
+  ) as unknown as FileSystemCallbacks;
+}
+
+/**
+ * Answers declaration probes with the TypeScript 7 checker running as a WebAssembly reactor over
+ * virtual files. It uses the same checker queries as the Node service. Close the service after
+ * pending queries finish.
  */
 export class BrowserTypeFactsService implements TypeFactsBackend {
-  /** Program and language service owned by this backend. */
-  readonly #program: BrowserProgram;
+  /** Virtual files, settings, and reactor loader fixed for this service. */
+  readonly #options: BrowserCheckerOptions;
 
-  /** Prevents preparing further requests after cleanup. */
+  /** Started checker service, or the pending start. Cleared when a start fails. */
+  #service?: Promise<TsrsFactsService>;
+
+  /** Checker service after its start completed. */
+  #started?: TsrsFactsService;
+
+  /** Prevents further queries after cleanup. */
   #closed = false;
 
-  /** Project inputs retained until {@link setProjectSources} replaces them. Queries select a subset. */
+  /** Project inputs retained until {@link setProjectSources} replaces them. */
   #installed?: {
     sources: readonly TypeFactSource[];
     assets: ReadonlyMap<string, readonly NativeAssetRecord[]>;
     inputs: SemanticInputs;
   };
 
-  /** Program and source mappings prepared from the installed project inputs. */
-  #prepared?: {
-    program: ts.Program;
-    mappings: CheckerSource[];
-  };
+  /** Overlay installed in the checker service, compared with the virtual files before queries. */
+  #installedFiles?: ReadonlyMap<string, string>;
 
   /**
-   * Creates a service without loading its sources.
+   * Creates a service without loading the reactor or its sources.
    *
-   * @param options - Virtual files and fixed TypeScript settings. Call invalidate after changing dependency files.
+   * @param options - Virtual files, fixed TypeScript settings, and the reactor loader.
    */
   constructor(options: BrowserCheckerOptions) {
-    this.#program = new BrowserProgram(options);
+    this.#options = options;
   }
 
   /**
-   * Keeps project inputs for later queries and clears prepared checker buffers.
+   * Keeps project inputs for later queries.
    *
    * @param sources - Prepared project sources, retained by reference until replaced.
    * @param assets - Declarations grouped by compiler module ID, retained with the sources.
@@ -64,7 +153,22 @@ export class BrowserTypeFactsService implements TypeFactsBackend {
       assets,
       inputs,
     };
-    this.#prepared = undefined;
+    this.#installedFiles = undefined;
+  }
+
+  /**
+   * Describes the exports of an installed source as consumers read them through facts.
+   *
+   * @param resolverId - Resolver identity of a source passed to {@link setProjectSources}.
+   * @returns The description of the checker service, or undefined before the first query has
+   * started the reactor.
+   */
+  exportInterface(resolverId: string): string | undefined {
+    if (this.#closed || !this.#started) {
+      return undefined;
+    }
+    this.#sync(this.#started);
+    return this.#started.exportInterface(resolverId);
   }
 
   /**
@@ -72,18 +176,19 @@ export class BrowserTypeFactsService implements TypeFactsBackend {
    *
    * @param sources - Prepared sources with probes in original UTF-8 coordinates.
    * @param assets - Declaration records grouped by compiler module identity.
-   * @param inputs - Overlays and ambient declarations for an independent query. Omission supplies none.
+   * @param inputs - Overlays and ambient declarations over the virtual files. Omission supplies none.
    * An installed project uses the inputs supplied by {@link setProjectSources}.
-   * @returns Facts keyed by compiler identity, deduplicated by original range across checker buffers.
-   * Known non-asset types produce null facts. Unresolved recognition-only probes produce no fact.
-   * @throws If the service is closed, preparation fails, or checker contracts cannot be verified.
+   * @returns Facts keyed by compiler identity, as the Node service returns them.
+   * @throws If the service is closed, the reactor cannot start, preparation fails, or checker
+   * contracts cannot be verified.
    */
-  collect(
+  async collect(
     sources: readonly TypeFactSource[],
     assets: ReadonlyMap<string, readonly NativeAssetRecord[]>,
     inputs?: SemanticInputs,
-  ): Map<string, NativeTypeFact[]> {
-    return this.#collect(sources, assets, inputs, false).facts;
+  ): Promise<Map<string, NativeTypeFact[]>> {
+    const service = await this.#ready();
+    return service.collect(sources, assets, this.#inputs(inputs));
   }
 
   /**
@@ -91,311 +196,201 @@ export class BrowserTypeFactsService implements TypeFactsBackend {
    *
    * @param sources - Prepared sources with original UTF-8 probes and checker correspondences.
    * @param assets - Declaration records grouped by compiler module identity.
-   * @param inputs - Overlays and ambient declarations for an independent query. Omission supplies none.
+   * @param inputs - Overlays and ambient declarations over the virtual files. Omission supplies none.
    * An installed project uses the inputs supplied by {@link setProjectSources}.
    * @returns Verified facts and unverified ranges without discarding other expressions' answers.
-   * @throws If the service is closed, preparation fails, or checker results conflict for one original range.
+   * @throws If the service is closed, the reactor cannot start, preparation fails, or checker
+   * results conflict for one original range.
    */
-  collectAvailable(
+  async collectAvailable(
     sources: readonly TypeFactSource[],
     assets: ReadonlyMap<string, readonly NativeAssetRecord[]>,
     inputs?: SemanticInputs,
-  ): AvailableFacts {
-    return this.#collect(sources, assets, inputs, true);
+  ): Promise<AvailableFacts> {
+    const service = await this.#ready();
+    return service.collectAvailable(sources, assets, this.#inputs(inputs));
   }
 
   /**
    * Resolves authored imports and exports from module symbols in the virtual checker.
-   * When project sources are installed, resolves imports for the whole installed project.
    *
    * @param sources - Prepared sources whose checker buffers contain module requests.
    * @param assets - Declaration records used to prepare checker identities and helpers.
-   * @param inputs - Overlays and ambient declarations for independent resolution. Omission supplies none.
+   * @param inputs - Overlays and ambient declarations over the virtual files. Omission supplies none.
    * An installed project uses the inputs supplied by {@link setProjectSources}.
-   * @returns Maps from importing resolver identity to specifier and resolved identity. Unmatched requests are omitted.
-   * @throws If the service is closed or checker preparation fails.
+   * @param onlySpecifiers - Authored specifiers to resolve, grouped by resolver identity. Omission
+   * resolves every request.
+   * @returns Maps from importing resolver identity to specifier and resolved identity. Unmatched
+   * requests are omitted.
+   * @throws If the service is closed, the reactor cannot start, or checker preparation fails.
    */
-  resolveModules(
+  async resolveModules(
     sources: readonly TypeFactSource[],
     assets: ReadonlyMap<string, readonly NativeAssetRecord[]>,
     inputs?: SemanticInputs,
-  ): Map<string, Map<string, string>> {
-    const { program, mappings } = this.#prepare(sources, assets, inputs);
-
-    const result = new Map<string, Map<string, string>>();
-    const checker = program.getTypeChecker();
-    for (const mapping of mappings) {
-      const file = program.getSourceFile(mapping.id);
-      if (!file) {
-        continue;
-      }
-
-      const resolutions = new Map<string, string>();
-      result.set(mapping.source.resolverId, resolutions);
-      visit(file, (node) => {
-        if (
-          !(ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) ||
-          !node.moduleSpecifier ||
-          !ts.isStringLiteral(node.moduleSpecifier)
-        ) {
-          return;
-        }
-        const symbol = checker.getSymbolAtLocation(node.moduleSpecifier);
-        const declaration = symbol?.declarations?.find(
-          (item) => ts.isSourceFile(item) || item.getSourceFile().isDeclarationFile,
-        );
-        if (declaration) {
-          const filename = declaration.getSourceFile().fileName;
-          resolutions.set(
-            mapping.moduleSpecifiers.get(
-              `${node.moduleSpecifier.getStart(file)}:${node.moduleSpecifier.end}`,
-            ) ?? node.moduleSpecifier.text,
-            (this.#installed?.sources ?? sources).find((source) => checkerId(source) === filename)
-              ?.resolverId ?? filename,
-          );
-        }
-      });
-    }
-
-    return result;
+    onlySpecifiers?: ReadonlyMap<string, ReadonlySet<string>>,
+  ): Promise<Map<string, Map<string, string>>> {
+    const service = await this.#ready();
+    return service.resolveModules(sources, assets, this.#inputs(inputs), onlySpecifiers);
   }
 
   /**
-   * Discards the language service after file or configuration changes.
+   * Restarts the checker API so that it reads every file again. The reactor instance stays loaded.
    */
   invalidate(): void {
-    this.#program.invalidate();
-    this.#prepared = undefined;
+    this.#installedFiles = undefined;
+    if (!this.#closed) {
+      this.#started?.invalidate();
+    }
   }
 
   /**
    * Releases the checker. Subsequent queries reject.
    */
   close(): void {
+    if (this.#closed) {
+      return;
+    }
     this.#closed = true;
-    this.invalidate();
+    if (this.#started) {
+      this.#started.close();
+    } else {
+      void this.#service?.then(
+        (service) => service.close(),
+        () => {},
+      );
+    }
   }
 
   /**
-   * Reuses prepared project inputs or prepares only the requested sources if project preparation fails.
+   * Starts the checker service once and installs the current project inputs.
    *
-   * @param sources - Requested sources to use when no project is installed or preparation fails.
-   * @param assets - Declarations grouped by module ID for those sources.
-   * @param inputs - Overlays and ambient declarations for the requested sources.
-   * @returns The current checker program and source mappings. Successful project preparation is cached.
-   * @throws If the service is closed or the requested sources cannot be prepared.
+   * @returns The started service with an overlay that matches the current virtual files.
+   * @throws If the service is closed or the reactor cannot start.
    */
-  #prepare(
-    sources: readonly TypeFactSource[],
-    assets: ReadonlyMap<string, readonly NativeAssetRecord[]>,
-    inputs: SemanticInputs = {},
-  ): { program: ts.Program; mappings: CheckerSource[] } {
+  async #ready(): Promise<TsrsFactsService> {
     if (this.#closed) {
       throw new Error("Browser checker is closed");
     }
-
-    if (this.#prepared) {
-      return this.#prepared;
+    this.#service ??= this.#start();
+    let service: TsrsFactsService;
+    try {
+      service = await this.#service;
+    } catch (error) {
+      this.#service = undefined;
+      throw error;
     }
-    if (this.#installed) {
-      try {
-        this.#prepared = this.#program.prepare(
-          this.#installed.sources,
-          this.#installed.assets,
-          this.#installed.inputs,
-        );
-        return this.#prepared;
-      } catch {
-        // Unrelated invalid checker mappings must not reject a scoped query.
-      }
+    if (this.#closed) {
+      throw new Error("Browser checker is closed");
     }
-    return this.#program.prepare(sources, assets, inputs);
+    this.#sync(service);
+    return service;
   }
 
   /**
-   * Decodes current checker expressions and enforces finite declaration identities for probes.
+   * Loads and instantiates the reactor, then creates a checker service over the virtual files.
    *
-   * @param sources - Prepared sources with validated checker correspondences.
-   * @param assets - Native declarations keyed by compiler identity.
-   * @param inputs - Overlays and ambient declarations for this snapshot.
-   * @param available - Whether unavailable queries are recorded instead of thrown.
-   * @returns Facts grouped by compiler identity and original UTF-8 ranges that could not be verified.
-   * @throws If preparation fails, checker results conflict, or strict mode encounters unavailable facts.
+   * @returns A service whose API runs in the reactor.
+   * @throws If the selected tsconfig does not exist, or loading or instantiating the reactor fails.
    */
-  #collect(
-    sources: readonly TypeFactSource[],
-    assets: ReadonlyMap<string, readonly NativeAssetRecord[]>,
-    inputs: SemanticInputs | undefined,
-    available: boolean,
-  ): AvailableFacts {
-    if (this.#installed) {
-      const updated = withRequestedProbes(this.#installed.sources, sources);
-      if (updated !== this.#installed.sources) {
-        this.#installed = { ...this.#installed, sources: updated };
-        this.#prepared = undefined;
-      }
-    }
-    const prepared = this.#prepare(sources, assets, inputs);
-    const { program } = prepared;
-    const selected = new Set(sources.map((source) => source.resolverId));
-    const mappings = prepared.mappings.filter((mapping) => selected.has(mapping.source.resolverId));
-    const identities = new Map(mappings.flatMap((mapping) => [...mapping.identities]));
-    const checker = program.getTypeChecker();
-    const facts = new Map<string, NativeTypeFact[]>();
-    const unverified: UnverifiedRange[] = [];
-    const brands = new Map<string, NativeIdentity["kind"]>();
-    const producers: ts.Type[] = [];
-    for (const mapping of mappings) {
-      const file = program.getSourceFile(mapping.id);
-      if (!file) {
-        continue;
-      }
-      visit(file, (node) => {
-        const kind = mapping.producers.get(`${node.getStart(file)}:${node.end}`);
-        if (!kind) {
-          return;
-        }
-        producers.push(checker.getTypeAtLocation(node));
-        if (kind === "style") {
-          return;
-        }
-        const prefix = {
-          ref: "refIdentity",
-          keyframes: "keyframesIdentity",
-          viewTransition: "viewTransitionIdentity",
-          storedVariant: "storedVariantIdentity",
-        }[kind];
-        const property = checker
-          .getPropertiesOfType(checker.getTypeAtLocation(node))
-          .find((item) => item.name.startsWith(`__@${prefix}@`));
-        if (property) {
-          brands.set(property.name, kind);
-        }
-      });
-    }
-    /**
-     * Records an unverifiable use when partial facts are allowed.
-     *
-     * @param error - Failure with the original module identity and UTF-8 range, when available.
-     * @throws The supplied error when this collection requires complete facts.
-     */
-    const unavailable = (error: TypeFactsError) => {
-      if (!available) {
-        throw error;
-      }
-      unverified.push({
-        moduleId: error.moduleId,
-        start: error.start,
-        end: error.end,
-        reason: error.message,
-      });
+  async #start(): Promise<TsrsFactsService> {
+    const { root } = this.#options;
+    const project = this.#project();
+    const [module, { instantiateWasm, WasmTransport }, typescriptFS] = await Promise.all([
+      (this.#options.typescript ?? loadTypeScript)(),
+      // tsrs does not export its copy of this module. TypeScript publishes the same transport.
+      import("typescript/wasm"),
+      import("typescript/fs"),
+    ]);
+    const sentinels = new Map<unknown, unknown>([
+      [serverFS.useOS, typescriptFS.serverFS.useOS],
+      [serverFS.identity, typescriptFS.serverFS.identity],
+      [serverFS.fakeStat, typescriptFS.serverFS.fakeStat],
+      [serverFS.noop, typescriptFS.serverFS.noop],
+      [serverFS.error, typescriptFS.serverFS.error],
+    ]);
+    const instance = await instantiateWasm(module, {
+      stdout: () => {},
+    });
+    const host: CheckerHost = {
+      root,
+      project,
+      // The reactor's own filesystem holds only the standard libraries, so listings below virtual
+      // directories must come from the overlay.
+      listsOverlay: true,
+      normalize: (fileName) => fileName.replaceAll("\\", "/"),
+      exists: () => false,
+      start: (fs) =>
+        new API({
+          // The transport and the API come from different packages with the same protocol.
+          transport: new WasmTransport({
+            instance,
+            cwd: root,
+          }) as unknown as SyncTransport,
+          fs: translateSentinels(fs, sentinels),
+        }),
     };
-    for (const mapping of mappings) {
-      const file = program.getSourceFile(mapping.id);
-      if (!file) {
-        throw new Error(`Browser checker omitted ${mapping.id}`);
-      }
-      const diagnostic = [
-        ...program.getSyntacticDiagnostics(file),
-        ...program.getSemanticDiagnostics(file),
-      ].find(
-        (item) =>
-          !producerArgumentDiagnostic(item, file, mapping) &&
-          /stillwind\/v1:|StyleResult|StyleRef|StyleKeyframes|StyleViewTransition|StyleStoredVariant|__stillwindDeclarationIdentity|data-__stillwindStyleIdentity/.test(
-            ts.flattenDiagnosticMessageText(item.messageText, "\n"),
-          ),
-      );
-      if (diagnostic) {
-        const start = mapping.originalOffset(diagnostic.start ?? 0) ?? undefined;
-        const end =
-          mapping.originalOffset((diagnostic.start ?? 0) + (diagnostic.length ?? 0), true) ??
-          undefined;
-        unavailable(
-          new TypeFactsError(
-            mapping.source.moduleId,
-            start,
-            end,
-            "assignment",
-            `TS${diagnostic.code}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")} Preserve declaration candidates with an explicit union or a generic parameter.`,
-          ),
-        );
-      }
-      const matched = new Set<string>();
-      const values = facts.get(mapping.source.moduleId) ?? [];
-      visit(file, (node) => {
-        if (!ts.isExpression(node)) {
-          return;
-        }
-        const key = `${node.getStart(file)}:${node.end}`;
-        const probe = mapping.probes.get(key);
-        if (!probe) {
-          return;
-        }
-        matched.add(key);
-        const type = checker.getTypeAtLocation(node);
-        const decoded = decode(
-          checker,
-          type,
-          node,
-          identities,
-          brands,
-          producers,
-          probe.recognitionOnly ?? false,
-        );
-        if (
-          decoded.kind === "asset" ||
-          decoded.kind === "nonAsset" ||
-          (decoded.kind === "unbranded" && probe.recognitionOnly)
-        ) {
-          const value = decoded.kind === "asset" ? decoded.value : null;
-          const existing = values.find(
-            (item) => item.start === probe.start && item.end === probe.end,
-          );
-          if (existing && JSON.stringify(existing.value) !== JSON.stringify(value)) {
-            throw new TypeFactsError(
-              mapping.source.moduleId,
-              probe.start,
-              probe.end,
-              "checker",
-              "Ambiguous checker results for this original expression",
-            );
-          }
-          if (!existing) {
-            values.push({
-              ...probe,
-              value,
-            });
-          }
-        } else if (!probe.recognitionOnly) {
-          unavailable(
-            new TypeFactsError(
-              mapping.source.moduleId,
-              probe.start,
-              probe.end,
-              "identity",
-              unavailableIdentityMessage(decoded.kind === "unverified" && !!decoded.styleResult),
-            ),
-          );
-        }
-      });
-      for (const [key, probe] of mapping.probes) {
-        if (!matched.has(key)) {
-          unavailable(
-            new TypeFactsError(
-              mapping.source.moduleId,
-              probe.start,
-              probe.end,
-              "checker",
-              "Projected expression has no matching checker AST node",
-            ),
-          );
-        }
-      }
-      facts.set(mapping.source.moduleId, values);
+    const service = new TsrsFactsService(host);
+    this.#started = service;
+    return service;
+  }
+
+  /**
+   * Selects the TypeScript settings from the virtual files.
+   *
+   * @returns The selected or root tsconfig when it exists, or isolated defaults.
+   * @throws If an explicitly selected tsconfig does not exist.
+   */
+  #project(): TypeScriptProject {
+    const { root, files, tsconfig } = this.#options;
+    const configPath = path.resolve(root, tsconfig || "tsconfig.json");
+    if (tsconfig !== false && files.has(configPath)) {
+      return {
+        kind: "configured",
+        configPath,
+      };
+    }
+    if (typeof tsconfig === "string") {
+      throw new Error(`TypeScript configuration does not exist: ${configPath}`);
     }
     return {
-      facts,
-      unverified,
+      kind: "isolated",
     };
+  }
+
+  /**
+   * Places the virtual files under the overlays of one request.
+   *
+   * @param inputs - Request overlays and ambient declarations.
+   * @returns Inputs whose overlay holds every virtual file, replaced by the request overlays.
+   */
+  #inputs(inputs: SemanticInputs = {}): TypeFactsInputs {
+    return {
+      overlayFiles: new Map([...this.#options.files, ...(inputs.overlayFiles ?? [])]),
+      ambientDeclarations: inputs.ambientDeclarations,
+    };
+  }
+
+  /**
+   * Installs the project inputs again when the virtual files changed since the last installation.
+   *
+   * @param service - Started checker service.
+   */
+  #sync(service: TsrsFactsService): void {
+    if (!this.#installed) {
+      return;
+    }
+    const inputs = this.#inputs(this.#installed.inputs);
+    const files = inputs.overlayFiles!;
+    const previous = this.#installedFiles;
+    if (
+      previous &&
+      previous.size === files.size &&
+      [...files].every(([id, text]) => previous.get(id) === text)
+    ) {
+      return;
+    }
+    this.#installedFiles = files;
+    service.setProjectSources(this.#installed.sources, this.#installed.assets, inputs);
   }
 }

@@ -45,6 +45,7 @@
     "@stillwind/host": "workspace:*",
     "@stillwind/language-server": "workspace:*",
     "@stillwind/native": "workspace:*",
+    "@typescript/typescript-wasip1-wasm": "catalog:",
     "pathe": "catalog:",
     "vscode-languageclient": "^12.0.0",
     "vscode-languageserver": "^11.0.2"

@@ -1,18 +1,14 @@
-import { existsSync } from "node:fs";
-import path from "node:path";
-
 import type { NativeAssetRecord as AssetRecord } from "@stillwind/native";
+import * as path from "pathe";
 import type { Node, SourceFile } from "tsrs/ast";
 import { isExpression } from "tsrs/ast/is";
-import { serverFS } from "tsrs/fs";
-import { API, Snapshot, type Checker, type Diagnostic, type Type } from "tsrs/sync";
+import { serverFS, type FileSystemCallbacks, type FileSystemEntries } from "tsrs/fs";
+import type { API, Checker, Diagnostic, Snapshot, Type } from "tsrs/sync";
 
 import type { TypeFactSource } from "../backend.ts";
 import type { TypePropertyCache } from "./decoder.ts";
 import { visit } from "./facts.ts";
-import { withHiddenSpawnWindows } from "./hidden-spawn.ts";
 import {
-  normalize,
   prepareProject,
   type CheckerSourceCache,
   type PreparedProject,
@@ -20,6 +16,40 @@ import {
   type TypeFactsInputs,
   type TypeScriptProject,
 } from "./project.ts";
+
+/**
+ * Supplies the operations of a checker that depend on where the checker API runs: a Node child
+ * process over the real filesystem, or a WebAssembly reactor over virtual files.
+ */
+export interface CheckerHost extends TypeFactsEnvironment {
+  /**
+   * True answers directory listings below overlay directories from the overlay alone. False passes
+   * every listing to the server's filesystem, which then omits overlay files that do not exist there.
+   */
+  readonly listsOverlay: boolean;
+  /**
+   * Converts a checker filename to the key of the virtual overlay.
+   *
+   * @param fileName - Absolute filename from the checker or from prepared sources.
+   * @returns The key under which the overlay stores the file. Equal files must produce equal keys.
+   */
+  normalize(fileName: string): string;
+  /**
+   * Tests whether the server's filesystem has a file outside the overlay.
+   *
+   * @param fileName - Normalized filename that enters or leaves the overlay.
+   * @returns True reports the file as changed instead of created or deleted.
+   */
+  exists(fileName: string): boolean;
+  /**
+   * Starts a checker API.
+   *
+   * @param fs - Callbacks that read the overlay. Pass them to the API unchanged.
+   * @returns A new API whose working directory is `root`.
+   * @throws If the API cannot start.
+   */
+  start(fs: FileSystemCallbacks): API;
+}
 
 /**
  * Cumulative checker lifecycle and filesystem counters for one service. They include recovery
@@ -47,10 +77,10 @@ export interface TypeScriptFactsStats {
 }
 
 /**
- * Owns the Node checker process, snapshots, and answers cached within each snapshot.
+ * Owns a checker API, its snapshots, and answers cached within each snapshot.
  * The analysis service serializes calls and closes the checker after pending work finishes.
  */
-export class NodeChecker {
+export class TsrsChecker {
   /** Property answers for the current snapshot. Cleared before replacing that snapshot. */
   readonly properties: TypePropertyCache = {
     named: new Map(),
@@ -82,11 +112,11 @@ export class NodeChecker {
     diskReadRequests: 0,
   };
 
+  /** Environment that starts the API and answers reads outside the overlay. */
+  readonly #host: CheckerHost;
+
   /** Copy of the selected TypeScript settings, fixed for this service's lifetime. */
   readonly #project: TypeScriptProject;
-
-  /** Filesystem root supplied as the checker API working directory. */
-  readonly #projectRoot: string;
 
   /**
    * Absolute filename of the in-memory `.stillwind-tsconfig.json`. The service does not write it to
@@ -113,15 +143,25 @@ export class NodeChecker {
   /**
    * Starts a checker API for a project root without creating its first snapshot.
    *
-   * @param environment - Absolute filesystem root and selected TypeScript settings. The checker
-   * copies these settings and uses them for its lifetime. Create a new checker to change them.
+   * @param host - Environment of the checker. The checker copies its project settings and uses
+   * them for its lifetime. Create a new checker to change them.
    * @throws If the checker API cannot start.
    */
-  constructor(environment: TypeFactsEnvironment) {
-    this.#project = { ...environment.project };
-    this.#projectRoot = environment.root;
-    this.#shadowTsconfigPath = path.join(environment.root, ".stillwind-tsconfig.json");
+  constructor(host: CheckerHost) {
+    this.#host = host;
+    this.#project = { ...host.project };
+    this.#shadowTsconfigPath = path.join(host.root, ".stillwind-tsconfig.json");
     this.#api = this.#startApi();
+  }
+
+  /**
+   * Converts a filename to its overlay key.
+   *
+   * @param fileName - Absolute filename from the checker or from prepared sources.
+   * @returns The key that the host assigns to the file.
+   */
+  normalize(fileName: string): string {
+    return this.#host.normalize(fileName);
   }
 
   /**
@@ -143,6 +183,7 @@ export class NodeChecker {
     return prepareProject(
       sources,
       assets,
+      (fileName) => this.#host.normalize(fileName),
       this.#shadowTsconfigPath,
       this.#project,
       inputs,
@@ -212,7 +253,7 @@ export class NodeChecker {
     const previousDirs = this.#virtualDirs;
     this.#virtualFiles = new Map(
       [...(inputs.overlayFiles ?? []), ...(inputs.ambientDeclarations ?? [])].map(
-        ([name, text]) => [normalize(name), text],
+        ([name, text]) => [this.#host.normalize(name), text],
       ),
     );
     this.#virtualDirs = virtualDirectories(this.#virtualFiles.keys());
@@ -235,42 +276,70 @@ export class NodeChecker {
    */
   #startApi(): API {
     this.stats.starts += 1;
-    return withHiddenSpawnWindows(
-      () =>
-        new API({
-          cwd: this.#projectRoot,
-          collectTiming: true,
-          fs: {
-            directoryExists: (directoryName) => {
-              const dir = normalize(directoryName).replace(/\/$/, "");
-              return this.#virtualDirs.has(dir) ? true : serverFS.useOS;
-            },
-            fileExists: (fileName) => {
-              this.dependencies.add(fileName);
-              return this.#virtualFiles.has(normalize(fileName)) ? true : serverFS.useOS;
-            },
-            getAccessibleEntries: serverFS.useOS,
-            readFile: (fileName) => {
-              const overlay = this.#virtualFiles.get(normalize(fileName));
-              if (overlay === undefined) {
-                this.dependencies.add(fileName);
-                this.stats.diskReadRequests += 1;
-                return serverFS.useOS;
-              }
-              this.stats.overlayReads += 1;
-              return overlay;
-            },
-            // Overlay files may not exist on disk, so the operating system cannot resolve or
-            // stat them.
-            realpath: (fileName) =>
-              this.#virtualFiles.has(normalize(fileName)) ? serverFS.identity : serverFS.useOS,
-            stat: (fileName) =>
-              this.#virtualFiles.has(normalize(fileName)) ? serverFS.fakeStat : serverFS.useOS,
-            writeFile: serverFS.noop,
-            removeFile: serverFS.noop,
-          },
-        }),
-    );
+    const normalize = (fileName: string) => this.#host.normalize(fileName);
+    return this.#host.start({
+      directoryExists: (directoryName) => {
+        const dir = normalize(directoryName).replace(/\/$/, "");
+        return this.#virtualDirs.has(dir) ? true : serverFS.useOS;
+      },
+      fileExists: (fileName) => {
+        this.dependencies.add(fileName);
+        return this.#virtualFiles.has(normalize(fileName)) ? true : serverFS.useOS;
+      },
+      getAccessibleEntries: this.#host.listsOverlay
+        ? (directoryName) => this.#overlayEntries(normalize(directoryName).replace(/\/$/, ""))
+        : serverFS.useOS,
+      readFile: (fileName) => {
+        const overlay = this.#virtualFiles.get(normalize(fileName));
+        if (overlay === undefined) {
+          this.dependencies.add(fileName);
+          this.stats.diskReadRequests += 1;
+          return serverFS.useOS;
+        }
+        this.stats.overlayReads += 1;
+        return overlay;
+      },
+      // Overlay files may not exist on disk, so the operating system cannot resolve or
+      // stat them.
+      realpath: (fileName) =>
+        this.#virtualFiles.has(normalize(fileName)) ? serverFS.identity : serverFS.useOS,
+      stat: (fileName) =>
+        this.#virtualFiles.has(normalize(fileName)) ? serverFS.fakeStat : serverFS.useOS,
+      writeFile: serverFS.noop,
+      removeFile: serverFS.noop,
+    });
+  }
+
+  /**
+   * Lists the overlay entries directly below a directory.
+   *
+   * @param directory - Normalized directory without a trailing slash.
+   * @returns Overlay files and directories below `directory`, or a server read when the overlay
+   * has no entries there.
+   */
+  #overlayEntries(directory: string): FileSystemEntries | typeof serverFS.useOS {
+    if (!this.#virtualDirs.has(directory)) {
+      return serverFS.useOS;
+    }
+    const files = new Set<string>();
+    const directories = new Set<string>();
+    const prefix = directory + "/";
+    for (const name of this.#virtualFiles.keys()) {
+      if (name.startsWith(prefix)) {
+        const rest = name.slice(prefix.length);
+        const slash = rest.indexOf("/");
+        if (slash < 0) {
+          files.add(rest);
+        } else {
+          directories.add(rest.slice(0, slash));
+        }
+      }
+    }
+    return {
+      files: [...files],
+      directories: [...directories],
+      symlinks: undefined,
+    };
   }
 
   /**
@@ -318,14 +387,14 @@ export class NodeChecker {
     const deleted: string[] = [];
     for (const [fileName, contents] of prepared.virtualFiles) {
       if (!this.#virtualFiles.has(fileName)) {
-        (existsSync(fileName) ? changed : created).push(fileName);
+        (this.#host.exists(fileName) ? changed : created).push(fileName);
       } else if (this.#virtualFiles.get(fileName) !== contents) {
         changed.push(fileName);
       }
     }
     for (const fileName of this.#virtualFiles.keys()) {
       if (!prepared.virtualFiles.has(fileName)) {
-        (existsSync(fileName) ? changed : deleted).push(fileName);
+        (this.#host.exists(fileName) ? changed : deleted).push(fileName);
       }
     }
     this.#virtualFiles = prepared.virtualFiles;
@@ -366,7 +435,7 @@ export class NodeChecker {
   }
 
   /**
-   * Releases the checker process and all objects owned by its snapshot.
+   * Releases the checker API and all objects owned by its snapshot.
    */
   close(): void {
     this.#disposeApi();

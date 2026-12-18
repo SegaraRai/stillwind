@@ -1,6 +1,7 @@
 //! Syntax trees and bindings that the host's editor features read.
 
 use napi_derive::napi;
+
 use stillwind_ir::ScriptSyntax;
 
 use crate::source_input::NativeScriptSyntax;
