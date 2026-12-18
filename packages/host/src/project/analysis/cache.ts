@@ -427,7 +427,7 @@ function toolStamps(): Promise<Record<string, FileStamp>> {
           for (const converter of [
             "svelte2tsx",
             "svelte",
-            "@vue/language-core",
+            "@vue/content-mapper",
             "@astrojs/astro2tsx",
           ]) {
             try {

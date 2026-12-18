@@ -13,8 +13,6 @@
     "@stillwind/cli": "workspace:*",
     "@types/node": "catalog:",
     "@vitest/ui": "catalog:",
-    "@volar/typescript": "^2.4.31",
-    "@vue/language-core": "^3.3.14",
     "emnapi": "^2.0.0-beta.5",
     "stillwind": "workspace:*",
     "typescript": "catalog:",

@@ -7,6 +7,7 @@
     "jsx": "react-jsx",
     "skipLibCheck": true
   },
+  "contentMappers": [{ "package": "@astrojs/ts-content-mapper", "extensions": [".astro"] }],
   "include": [".astro/types.d.ts", "src", "build", "*.ts"],
   "exclude": ["dist"]
 }

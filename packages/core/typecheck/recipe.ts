@@ -149,15 +149,15 @@ react.recipe({
   // @ts-expect-error recipe inputs require recognized rule keys.
   unknown: "ready",
 });
-// @ts-expect-error Custom properties cannot occur under CSS variants.
 react.recipe({
   "hover:": {
+    // @ts-expect-error Custom properties cannot occur under CSS variants.
     "--tone": "red",
   },
 });
-// @ts-expect-error Empty rule groups also exclude custom properties.
 react.recipe({
   "": {
+    // @ts-expect-error Empty rule groups also exclude custom properties.
     "--tone": "red",
   },
 });
@@ -235,8 +235,8 @@ export type InferredSlotSelection = Assert<
 
 // @ts-expect-error Unknown slot.
 void card().missing;
-// @ts-expect-error Compound slots list declared slots only.
 react.recipe(null, {
+  // @ts-expect-error Compound slots list declared slots only.
   slots: { icon: "size-4" },
   compoundSlots: [
     {

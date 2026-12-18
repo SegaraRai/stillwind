@@ -52,15 +52,16 @@ These packages are optional peer dependencies, so package managers do not
 install them automatically. Install the packages for each component format that
 the application uses:
 
-| Format | Packages                                                       |
-| ------ | -------------------------------------------------------------- |
-| Vue    | `@vue/compiler-dom`, `@vue/compiler-sfc`, `@vue/language-core` |
-| Svelte | `svelte`, `svelte2tsx`                                         |
-| Astro  | `@astrojs/astro2tsx`                                           |
+| Format | Packages                                                        |
+| ------ | --------------------------------------------------------------- |
+| Vue    | `@vue/compiler-dom`, `@vue/compiler-sfc`, `@vue/content-mapper` |
+| Svelte | `svelte`, `svelte2tsx`                                          |
+| Astro  | `@astrojs/astro2tsx`                                            |
 
-For example, a Svelte application installs `svelte2tsx` as a development
-dependency. If a package is missing, the build fails with an error such as
-`Cannot find package 'svelte2tsx'`.
+For example, a Svelte application installs `svelte2tsx` 0.7.64 or later as a
+development dependency. A Vue application installs `@vue/content-mapper`
+4.0.0-alpha.13, the exact version that Stillwind supports. If a package is missing,
+the build fails with an error such as `Cannot find package 'svelte2tsx'`.
 
 ### Alpine
 

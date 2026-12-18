@@ -28,11 +28,15 @@ export async function prepareSource(input: ProjectInput): Promise<PreparedSource
       break;
 
     case "svelte":
-      projection = (await import("./svelte.ts")).convert(document.code, input.projectionFileName);
+      projection = await (
+        await import("./svelte.ts")
+      ).convert(document.code, input.projectionFileName);
       break;
 
     case "vue":
-      projection = (await import("./vue.ts")).convert(document.code, input.projectionFileName);
+      projection = await (
+        await import("./vue.ts")
+      ).convert(document.code, input.projectionFileName);
       break;
 
     case "script":

@@ -45,10 +45,13 @@ catalogs:
     playwright: ^1.65.1
     rolldown: ^1.3.4
     tailwindcss: 4.3.5
-    typescript: ^6.0.3
+    typescript: ^7.1.2
     vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
     vite-plus: 1.10.0
     vitest: 5.1.2
+  # Framework fixtures whose framework packages require the TypeScript 6 API.
+  typescript6:
+    typescript: ^6.0.3
 
 overrides:
   # The browser loader and wasm-runtime plugins require the same emnapi API.
@@ -57,8 +60,6 @@ overrides:
   # Rsbuild and the integration's direct Rspack must resolve one Rspack instance.
   # The integration's Rspack takes its @swc/helpers peer from the version that Next pins.
   "@rsbuild/core>@swc/helpers": 0.5.23
-  # Vue's language plugin and its TypeScript augmentation share one Volar version.
-  "@vue/language-core@3.3.14>@volar/language-core": 2.4.31
   "@vitest/ui": "catalog:"
   vite@*: "catalog:"
   vitest@*: "catalog:"
@@ -167,3 +168,28 @@ versioning:
     - "@stillwind-internal/tools-tailwind-compat"
     - "@stillwind-internal/tools-webref"
     - "@stillwind-internal/tools-workspace"
+
+minimumReleaseAgeExclude:
+  - "@typescript/typescript-aix-ppc64@7.1.2"
+  - "@typescript/typescript-android-arm64@7.1.2"
+  - "@typescript/typescript-darwin-arm64@7.1.2"
+  - "@typescript/typescript-darwin-x64@7.1.2"
+  - "@typescript/typescript-freebsd-arm64@7.1.2"
+  - "@typescript/typescript-freebsd-x64@7.1.2"
+  - "@typescript/typescript-linux-arm64@7.1.2"
+  - "@typescript/typescript-linux-arm@7.1.2"
+  - "@typescript/typescript-linux-loong64@7.1.2"
+  - "@typescript/typescript-linux-mips64el@7.1.2"
+  - "@typescript/typescript-linux-ppc64@7.1.2"
+  - "@typescript/typescript-linux-riscv64@7.1.2"
+  - "@typescript/typescript-linux-s390x@7.1.2"
+  - "@typescript/typescript-linux-x64@7.1.2"
+  - "@typescript/typescript-netbsd-arm64@7.1.2"
+  - "@typescript/typescript-netbsd-x64@7.1.2"
+  - "@typescript/typescript-openbsd-arm64@7.1.2"
+  - "@typescript/typescript-openbsd-x64@7.1.2"
+  - "@typescript/typescript-sunos-x64@7.1.2"
+  - "@typescript/typescript-win32-arm64@7.1.2"
+  - "@typescript/typescript-win32-x64@7.1.2"
+  - typescript@7.1.2
+  - svelte2tsx@0.7.67

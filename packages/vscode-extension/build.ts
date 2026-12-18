@@ -123,13 +123,6 @@ if (process.argv.includes("--package-web") || process.argv.includes("--package-d
         copied,
       );
     }
-    // svelte2tsx imports `typescript` as a peer and needs the JavaScript API of TypeScript 6.
-    await copyDependencies(
-      path.dirname(typescriptLibrary),
-      path.join(stage, "dist/node"),
-      "typescript",
-      copied,
-    );
     // Some copied dependencies have no license files, so the desktop package lists
     // the npm packages among them as well. Workspace packages are covered by LICENSE.
     const installed = [...copied.values()].filter((directory) =>

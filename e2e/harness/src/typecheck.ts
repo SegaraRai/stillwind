@@ -1,6 +1,6 @@
 import { access } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 import { startNode } from "./process.ts";
 
@@ -29,7 +29,8 @@ try {
   }
 }
 
-const compiler = require.resolve("typescript/bin/tsc");
+// TypeScript 7 does not export `bin/tsc`, so the path starts at its package manifest.
+const compiler = join(dirname(require.resolve("typescript/package.json")), "bin/tsc");
 await run([compiler, "--noEmit", "--project", config]);
 
 for (const language of ["preact", "solid"]) {

@@ -1,4 +1,4 @@
-//! Vue adapter policy and its Volar projection rewrite.
+//! Vue adapter policy and its content mapper projection rewrite.
 //!
 //! Vue SFC sources reach the analyzer through a converter, so the policy has to tell
 //! synthetic wrappers apart from user code. The frontend validates these candidates
@@ -20,29 +20,22 @@ pub(super) const SPEC: FrameworkSpec = FrameworkSpec {
     normalize,
 };
 
-/// Recognizes the wrappers Volar adds to a compiled SFC script.
+/// Recognizes the wrappers that `@vue/content-mapper` adds to a compiled SFC script.
 ///
 /// The frontend must validate source correspondence before applying the decision.
 fn normalize(expression: ProjectionExpression<'_>) -> ProjectionDecision {
     match expression {
         ProjectionExpression::SyntheticTypeAlias {
-            name: "__VLS_SetupExposed" | "__VLS_Bindings",
+            name: "__VLS_Scope",
             definition,
-        } if definition.starts_with("import('vue').ShallowUnwrapRef<{")
-            || definition.starts_with("__VLS_ProxyRefs<{") =>
+        } if definition.starts_with(
+            "typeof __VLS_ctx & __VLS_helpers.__VLS_Globals & import('vue').ShallowUnwrapRef<{",
+        ) =>
         {
             ProjectionDecision::IgnoreReferences
         }
-        ProjectionExpression::SyntheticReferenceList {
-            preceding_line: "// @ts-ignore",
-        }
-        | ProjectionExpression::SyntheticReturn {
-            binding: "__VLS_self",
-            method: "setup",
-            mirrored_bindings: true,
-        } => ProjectionDecision::IgnoreReferences,
         ProjectionExpression::Member {
-            receiver: "__VLS_ctx" | "__VLS_dollars",
+            receiver: "__VLS_ctx",
             whole,
             property,
             optional: false,
@@ -76,28 +69,31 @@ fn normalize(expression: ProjectionExpression<'_>) -> ProjectionDecision {
             retained: value,
             checker: Some(value),
         },
-        // Volar copies the props of a component element into a constructor call for
-        // type inference, and maps only the later copy to the template.
+        // The code generator copies the props of a component element into a name list and
+        // a constructor call for type inference, and maps only the props of the element.
         ProjectionExpression::Call {
-            callee, witness, ..
-        } if callee.starts_with("__VLS_asFunctionalComponent") && witness.starts_with(", new ") => {
+            callee: "__VLS_helpers.ftNames",
+            ..
+        } => ProjectionDecision::IgnoreReferences,
+        ProjectionExpression::Construction { callee }
+            if callee.starts_with("(null! as __VLS_helpers.__VLS_Constructable<")
+                || callee.starts_with("(/** @type {__VLS_helpers.__VLS_Constructable<") =>
+        {
             ProjectionDecision::IgnoreReferences
         }
+        // The template reads each setup binding through `unwrap`, which returns the unwrapped
+        // value as the only element of a tuple.
         ProjectionExpression::Call {
-            callee,
+            callee: "__VLS_helpers.unwrap",
             whole,
             value,
             witness:
-                ", {} as import('vue').Ref<unknown>)"
-                | ", /** @type {import('vue').Ref<unknown>} */ ({}))",
-        } => match callee {
-            "__VLS_unwrap" => ProjectionDecision::Keep {
-                whole,
-                retained: value,
-                checker: Some(whole),
-            },
-            "__VLS_withDotValue" => ProjectionDecision::IgnoreReferences,
-            _ => ProjectionDecision::Preserve,
+                ", null! as import('vue').Ref<unknown>)[0]"
+                | ", /** @type {import('vue').Ref<unknown>} */ (/** @type {any} */ (null)))[0]",
+        } => ProjectionDecision::Keep {
+            whole,
+            retained: value,
+            checker: Some(whole),
         },
         ProjectionExpression::ConstructorOperand { whole, operand } => ProjectionDecision::Keep {
             whole,

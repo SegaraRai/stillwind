@@ -116,7 +116,7 @@
     "@rspack/core": "^2.3.4",
     "@stillwind-internal/tools-fixture-css": "workspace:*",
     "@stillwind-internal/tools-workspace": "workspace:*",
-    "@sveltejs/kit": "^3.4.1",
+    "@sveltejs/kit": "^3.5.2",
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@swc/core": "^1.16.22",
     "@types/node": "catalog:",

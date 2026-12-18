@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { __unstable__loadDesignSystem as load } from "tailwindcss";
-import ts from "typescript";
+import { parseAst } from "vite-plus";
 
 const require = createRequire(import.meta.url);
 const root = resolve(import.meta.dirname, "../..");
@@ -29,18 +29,37 @@ const system = await load(readFileSync(require.resolve("tailwindcss/theme.css"),
 
 // The published package bundles this internal table without exporting it.
 const entry = require.resolve("tailwindcss");
-const source = ts.createSourceFile(entry, readFileSync(entry, "utf8"), ts.ScriptTarget.Latest);
+const program = parseAst(readFileSync(entry, "utf8"));
 const tables: string[][] = [];
-function visit(node: ts.Node): void {
-  if (ts.isArrayLiteralExpression(node) && node.elements.every(ts.isStringLiteral)) {
-    const values = node.elements.filter(ts.isStringLiteral).map((element) => element.text);
-    if (values.includes("--tw-container-component") && values.includes("container-type")) {
+interface SyntaxValue {
+  type?: unknown;
+  value?: unknown;
+  elements?: unknown;
+}
+function stringLiteral(value: unknown): string | undefined {
+  const node = value as SyntaxValue | null;
+  return node?.type === "Literal" && typeof node.value === "string" ? node.value : undefined;
+}
+function visit(value: unknown): void {
+  if (typeof value !== "object" || value === null) {
+    return;
+  }
+  const node = value as SyntaxValue;
+  if (node.type === "ArrayExpression" && Array.isArray(node.elements)) {
+    const values = node.elements.map(stringLiteral);
+    if (
+      values.every((item): item is string => item !== undefined) &&
+      values.includes("--tw-container-component") &&
+      values.includes("container-type")
+    ) {
       tables.push(values);
     }
   }
-  ts.forEachChild(node, visit);
+  for (const child of Object.values(value)) {
+    visit(child);
+  }
 }
-visit(source);
+visit(program);
 if (tables.length !== 1) {
   throw new Error("Cannot uniquely extract Tailwind's property-order table");
 }

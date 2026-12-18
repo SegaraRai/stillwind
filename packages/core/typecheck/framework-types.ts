@@ -52,8 +52,8 @@ function variantWrapperTypes(active: boolean) {
   vue({
     "aria-busy:": active && "opacity-60",
   });
-  // @ts-expect-error Raw CSS selectors are not variant wrappers.
   react({
+    // @ts-expect-error Raw CSS selectors are not variant wrappers.
     "&:hover": "text-red",
   });
 }

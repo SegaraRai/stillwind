@@ -23,7 +23,7 @@ import {
   type LintRule,
   type StillwindConfig,
 } from "stillwind/config";
-import ts from "typescript";
+import { transformWithOxc } from "vite-plus";
 
 import { referenceCompiler } from "../../../lib/docs/reference/compiler";
 
@@ -272,12 +272,7 @@ async function evaluate(source: string) {
       JSON.stringify(pathToFileURL(require.resolve(specifier)).href),
     );
   }
-  const executable = ts.transpileModule(source, {
-    compilerOptions: {
-      target: ts.ScriptTarget.ESNext,
-      module: ts.ModuleKind.ESNext,
-    },
-  }).outputText;
+  const executable = (await transformWithOxc(source, "stillwind.config.ts")).code;
   const url = `data:text/javascript;base64,${Buffer.from(executable).toString("base64")}`;
   const module = await import(/* @vite-ignore */ url);
   return module.default;

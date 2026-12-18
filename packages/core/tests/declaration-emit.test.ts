@@ -1,8 +1,15 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import path from "node:path";
+import { promisify } from "node:util";
 
-import ts from "typescript";
 import { expect, test } from "vite-plus/test";
+
+const tsc = path.join(
+  path.dirname(createRequire(import.meta.url).resolve("typescript/package.json")),
+  "bin/tsc",
+);
 
 const frameworks = [
   "alpine",
@@ -37,30 +44,39 @@ test("declaration emit names exported style() results through the framework entr
         return [framework, file] as const;
       }),
     );
-    const declarations = new Map<string, string>();
-    const program = ts.createProgram(
-      files.map(([, file]) => file),
-      {
-        declaration: true,
-        emitDeclarationOnly: true,
-        module: ts.ModuleKind.NodeNext,
-        moduleResolution: ts.ModuleResolutionKind.NodeNext,
-        rootDir: root,
-        skipLibCheck: true,
-        strict: true,
-        target: ts.ScriptTarget.ES2024,
-        types: [],
-      },
+    const outDir = path.join(root, "out");
+    await writeFile(
+      path.join(root, "tsconfig.json"),
+      JSON.stringify({
+        compilerOptions: {
+          declaration: true,
+          emitDeclarationOnly: true,
+          module: "nodenext",
+          moduleResolution: "nodenext",
+          outDir,
+          rootDir: root,
+          skipLibCheck: true,
+          strict: true,
+          target: "es2024",
+          types: [],
+        },
+        files: files.map(([, file]) => file),
+      }),
     );
-    const result = program.emit(undefined, (name, text) => declarations.set(name, text));
-    const diagnostics = [...ts.getPreEmitDiagnostics(program), ...result.diagnostics].map(
-      (diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"),
-    );
-    expect(diagnostics).toEqual([]);
+    const result = await promisify(execFile)(
+      process.execPath,
+      [tsc, "--project", root, "--pretty", "false"],
+      { cwd: root },
+    ).catch((error: { stdout?: string; message: string }) => ({
+      stdout: error.stdout || error.message,
+    }));
+    expect(result.stdout).toBe("");
 
     for (const [framework, file] of files) {
-      const declaration = declarations.get(file.replace(/\.ts$/, ".d.ts").replaceAll("\\", "/"));
-      expect(declaration).toBeDefined();
+      const declaration = await readFile(
+        path.join(outDir, `${path.basename(file, ".ts")}.d.ts`),
+        "utf8",
+      );
       for (const name of ["base", "composed"]) {
         expect(declaration).toMatch(
           new RegExp(`const ${name}: import\\("stillwind/${framework}"[^)]*\\)\\.StyleResultOf<`),

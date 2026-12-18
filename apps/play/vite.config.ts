@@ -117,7 +117,7 @@ export default defineConfig({
         },
       },
       typecheck: {
-        command: "astro check --noSync",
+        command: "tsc --noEmit --runExternalCode",
         cache: astroCache,
         dependsOn: [
           "@stillwind/host#build",

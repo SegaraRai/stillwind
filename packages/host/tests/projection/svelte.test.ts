@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vite-plus/test"
 import { TypeScriptFactsService } from "../../src/semantics/index.ts";
 
 const projectionRequire = createRequire(import.meta.resolve("@stillwind/projection/package.json"));
-const converterPath = projectionRequire.resolve("svelte2tsx");
+const converterPath = projectionRequire.resolve("svelte2tsx/tsgo");
 const root = path.resolve(import.meta.dirname, "../../../integration/testss");
 const filename = path.join(root, "Projection.svelte");
 const macroImport = "import {style} from 'stillwind/svelte';";
@@ -80,10 +80,11 @@ const expressionCases = [
   },
 ];
 
-for (const version of ["0.7.56", "0.7.61"]) {
+for (const version of ["0.7.64"]) {
   describe(`Svelte svelte2tsx ${version}`, () => {
     const alias = `svelte2tsx-${version.replaceAll(".", "-")}`;
-    const convert = vi.fn(projectionRequire(alias).svelte2tsx);
+    const converter = projectionRequire(`${alias}/tsgo`);
+    const convert = vi.fn(converter.svelte2tsx);
     let prepare: typeof prepareSource;
     let facts: TypeScriptFactsService;
     const checkerTypes = [
@@ -93,7 +94,10 @@ for (const version of ["0.7.56", "0.7.61"]) {
 
     beforeAll(async () => {
       vi.resetModules();
-      vi.doMock(converterPath, () => ({ svelte2tsx: convert }));
+      vi.doMock(converterPath, () => ({
+        createTsgoFacade: converter.createTsgoFacade,
+        svelte2tsx: convert,
+      }));
       ({ prepareSource: prepare } = await import("@stillwind/projection"));
       facts = new TypeScriptFactsService({
         root,

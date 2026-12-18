@@ -1,10 +1,18 @@
 import { parse, type AST } from "svelte/compiler";
-import { svelte2tsx, type SvelteCompiledToTsx } from "svelte2tsx";
-import ts from "typescript-6";
+import {
+  createTsgoFacade,
+  svelte2tsx,
+  type SvelteCompiledToTsx,
+  type TsgoFacade,
+} from "svelte2tsx/tsgo";
 
 import { originalRange, PreparationError, type ScriptRegion } from "../preparation.ts";
 import type { SourceProjection } from "../protocol.ts";
 import { converterIdentity, sourceMapV3, sourceRegions } from "./common.ts";
+import { typescriptDirectory, withHiddenSpawnWindows } from "./typescript.ts";
+
+/** TypeScript 7 facade that all conversions share, created on the first conversion. */
+let facade: Promise<TsgoFacade> | undefined;
 
 /**
  * Converts a Svelte component to TypeScript and records the original scopes for compiler edits.
@@ -16,9 +24,10 @@ import { converterIdentity, sourceMapV3, sourceRegions } from "./common.ts";
  * that script exists. Components without either script have no editable template ranges.
  * @throws {PreparationError} If the compiler reports a recognized syntax error, script coordinates
  * are missing or invalid, or the projection map cannot be used.
- * @throws If converter metadata cannot be loaded or conversion otherwise fails.
+ * @throws If converter metadata cannot be loaded, TypeScript 7 cannot start, or conversion
+ * otherwise fails.
  */
-export function convert(source: string, filename: string): SourceProjection {
+export async function convert(source: string, filename: string): Promise<SourceProjection> {
   const options = {
     isTsFile: true,
     emitOnTemplateError: false,
@@ -26,7 +35,7 @@ export function convert(source: string, filename: string): SourceProjection {
   const converter = converterIdentity("svelte2tsx", {
     ...options,
     svelte: converterIdentity("svelte", {}).version,
-    typescript: ts.version,
+    typescript: converterIdentity("tsrs", {}).version,
   });
 
   let ast: AST.Root;
@@ -36,10 +45,18 @@ export function convert(source: string, filename: string): SourceProjection {
       modern: true,
       filename,
     });
-    result = svelte2tsx(source, {
-      ...options,
-      filename,
+    facade ??= createTsgoFacade({ typescript: typescriptDirectory }).catch((error: unknown) => {
+      facade = undefined;
+      throw error;
     });
+    const typescript = await facade;
+    result = await withHiddenSpawnWindows(() =>
+      svelte2tsx(source, {
+        ...options,
+        filename,
+        typescript,
+      }),
+    );
   } catch (error) {
     if (!(error instanceof Error) || error.name !== "CompileError" || !("code" in error)) {
       throw error;

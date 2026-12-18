@@ -42,6 +42,32 @@ it to the `primary` tier.
 Sources: [checker](../packages/host/src/semantics/node/checker.ts),
 [Fresh fixture](../e2e/frameworks/fresh2-vite7-preact10/fixture.ts).
 
+## Remaining TypeScript 6 users
+
+The host still parses and binds editor sources with TypeScript 6. TypeScript 7 has
+no in-process JavaScript parser or binder, so these synchronous features cannot
+switch to it without a different design:
+
+- `editor/sort.ts` and `editor/source/` parse source files with
+  `createSourceFile` and resolve symbols and assignments with a binder program.
+- `semantics/checker-source.ts` parses checker buffers and scans tokens.
+- The browser host (`semantics/browser/`) runs a TypeScript 6 language service,
+  because the WebAssembly builds of TypeScript 7 and tsrs are experimental or have
+  no API server.
+
+Move the editor parsing and binding to Oxc in Rust, or to a TypeScript 7 process,
+and decide how the browser host obtains type facts. Keep the observable editor
+behavior that the language-server tests cover. The `rsbuild2-svelte5`,
+`astro7-react19-svelte5-vue3`, and `next16-react19` fixtures stay on TypeScript 6
+while `svelte-preprocess` and `@astrojs/svelte` accept only TypeScript 6 or earlier,
+and while Next.js requires the TypeScript 6 API unless it type-checks through the
+TypeScript CLI.
+
+Sources: [editor sources](../packages/host/src/editor/source/),
+[checker source](../packages/host/src/semantics/checker-source.ts),
+[browser host](../packages/host/src/semantics/browser/),
+[TypeScript 6 catalog](../pnpm-workspace.yaml).
+
 ## Conditional utility completions
 
 Utility strings in `style()` conjunctions, such as `style(enabled && "opacity-50")`,

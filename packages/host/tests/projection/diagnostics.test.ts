@@ -63,7 +63,7 @@ for (const { format, broken, code, converter } of [
     format: "vue",
     broken: "<template><div></template>",
     code: "SW10002",
-    converter: "@vue/language-core",
+    converter: "@vue/content-mapper",
   },
   {
     format: "svelte",

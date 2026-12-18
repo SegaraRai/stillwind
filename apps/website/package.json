@@ -13,7 +13,7 @@
     "sugar-high": "^2.7.0"
   },
   "devDependencies": {
-    "@astrojs/check": "^0.9.12",
+    "@astrojs/ts-content-mapper": "^0.2.1",
     "@emnapi/runtime": "^1.11.3",
     "@iconify-json/lucide": "^1.2.161",
     "@iconify-json/simple-icons": "^1.2.104",

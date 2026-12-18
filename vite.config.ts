@@ -2,6 +2,10 @@ import { workspaceFmtOptions } from "@stillwind-internal/tools-workspace/format"
 import { rustCache, testCache } from "@stillwind-internal/tools-workspace/task-cache";
 import { defineConfig } from "vite-plus";
 
+// The website and playground tsconfigs register the Astro content mapper. Type-aware lint rejects
+// such a tsconfig unless the mapper may run, and the lint options have no setting for that.
+process.env.TSRS_LINT_RUN_EXTERNAL_CODE ??= "1";
+
 export default defineConfig(({ mode }) => ({
   fmt: {
     ...workspaceFmtOptions,

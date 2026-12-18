@@ -32,14 +32,14 @@ test("packaged desktop server resolves framework compilers", () => {
     "@astrojs/astro2tsx",
     "@vue/compiler-dom",
     "@vue/compiler-sfc",
-    "@vue/language-core",
+    "@vue/content-mapper",
     "svelte/compiler",
-    "svelte2tsx",
-    "typescript",
+    "svelte2tsx/tsgo",
+    "tsrs/sync",
   ]) {
     expect(require.resolve(name)).toContain(join("dist", "desktop"));
   }
-  expect(require("@vue/language-core")).toHaveProperty("createVueLanguagePlugin");
+  expect(require("@vue/content-mapper")).toHaveProperty("createVueSource");
   // Loading instantiates the WebAssembly module with the packaged emnapi runtime.
   expect(require("@astrojs/astro2tsx").convertToTsx("<p/>").hasParseErrors).toBe(false);
 });

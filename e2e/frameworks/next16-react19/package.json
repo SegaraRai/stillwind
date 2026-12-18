@@ -16,7 +16,7 @@
     "@stillwind/integration": "workspace:*",
     "@types/node": "catalog:",
     "playwright": "catalog:",
-    "typescript": "catalog:",
+    "typescript": "catalog:typescript6",
     "vite-plus": "catalog:"
   }
 }

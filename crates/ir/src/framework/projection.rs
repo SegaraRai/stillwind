@@ -16,15 +16,10 @@ pub enum ProjectionExpression<'a> {
     },
     /// A type alias injected by a language tool. `definition` is its text.
     SyntheticTypeAlias {
-        /// Name of the injected alias, for example `__VLS_SetupExposed`.
+        /// Name of the injected alias, for example `__VLS_Scope`.
         name: &'a str,
         /// Text of the alias definition.
         definition: &'a str,
-    },
-    /// A reference list used by the converter for completions.
-    SyntheticReferenceList {
-        /// Comment line the converter placed before the list.
-        preceding_line: &'a str,
     },
     /// `receiver.property`, possibly optional (`receiver?.property`).
     Member {
@@ -59,14 +54,19 @@ pub enum ProjectionExpression<'a> {
     },
     /// A call with a value argument and a converter-supplied type witness.
     Call {
-        /// Name of the callee identifier.
+        /// Text of the callee: an identifier or a static member of an identifier.
         callee: &'a str,
-        /// Span of the complete call.
+        /// Span of the complete call, or of an indexed call such as `helper(value, witness)[0]`.
         whole: Span,
         /// Span of the first argument.
         value: Span,
-        /// Text between the first argument and the end of the call.
+        /// Text between the first argument and the end of `whole`.
         witness: &'a str,
+    },
+    /// A `new` expression with arguments.
+    Construction {
+        /// Text of the constructed expression, including its parentheses.
+        callee: &'a str,
     },
     /// Parentheses around the operand of `new`.
     ConstructorOperand {
@@ -74,15 +74,6 @@ pub enum ProjectionExpression<'a> {
         whole: Span,
         /// Span inside the parentheses.
         operand: Span,
-    },
-    /// A return object in a method of a converter-created binding.
-    SyntheticReturn {
-        /// Name of the enclosing variable binding.
-        binding: &'a str,
-        /// Name of the enclosing method.
-        method: &'a str,
-        /// True for an object whose values assert each key's identically named binding.
-        mirrored_bindings: bool,
     },
 }
 

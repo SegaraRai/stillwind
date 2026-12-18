@@ -1,56 +1,20 @@
-import { createRequire } from "node:module";
 import path from "node:path";
 
 import { compileProject, scanSource } from "@stillwind/native";
 import type { prepareSource, PreparedSource } from "@stillwind/projection";
-import { afterAll, beforeAll, describe, expect, test, vi } from "vite-plus/test";
-import * as core302 from "vue-language-core-3-0-2";
-import * as core306 from "vue-language-core-3-0-6";
-import * as core310 from "vue-language-core-3-1-0";
-import * as core316 from "vue-language-core-3-1-6";
-import * as core320 from "vue-language-core-3-2-0";
-import * as core3312 from "vue-language-core-3-3-12";
+import { afterAll, beforeAll, describe, expect, test } from "vite-plus/test";
 
 import { TypeScriptFactsService } from "../../src/semantics/index.ts";
 
 const versions = [
   {
-    version: "3.0.2",
-    core: core302,
-    exposure: /setup\(\)\s*\{\s*return\s*\{/,
-  },
-  {
-    version: "3.0.6",
-    core: core306,
-    exposure: /setup:\s*\(\)\s*=>\s*\(\{/,
-  },
-  {
-    version: "3.1.0",
-    core: core310,
-    exposure: /type __VLS_Bindings = __VLS_ProxyRefs</,
-  },
-  {
-    version: "3.1.6",
-    core: core316,
-    exposure: /type __VLS_SetupExposed = __VLS_ProxyRefs</,
-  },
-  {
-    version: "3.2.0",
-    core: core320,
-    exposure: /type __VLS_SetupExposed = import\('vue'\)\.ShallowUnwrapRef</,
-  },
-  {
-    version: "3.3.12",
-    core: core3312,
-    exposure: /__VLS_unwrap\(style,/,
+    version: "4.0.0-alpha.13",
+    exposure: /__VLS_helpers\.unwrap\(style,/,
   },
 ];
 
 const root = path.resolve(import.meta.dirname, "../../../integration/testss");
 const filename = path.join(root, "Projection.vue");
-const corePath = createRequire(import.meta.resolve("@stillwind/projection/package.json")).resolve(
-  "@vue/language-core",
-);
 const macroImport = "import {style} from 'stillwind/vue';";
 const stylesheet = {
   content: "@utility flex {display:flex;} @utility grid {display:grid;} @stillwind-slot utilities;",
@@ -181,17 +145,12 @@ const typeCases = [
   },
 ];
 
-for (const { version, core, exposure } of versions) {
-  describe(`Vue language-core ${version}`, () => {
+for (const { version, exposure } of versions) {
+  describe(`Vue content mapper ${version}`, () => {
     let prepare: typeof prepareSource;
     let facts: TypeScriptFactsService;
 
     beforeAll(async () => {
-      vi.resetModules();
-      vi.doMock(corePath, () => ({
-        ...core,
-        generateGlobalTypes: "generateGlobalTypes" in core ? core.generateGlobalTypes : undefined,
-      }));
       ({ prepareSource: prepare } = await import("@stillwind/projection"));
       facts = new TypeScriptFactsService({
         root,
@@ -203,8 +162,6 @@ for (const { version, core, exposure } of versions) {
 
     afterAll(() => {
       facts?.close();
-      vi.doUnmock(corePath);
-      vi.resetModules();
     });
 
     async function project(code: string) {
@@ -429,9 +386,7 @@ for (const { version, core, exposure } of versions) {
         "style('flex')",
       );
       const producerSpans = summary.checkerSpans.filter((span) => span.role === "producer");
-      expect(producerSpans).toHaveLength(
-        version.startsWith("3.0.") || version.startsWith("3.1.") ? 2 : 1,
-      );
+      expect(producerSpans).toHaveLength(1);
       expect(module.css).toMatch(/display:\s*flex/);
     });
 

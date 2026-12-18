@@ -2,9 +2,9 @@
 
 Stillwind's checker uses tsrs 7.1.0-rc.5, a Rust port of TypeScript 7.1 RC
 (7.1.1-rc).
-Vue, Svelte, and Astro converters live in `@stillwind/projection`, which uses
-TypeScript 6.0.3 for operations requiring the JavaScript SDK. Rust has no
-dependency on a TypeScript version.
+Vue, Svelte, and Astro converters live in `@stillwind/projection`. The Vue and
+Svelte converters parse component scripts through a `tsc --api` process of the
+same tsrs package. Rust has no dependency on a TypeScript version.
 
 ## Compilation path and edit targets
 
@@ -108,16 +108,20 @@ TypeScript diagnostic suppression are outside these guarantees.
 
 ## Framework-specific processing
 
-- Vue: The checker reads Volar's typed projection. Query ranges include the
-  `__VLS_ctx.` receiver that Rust removed. Inserted `.value`, unwrap operations,
-  shorthand expansion, qualified type names, and constructor parentheses are
-  normalized only after validating their original mappings. Generated declarations
-  and scopes remain; only import references added for exposure, completion, and
-  narrowing are excluded. Normal-script and setup import realms remain separate.
-  Generated helper callees use checker-only imports with names that avoid
-  projection identifiers. An independent virtual module supplies global helper
-  types; user functions with the same names and user `globalThis` bindings cannot
-  affect that lookup.
+- Vue: The checker reads the typed projection that the code generator of
+  `@vue/content-mapper` produces. The projection keeps only the converter mappings
+  whose generated text equals their original text, and removes the padding spaces
+  that the generator puts around template expressions. Query ranges include the
+  `__VLS_ctx.` receiver and the `__VLS_helpers.unwrap(value, ...)[0]` wrapper that
+  Rust removed. Inserted `.value`, shorthand expansion, qualified type names, and
+  constructor parentheses are normalized only after validating their original
+  mappings. Generated declarations and scopes remain; only import references in the
+  template scope type and in the copies of component props for type inference are
+  excluded. Normal-script and setup import realms remain separate. The `__VLS_helpers`
+  receiver of generated helper calls uses a checker-only import with a name that
+  avoids projection identifiers. The generated script references the global helper
+  declarations of `@vue/content-mapper` by path; user functions with the same names
+  and user `globalThis` bindings cannot affect that lookup.
 - Svelte: The checker includes svelte2tsx's official shim and JSX declarations
   for props, runes, stores, and each blocks. Generated code is parsed as TS,
   preserving generic arrow functions. Generated `__sveltets_2_*` and
@@ -141,22 +145,26 @@ TypeScript diagnostic suppression are outside these guarantees.
 ## Dependencies
 
 Converters load lazily. Install only the optional peers for the frameworks used
-by the application. `@vue/language-core` supports `>=3.0.2 <4.0.0`; that version
-range describes the converter, not the Vue runtime. Global type declarations
-returned by a converter enter the checker's virtual `.d.ts` files.
+by the application. Vue requires `@vue/content-mapper` 4.0.0-alpha.13 exactly,
+because the projection uses its code generation modules, which the package does
+not export as a stable API. That version describes the converter, not the Vue
+runtime. Global type declarations returned by a converter enter the checker's
+virtual `.d.ts` files.
 
-Svelte supports `svelte ^5.0.0` and `svelte2tsx ^0.7.56`.
+Svelte supports `svelte ^5.0.0` and `svelte2tsx ^0.7.64`, which provides the
+`svelte2tsx/tsgo` entry for TypeScript 7.
 Astro supports `@astrojs/astro2tsx ^0.1.4`.
 
-| Framework | Optional peers                                                 |
-| --------- | -------------------------------------------------------------- |
-| Vue       | `@vue/compiler-dom`, `@vue/compiler-sfc`, `@vue/language-core` |
-| Svelte    | `svelte`, `svelte2tsx`                                         |
-| Astro     | `@astrojs/astro2tsx`                                           |
+| Framework | Optional peers                                                  |
+| --------- | --------------------------------------------------------------- |
+| Vue       | `@vue/compiler-dom`, `@vue/compiler-sfc`, `@vue/content-mapper` |
+| Svelte    | `svelte`, `svelte2tsx`                                          |
+| Astro     | `@astrojs/astro2tsx`                                            |
 
 Vue and Astro runtimes and declarations come from framework packages installed
-in the consuming project. The TS6 SDK is a regular projection dependency, and
-the TS7 checker is a regular host dependency. They use separate TypeScript instances.
+in the consuming project. tsrs is a regular dependency of both the projection and
+the host, so the converters and the checker use one TypeScript 7 package. The
+converters and the checker run separate `tsc --api` processes.
 
 The checker implementation lives in
 [type-facts.ts](../packages/host/src/semantics/node/service.ts). Projection and

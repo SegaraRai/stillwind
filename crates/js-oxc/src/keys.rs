@@ -168,9 +168,8 @@ pub(crate) type AllocatedKeys = HashMap<(AssetKind, KeySite), DeclarationKey>;
 
 /// Place of a declaration that receives a key.
 ///
-/// A framework projection may copy authored code, such as Vue component options in
-/// older language-core versions. Each copy then has its own analysis span, but all
-/// copies map to one original span and must receive one key.
+/// A framework projection may copy authored code. Each copy then has its own analysis
+/// span, but all copies map to one original span and must receive one key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum KeySite {
     /// UTF-8 span in the original source.

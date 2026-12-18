@@ -2,10 +2,9 @@
 
 use lean_string::{LeanStr, ToLeanStr};
 use oxc::ast::ast::{
-    ArrayExpressionElement, ArrowFunctionBody, BindingPattern, CallExpression, Expression,
-    NewExpression, ObjectExpression, ObjectProperty, ObjectPropertyKind, Program, PropertyKey,
-    Statement, StaticMemberExpression, TSQualifiedName, TSType, TSTypeAliasDeclaration,
-    TSTypeQueryExprName, VariableDeclarator,
+    CallExpression, ComputedMemberExpression, Expression, IdentifierReference, NewExpression,
+    ObjectProperty, Program, PropertyKey, StaticMemberExpression, TSQualifiedName,
+    TSTypeAliasDeclaration,
 };
 use oxc::ast_visit::{Visit, walk};
 use oxc::span::{GetSpan, Span as OxcSpan};
@@ -37,7 +36,6 @@ pub(super) fn collect_plan<'a>(
         ignored: Vec::new(),
         bindings: Vec::new(),
         expressions: Vec::new(),
-        binding: "",
     };
     visitor.visit_program(program);
     NormalizationPlan {
@@ -56,7 +54,6 @@ struct NormalizationVisitor<'a, 'b> {
     ignored: Vec<Span>,
     bindings: Vec<CheckerBinding>,
     expressions: Vec<(Span, bool)>,
-    binding: &'b str,
 }
 
 impl NormalizationVisitor<'_, '_> {
@@ -121,45 +118,47 @@ impl NormalizationVisitor<'_, '_> {
         true
     }
 
-    fn ignore_return(
-        &mut self,
-        property: &ObjectProperty<'_>,
-        key: &str,
-        object: &ObjectExpression<'_>,
-    ) {
-        let mirrored_bindings = object.properties.iter().all(|property| {
-            let ObjectPropertyKind::ObjectProperty(property) = property else {
-                return false;
-            };
-            if property.computed || property.method {
-                return false;
+    /// Offers a call with a value argument and a type witness to the framework policy.
+    ///
+    /// `whole` is the span of the call, or of an expression that ends with the call and
+    /// contains it, such as an indexed call. The callee must be an identifier or a
+    /// static member of an identifier; that identifier becomes a checker binding when
+    /// the policy keeps or ignores the call.
+    fn helper_call(&mut self, call: &CallExpression<'_>, whole: OxcSpan) {
+        if call.optional || call.arguments.len() != 2 {
+            return;
+        }
+        let root: &IdentifierReference<'_> = match &call.callee {
+            Expression::Identifier(callee) => callee,
+            Expression::StaticMemberExpression(member) if !member.optional => {
+                let Expression::Identifier(object) = &member.object else {
+                    return;
+                };
+                object
             }
-            let PropertyKey::StaticIdentifier(key) = &property.key else {
-                return false;
-            };
-            let Expression::TSAsExpression(value) = &property.value else {
-                return false;
-            };
-            let Expression::Identifier(binding) = &value.expression else {
-                return false;
-            };
-            let TSType::TSTypeQuery(query) = &value.type_annotation else {
-                return false;
-            };
-            let TSTypeQueryExprName::IdentifierReference(reference) = &query.expr_name else {
-                return false;
-            };
-            key.name == binding.name && binding.name == reference.name
+            _ => return,
+        };
+        let value = call.arguments[0].span();
+        let decision = (self.framework.normalize)(ProjectionExpression::Call {
+            callee: self.text(call.callee.span()),
+            whole: self.span(whole),
+            value: self.span(value),
+            witness: self.text(OxcSpan::new(value.end, whole.end)),
         });
-        let decision = (self.framework.normalize)(ProjectionExpression::SyntheticReturn {
-            binding: self.binding,
-            method: key,
-            mirrored_bindings,
-        });
-        if matches!(decision, ProjectionDecision::IgnoreReferences)
-            && self.index.is_unmapped_syntax(self.span(property.span))
-        {
-            self.ignored.push(self.span(object.span));
+        let synthetic = self.index.is_unmapped_syntax(self.span(call.callee.span()));
+        let ignored = matches!(decision, ProjectionDecision::IgnoreReferences)
+            && synthetic
+            && self
+                .index
+                .is_unmapped_syntax(Span::new(self.source.id(), value.end, whole.end));
+        if ignored {
+            self.ignored.push(self.span(whole));
+        }
+        if ignored || self.keep(decision) {
+            self.bindings.push(CheckerBinding {
+                name: root.name.to_lean_str(),
+                span: self.span(root.span),
+            });
         }
     }
 }
@@ -205,48 +204,6 @@ impl<'a> Visit<'a> for NormalizationVisitor<'_, 'a> {
         walk::walk_ts_type_alias_declaration(self, declaration);
     }
 
-    fn visit_statements(&mut self, statements: &oxc::allocator::Vec<'a, Statement<'a>>) {
-        for statement in statements {
-            if let Statement::ExpressionStatement(expression) = statement
-                && let Expression::ArrayExpression(array) = &expression.expression
-                && !array.elements.is_empty()
-                && array
-                    .elements
-                    .iter()
-                    .all(|element| matches!(element, ArrayExpressionElement::Identifier(_)))
-            {
-                let preceding_line = self.source.text()[..expression.span.start as usize]
-                    .trim_end()
-                    .lines()
-                    .next_back()
-                    .unwrap_or_default()
-                    .trim();
-                let decision =
-                    (self.framework.normalize)(ProjectionExpression::SyntheticReferenceList {
-                        preceding_line,
-                    });
-                if matches!(decision, ProjectionDecision::IgnoreReferences)
-                    && self.index.is_unmapped_syntax(Span::new(
-                        self.source.id(),
-                        array.span.start,
-                        array.elements[0].span().start,
-                    ))
-                    && self.index.is_unmapped_syntax(Span::new(
-                        self.source.id(),
-                        array
-                            .elements
-                            .last()
-                            .map_or(array.span.end, |element| element.span().end),
-                        array.span.end,
-                    ))
-                {
-                    self.ignored.push(self.span(array.span));
-                }
-            }
-            self.visit_statement(statement);
-        }
-    }
-
     fn visit_static_member_expression(&mut self, member: &StaticMemberExpression<'a>) {
         walk::walk_static_member_expression(self, member);
         self.keep((self.framework.normalize)(ProjectionExpression::Member {
@@ -275,39 +232,43 @@ impl<'a> Visit<'a> for NormalizationVisitor<'_, 'a> {
 
     fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
         walk::walk_call_expression(self, call);
-        if !call.optional
-            && call.arguments.len() == 2
-            && let Expression::Identifier(callee) = &call.callee
+        self.helper_call(call, call.span);
+    }
+
+    fn visit_computed_member_expression(&mut self, member: &ComputedMemberExpression<'a>) {
+        walk::walk_computed_member_expression(self, member);
+        // A converter may index the result of a helper call, as in `helper(value, witness)[0]`.
+        if !member.optional
+            && let Expression::CallExpression(call) = &member.object
         {
-            let value = call.arguments[0].span();
-            let decision = (self.framework.normalize)(ProjectionExpression::Call {
-                callee: callee.name.as_str(),
-                whole: self.span(call.span),
-                value: self.span(value),
-                witness: self.text(OxcSpan::new(value.end, call.span.end)),
-            });
-            let synthetic = self.index.is_unmapped_syntax(self.span(callee.span));
-            let ignored = matches!(decision, ProjectionDecision::IgnoreReferences)
-                && synthetic
-                && self.index.is_unmapped_syntax(Span::new(
-                    self.source.id(),
-                    value.end,
-                    call.span.end,
-                ));
-            if ignored {
-                self.ignored.push(self.span(call.span));
-            }
-            if ignored || self.keep(decision) {
-                self.bindings.push(CheckerBinding {
-                    name: callee.name.to_lean_str(),
-                    span: self.span(callee.span),
-                });
-            }
+            self.helper_call(call, member.span);
         }
     }
 
     fn visit_new_expression(&mut self, expression: &NewExpression<'a>) {
         walk::walk_new_expression(self, expression);
+        let decision = (self.framework.normalize)(ProjectionExpression::Construction {
+            callee: self.text(expression.callee.span()),
+        });
+        if matches!(decision, ProjectionDecision::IgnoreReferences)
+            && self
+                .index
+                .is_unmapped_syntax(self.span(expression.callee.span()))
+            && let (Some(first), Some(last)) =
+                (expression.arguments.first(), expression.arguments.last())
+            && self.index.is_unmapped_syntax(Span::new(
+                self.source.id(),
+                expression.callee.span().end,
+                first.span().start,
+            ))
+            && self.index.is_unmapped_syntax(Span::new(
+                self.source.id(),
+                last.span().end,
+                expression.span.end,
+            ))
+        {
+            self.ignored.push(self.span(expression.span));
+        }
         if let Expression::ParenthesizedExpression(parentheses) = &expression.callee {
             self.keep((self.framework.normalize)(
                 ProjectionExpression::ConstructorOperand {
@@ -318,58 +279,29 @@ impl<'a> Visit<'a> for NormalizationVisitor<'_, 'a> {
         }
     }
 
-    fn visit_variable_declarator(&mut self, declaration: &VariableDeclarator<'a>) {
-        let previous = self.binding;
-        self.binding = if let BindingPattern::BindingIdentifier(identifier) = &declaration.id {
-            identifier.name.as_str()
-        } else {
-            ""
-        };
-        walk::walk_variable_declarator(self, declaration);
-        self.binding = previous;
-    }
-
     fn visit_object_property(&mut self, property: &ObjectProperty<'a>) {
         walk::walk_object_property(self, property);
-        if property.computed {
+        if property.computed || property.method || property.shorthand {
             return;
         }
         let PropertyKey::StaticIdentifier(key) = &property.key else {
             return;
         };
-        if let Expression::ArrowFunctionExpression(function) = &property.value {
-            if let ArrowFunctionBody::ParenthesizedExpression(parentheses) = &function.body
-                && let Expression::ObjectExpression(object) = &parentheses.expression
-            {
-                self.ignore_return(property, key.name.as_str(), object);
-            }
-        } else if property.method
-            && let Expression::FunctionExpression(function) = &property.value
-        {
-            if let Some(body) = &function.body
-                && body.statements.len() == 1
-                && let Statement::ReturnStatement(returned) = &body.statements[0]
-                && let Some(Expression::ObjectExpression(object)) = &returned.argument
-            {
-                self.ignore_return(property, key.name.as_str(), object);
-            }
-        } else if !property.method && !property.shorthand {
-            let fragments = self.fragments(self.span(property.value.span()));
-            if self.index.verify_fragments(&fragments).is_ok() {
-                let value_name: LeanStr = fragments
-                    .iter()
-                    .filter_map(|span| self.source.slice(*span).ok())
-                    .collect();
-                self.keep((self.framework.normalize)(
-                    ProjectionExpression::ExpandedShorthand {
-                        whole: self.span(property.span),
-                        key: self.span(key.span),
-                        value: self.span(property.value.span()),
-                        key_name: key.name.as_str(),
-                        value_name: &value_name,
-                    },
-                ));
-            }
+        let fragments = self.fragments(self.span(property.value.span()));
+        if self.index.verify_fragments(&fragments).is_ok() {
+            let value_name: LeanStr = fragments
+                .iter()
+                .filter_map(|span| self.source.slice(*span).ok())
+                .collect();
+            self.keep((self.framework.normalize)(
+                ProjectionExpression::ExpandedShorthand {
+                    whole: self.span(property.span),
+                    key: self.span(key.span),
+                    value: self.span(property.value.span()),
+                    key_name: key.name.as_str(),
+                    value_name: &value_name,
+                },
+            ));
         }
     }
 }

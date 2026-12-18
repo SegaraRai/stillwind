@@ -49,9 +49,9 @@ fn checker_spans_restore_each_generated_receiver_for_properties_and_calls() {
 #[test]
 fn nested_unwrap_and_inserted_value_retain_the_authored_expression() {
     let original_text = "style(active ? 'flex' : 'grid', {class: external})";
-    let generated_text = "__VLS_unwrap(style, {} as import('vue').Ref<unknown>)(active.value ? 'flex' : 'grid', {class: __VLS_unwrap(external, {} as import('vue').Ref<unknown>)} )".replace("} )", "})");
+    let generated_text = "__VLS_helpers.unwrap(style, null! as import('vue').Ref<unknown>)[0](active.value ? 'flex' : 'grid', {class: __VLS_helpers.unwrap(external, null! as import('vue').Ref<unknown>)[0]})";
     let original = SourceFile::new(FileId(1), None, None, original_text).unwrap();
-    let generated = SourceFile::new(FileId(2), None, None, generated_text.as_str()).unwrap();
+    let generated = SourceFile::new(FileId(2), None, None, generated_text).unwrap();
     let mut mappings = Vec::new();
     for piece in [
         "style",
@@ -140,7 +140,7 @@ fn expanded_shorthand_queries_the_value_expression() {
         FileId(2),
         None,
         None,
-        "({value: __VLS_unwrap(value, {} as import('vue').Ref<unknown>)})",
+        "({value: __VLS_helpers.unwrap(value, null! as import('vue').Ref<unknown>)[0]})",
     )
     .unwrap();
     let value = u32::try_from(generated.text().find("(value,").unwrap() + 1).unwrap();
@@ -169,13 +169,14 @@ fn expanded_shorthand_queries_the_value_expression() {
         .unwrap();
     assert_eq!(
         generated.slice(checked.provenance.projected).unwrap(),
-        "__VLS_unwrap(value, {} as import('vue').Ref<unknown>)"
+        "__VLS_helpers.unwrap(value, null! as import('vue').Ref<unknown>)[0]"
     );
 }
 
 #[test]
 fn constructor_parentheses_follow_the_map_even_when_generated_text_is_identical() {
-    let generated_text = "new (__VLS_unwrap(Factory, {} as import('vue').Ref<unknown>))()";
+    let generated_text =
+        "new (__VLS_helpers.unwrap(Factory, null! as import('vue').Ref<unknown>)[0])()";
     let generated = SourceFile::new(FileId(2), None, None, generated_text).unwrap();
     let factory = u32::try_from(generated_text.find("Factory").unwrap()).unwrap();
     let close = u32::try_from(generated_text.len() - 3).unwrap();
@@ -321,7 +322,7 @@ fn animation_branch_spans_map_back_to_the_original_script() {
 #[test]
 fn only_verified_synthetic_references_are_ignored() {
     let script = "import {style} from 'stillwind/vue'; const props = style('flex');";
-    let scaffold = "\ntype __VLS_SetupExposed = import('vue').ShallowUnwrapRef<{ style: typeof style; }>;\n// @ts-ignore\n[style,];\nconst __VLS_export = {};";
+    let scaffold = "\ntype __VLS_Scope = typeof __VLS_ctx & __VLS_helpers.__VLS_Globals & import('vue').ShallowUnwrapRef<{ style: typeof style; }>;\nconst __VLS_5 = __VLS_helpers.ftNames(null! as never, { ...__VLS_helpers.unwrap(style, null! as import('vue').Ref<unknown>)[0] });\nconst __VLS_export = {};";
     let generated_text = format!("{script}{scaffold}");
     for authored in [false, true] {
         let original_text = if authored {
@@ -376,35 +377,28 @@ fn generated_exposure_reads_and_nested_completion_reads_keep_import_guards_preci
     let script = "import {style} from 'stillwind/vue'; const props = style('flex');";
     let scaffolds = [
         (
-            "type __VLS_Bindings = __VLS_ProxyRefs<{style:typeof style}>;",
+            "type __VLS_Scope = typeof __VLS_ctx & __VLS_helpers.__VLS_Globals & import('vue').ShallowUnwrapRef<{style:typeof style}>;",
             false,
         ),
         (
-            "type __VLS_SetupExposed = __VLS_ProxyRefs<{style:typeof style}>;",
+            "function template(){type __VLS_Scope = typeof __VLS_ctx & __VLS_helpers.__VLS_Globals & import('vue').ShallowUnwrapRef<{style:typeof style}>;}",
             false,
         ),
         (
-            "const __VLS_self = {setup(){return {style:style as typeof style};}};",
+            "const __VLS_5 = __VLS_helpers.ftNames(null! as never, {\n...(__VLS_helpers.unwrap(style, null! as import('vue').Ref<unknown>)[0]('p-4')),\n});",
             false,
         ),
         (
-            "const __VLS_self = {setup:()=>({style:style as typeof style})};",
-            false,
-        ),
-        ("function completion(){\n// @ts-ignore\n[style,];\n}", false),
-        (
-            "__VLS_withDotValue(style, {} as import('vue').Ref<unknown>);",
+            "const __VLS_8 = new (null! as __VLS_helpers.__VLS_Constructable<typeof __VLS_0>)({\n...(__VLS_helpers.unwrap(style, null! as import('vue').Ref<unknown>)[0]('p-4')),\n});",
             false,
         ),
         (
-            "const __VLS_1 = __VLS_asFunctionalComponent1(Button, new Button({
-// @ts-ignore
-...(__VLS_unwrap(style, {} as import('vue').Ref<unknown>)('p-4')), }));",
-            false,
+            "type __VLS_Scope = import('vue').ShallowUnwrapRef<{leak:typeof style}>;",
+            true,
         ),
-        ("const __VLS_self = {setup(){return {leak:style};}};", true),
+        ("const leak = wrap(null! as never, {leak: style});", true),
         (
-            "const leak = wrap(Button, new Button({leak: style}));",
+            "const leak = new (null! as Constructable<typeof Button>)({leak: style});",
             true,
         ),
     ];
