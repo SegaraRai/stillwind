@@ -48,6 +48,19 @@ test("invalid emission settings fail before opening compiler environments", asyn
 });
 
 describe("CSS updates without HMR", () => {
+  test("reuses the watched document until a producer changes without caching filtered plans", async () => {
+    const fixture = await createEnvironmentProject();
+    const context = fixture.context("client");
+    const document = () => fixture.project.documentPlan("client", context);
+    const first = await document();
+    expect(await document()).toBe(first);
+    const empty = await fixture.project.documentPlan("client", context, false, []);
+    expect(empty.css).not.toBe(first.css);
+    expect(await document()).toBe(first);
+    await fixture.compileProducer("client", "export const other = style('[padding:13px]');");
+    expect((await document()).css).toContain("13px");
+  });
+
   test("editing JavaScript does not reread unchanged client or SSR CSS", async () => {
     const fixture = await createEnvironmentProject();
 
@@ -519,6 +532,7 @@ async function createWatchedProject(
     root,
     project,
     server,
+    context,
     /**
      * Removes and returns the warnings recorded since the previous call.
      *

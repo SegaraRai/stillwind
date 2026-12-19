@@ -42,6 +42,8 @@ export class ViteEnvironment {
    */
   readonly #themeChanges = new Set<string>();
 
+  /** One unfiltered document per watched environment. File events can arrive during planning. */
+  #document?: Promise<StylesheetPlan>;
   /**
    * Promise released by the latest queued operation. It resolves even when that operation fails, so
    * later work can continue.
@@ -141,6 +143,7 @@ export class ViteEnvironment {
    * @param entry - Whether the event adds or removes the file, rather than changing its content.
    */
   changed(file: string, entry: boolean): void {
+    this.#document = undefined;
     this.#designSystem.changed(file, entry);
   }
 
@@ -187,6 +190,7 @@ export class ViteEnvironment {
    */
   start(context: CssContext) {
     return this.#inTurn(async () => {
+      this.#document = undefined;
       this.#designSystem.reset();
       this.#inputs.clear();
       this.registry.clear();
@@ -279,6 +283,7 @@ export class ViteEnvironment {
         output.input.manual = false;
         output.input.projection = true;
       }
+      this.#document = undefined;
       this.#inputs.set(id, output.input);
       return output.result;
     });
@@ -346,6 +351,7 @@ export class ViteEnvironment {
       let removed = false;
       for (const [key, input] of this.#inputs) {
         if (file ? cleanModuleId(input.id) === cleanModuleId(id) : input.id === id) {
+          this.#document = undefined;
           this.#inputs.delete(key);
           if (this.#designSystem.initialized) {
             this.#designSystem.compiler.native.remove(input.moduleId);
@@ -371,6 +377,7 @@ export class ViteEnvironment {
       await this.#designSystem.ensure(context, () => {
         this.revision++;
       });
+      this.#document = undefined;
       this.#designSystem.compiler.native.reserveAuthoredCss(
         compilerModuleId(this.#settings.projectRoot, cleanModuleId(id)),
         code,
@@ -391,7 +398,7 @@ export class ViteEnvironment {
   documentPlan(context: CssContext, complete = false, selection?: readonly string[]) {
     return this.#inTurn(async () => {
       await this.#refresh(context);
-      return this.#planDocument(this.#documentModules(selection), context, complete);
+      return this.#planDocument(context, complete, selection);
     });
   }
 
@@ -421,7 +428,7 @@ export class ViteEnvironment {
   snapshot(context: CssContext) {
     return this.#inTurn(async () => {
       await this.#refresh(context);
-      return this.#snapshot(await this.#planDocument(this.#documentModules(), context));
+      return this.#snapshot(await this.#planDocument(context));
     });
   }
 
@@ -433,6 +440,7 @@ export class ViteEnvironment {
    * producers loaded in between request a snapshot that includes the compilation.
    */
   advance(): void {
+    this.#document = undefined;
     this.revision++;
   }
 
@@ -449,8 +457,9 @@ export class ViteEnvironment {
   publish(context: CssContext, send: (snapshot: CssSnapshot) => void) {
     return this.#inTurn(async () => {
       await this.#refresh(context);
+      this.#document = undefined;
       const revision = ++this.revision;
-      const plan = await this.#planDocument(this.#documentModules(), context);
+      const plan = await this.#planDocument(context);
       if (revision === this.revision) {
         send(this.#snapshot(plan));
       }
@@ -481,6 +490,7 @@ export class ViteEnvironment {
         this.revision++;
       },
       (modules) => {
+        this.#document = undefined;
         for (const module of modules) {
           this.#themeChanges.add(module);
         }
@@ -515,13 +525,32 @@ export class ViteEnvironment {
    * Resolves a document stylesheet. Split emission gives each part its own cascade sublayers in
    * development and builds alike, so that both resolve the same cascade.
    *
-   * @param modules - Compiler module identities selected for the document.
+   * @param selection - Compiler paths to include. Omit to use all automatic producers.
    * @param context - Resolver and watch operations for referenced resources.
    * @param complete - Whether to claim complete application coverage for this selection.
    * @returns A promise for resolved CSS and its ordered parts.
    */
-  #planDocument(modules: string[], context: CssContext, complete = false) {
-    return this.#plan(modules, context, complete, this.#config.emission === "split");
+  #planDocument(context: CssContext, complete = false, selection?: readonly string[]) {
+    const cacheable = this.#settings.cssWatching && !complete && selection === undefined;
+    if (cacheable && this.#document) {
+      return this.#document;
+    }
+    const plan = this.#plan(
+      this.#documentModules(selection),
+      context,
+      complete,
+      this.#config.emission === "split",
+    );
+    if (cacheable) {
+      this.#document = plan;
+      // A failed resolution must be retried even if the watcher has not observed a change.
+      void plan.catch(() => {
+        if (this.#document === plan) {
+          this.#document = undefined;
+        }
+      });
+    }
+    return plan;
   }
 
   /**

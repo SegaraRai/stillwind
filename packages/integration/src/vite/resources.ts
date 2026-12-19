@@ -75,15 +75,18 @@ export function resolvedFile(
 }
 
 /**
- * Replaces recorded CSS tokens in map order without further URL escaping.
+ * Replaces design-system and producer resource tokens in one pass. URLs are literal CSS text.
  *
  * @param css - Generated text containing resource placeholders.
  * @param references - Placeholders mapped to replacement contents already escaped for CSS.
  * @returns Replaced CSS. The supplied map is unchanged.
  */
 export function resolveResources(css: string, references = new Map<string, string>()): string {
-  for (const [placeholder, url] of references) {
-    css = css.replaceAll(placeholder, url);
+  if (!references.size) {
+    return css;
   }
-  return css;
+  return css.replace(
+    /__stillwind_(?:js_)?resource_[a-f0-9]{64}__/g,
+    (token) => references.get(token) ?? token,
+  );
 }
