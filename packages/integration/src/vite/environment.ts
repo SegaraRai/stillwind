@@ -24,6 +24,12 @@ export interface CssSnapshot {
 
 /** Owns compiler inputs, virtual references, and serialized CSS work for one Vite environment. */
 export class ViteEnvironment {
+  /** Shared project settings that must be configured before compilation starts. */
+  readonly #settings: ProjectSettings;
+  /** Compiler options shared by the project. */
+  readonly #config: IntegrationConfig;
+  /** Invalidates Vite source identities whose JavaScript changes after a design-system reload. */
+  readonly #invalidate: (ids: readonly string[]) => void;
   /** Design system and compiler used only by this environment. */
   readonly #designSystem: DesignSystem;
   /** Producer inputs keyed by their full Vite identities, including query suffixes. */
@@ -44,6 +50,15 @@ export class ViteEnvironment {
   /** Virtual references created lazily after the project root has been configured. */
   #registry?: ModuleRegistry;
 
+  /** Vite environment name used for virtual module identities and runtime snapshots. */
+  readonly name: string;
+  /**
+   * Full Vite identities of build modules whose producer import a later transform made unused,
+   * because no class name of the producer remains in their code. Chunk stylesheet selection skips
+   * these modules. Build start clears this set.
+   */
+  readonly detachedProducers = new Set<string>();
+
   /** Revision counter advanced when the compiler initializes or a snapshot is published. */
   revision = 0;
   /**
@@ -51,12 +66,6 @@ export class ViteEnvironment {
    * value.
    */
   buildOutput?: BuildOutput;
-  /**
-   * Full Vite identities of build modules whose producer import a later transform made unused,
-   * because no class name of the producer remains in their code. Chunk stylesheet selection skips
-   * these modules. Build start clears this set.
-   */
-  readonly detachedProducers = new Set<string>();
 
   /**
    * Creates isolated compilation state for a Vite environment.
@@ -69,12 +78,16 @@ export class ViteEnvironment {
    * @param shared - Returns type facts shared with the other environments of the project.
    */
   constructor(
-    readonly name: string,
-    private readonly settings: ProjectSettings,
-    private readonly config: IntegrationConfig,
-    private readonly invalidate: (ids: readonly string[]) => void,
+    name: string,
+    settings: ProjectSettings,
+    config: IntegrationConfig,
+    invalidate: (ids: readonly string[]) => void,
     shared?: () => SharedTypeFacts,
   ) {
+    this.name = name;
+    this.#settings = settings;
+    this.#config = config;
+    this.#invalidate = invalidate;
     this.#designSystem = new DesignSystem(settings, config, name, shared);
   }
 
@@ -103,7 +116,7 @@ export class ViteEnvironment {
    * @returns The existing registry, or a registry created using the configured project root.
    */
   get registry(): ModuleRegistry {
-    this.#registry ??= new ModuleRegistry(this.settings.projectRoot, this.name);
+    this.#registry ??= new ModuleRegistry(this.#settings.projectRoot, this.name);
     return this.#registry;
   }
 
@@ -114,7 +127,7 @@ export class ViteEnvironment {
    */
   get browserSources(): BrowserCssSources {
     return {
-      root: this.settings.projectRoot,
+      root: this.#settings.projectRoot,
       environment: this.name,
       cssFiles: this.#designSystem.cssFiles,
       inputs: [...this.#inputs.values()],
@@ -183,7 +196,7 @@ export class ViteEnvironment {
         this.revision++;
       });
       // The checker process loads TypeScript while the server waits for its first request.
-      if (this.settings.watching) {
+      if (this.#settings.watching) {
         this.#designSystem.compiler.startChecker();
       }
     });
@@ -250,8 +263,8 @@ export class ViteEnvironment {
       await this.#refresh(context);
       const output = await compileProducer(
         this.#designSystem.compiler,
-        this.settings,
-        this.config,
+        this.#settings,
+        this.#config,
         this.registry,
         code,
         id,
@@ -359,7 +372,7 @@ export class ViteEnvironment {
         this.revision++;
       });
       this.#designSystem.compiler.native.reserveAuthoredCss(
-        compilerModuleId(this.settings.projectRoot, cleanModuleId(id)),
+        compilerModuleId(this.#settings.projectRoot, cleanModuleId(id)),
         code,
       );
     });
@@ -472,7 +485,7 @@ export class ViteEnvironment {
           this.#themeChanges.add(module);
         }
         if (modules.length) {
-          this.invalidate(
+          this.#invalidate(
             [...this.#inputs.values()]
               .filter((input) => modules.includes(input.moduleId))
               .map((input) => input.id),
@@ -508,7 +521,7 @@ export class ViteEnvironment {
    * @returns A promise for resolved CSS and its ordered parts.
    */
   #planDocument(modules: string[], context: CssContext, complete = false) {
-    return this.#plan(modules, context, complete, this.config.emission === "split");
+    return this.#plan(modules, context, complete, this.#config.emission === "split");
   }
 
   /**
@@ -523,7 +536,7 @@ export class ViteEnvironment {
   #plan(modules: string[], context: CssContext, complete = false, partLayers = false) {
     return resolveStylesheet(
       this.#designSystem,
-      this.settings,
+      this.#settings,
       this.browserSources,
       this.revision,
       modules,

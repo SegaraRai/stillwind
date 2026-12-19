@@ -112,6 +112,15 @@ export interface DesignSystemStatus {
  * Owns one environment's compiler, design-system resources, and CSS reload state.
  */
 export class DesignSystem {
+  /** Shared project settings configured before initialization. */
+  readonly #settings: ProjectSettings;
+  /** Compiler options that identify the CSS entrypoint. */
+  readonly #config: IntegrationConfig;
+  /** Vite environment name, used as the resolver domain in shared type facts. */
+  readonly #name?: string;
+  /** Returns type facts shared with the other environments of the project. */
+  readonly #shared?: () => SharedTypeFacts;
+
   /** Compiler session retained across CSS reloads and replaced when initialization restarts. */
   #compiler?: IntegrationSession;
   /** Plugin runtime of the applied design system, kept as the previous runtime of reloads. */
@@ -161,11 +170,16 @@ export class DesignSystem {
    * new compiler session calls it once.
    */
   constructor(
-    private readonly settings: ProjectSettings,
-    private readonly config: IntegrationConfig,
-    private readonly name?: string,
-    private readonly shared?: () => SharedTypeFacts,
-  ) {}
+    settings: ProjectSettings,
+    config: IntegrationConfig,
+    name?: string,
+    shared?: () => SharedTypeFacts,
+  ) {
+    this.#settings = settings;
+    this.#config = config;
+    this.#name = name;
+    this.#shared = shared;
+  }
 
   /**
    * Obtains the initialized compiler session.
@@ -254,30 +268,30 @@ export class DesignSystem {
       try {
         loaded = await this.#loadRevision(context);
       } catch (error) {
-        if (this.settings.cssWatching && change !== this.cssChange) {
+        if (this.#settings.cssWatching && change !== this.cssChange) {
           continue;
         }
         throw error;
       }
       const version =
-        this.settings.watching && !this.settings.cssWatching
+        this.#settings.watching && !this.#settings.cssWatching
           ? await designSystemVersion(loaded.dependencies, loaded.directories)
           : undefined;
-      if (this.settings.cssWatching && change !== this.cssChange) {
+      if (this.#settings.cssWatching && change !== this.cssChange) {
         continue;
       }
       this.#compiler?.close();
       this.#compiler = new IntegrationSession(
-        this.settings.projectRoot,
+        this.#settings.projectRoot,
         loaded.loader,
-        this.config,
-        this.settings.watching,
-        this.settings.compilerMode,
+        this.#config,
+        this.#settings.watching,
+        this.#settings.compilerMode,
         loaded.plugins,
-        this.settings.fixedEntries,
-        this.settings.watching && this.settings.cssWatching ? this.settings.entries : undefined,
-        this.shared?.(),
-        this.name,
+        this.#settings.fixedEntries,
+        this.#settings.watching && this.#settings.cssWatching ? this.#settings.entries : undefined,
+        this.#shared?.(),
+        this.#name,
       );
       this.#plugins = loaded.plugins;
       this.#initialized = true;
@@ -315,27 +329,27 @@ export class DesignSystem {
     onReload: (modules: string[]) => void,
   ): Promise<void> {
     await this.ensure(context, onInitialize);
-    if (!this.settings.watching) {
+    if (!this.#settings.watching) {
       return;
     }
     while (true) {
       const change = this.cssChange;
-      if (this.settings.cssWatching && this.cssAttempted === change) {
+      if (this.#settings.cssWatching && this.cssAttempted === change) {
         return;
       }
       try {
-        const version = this.settings.cssWatching
+        const version = this.#settings.cssWatching
           ? undefined
           : await designSystemVersion(this.cssFiles, this.cssObservedDirectories);
-        if (!this.settings.cssWatching && version === this.cssVersion) {
+        if (!this.#settings.cssWatching && version === this.cssVersion) {
           return;
         }
         const loaded = await this.#loadRevision(context);
-        const nextVersion = this.settings.cssWatching
+        const nextVersion = this.#settings.cssWatching
           ? undefined
           : await designSystemVersion(loaded.dependencies, loaded.directories);
         if (
-          this.settings.cssWatching
+          this.#settings.cssWatching
             ? change !== this.cssChange
             : version !== (await designSystemVersion(this.cssFiles, this.cssObservedDirectories))
         ) {
@@ -355,12 +369,12 @@ export class DesignSystem {
         warnSkippedCss(loaded.skipped, (message) => context.warn(message));
         return;
       } catch (error) {
-        if (this.settings.cssWatching && change !== this.cssChange) {
+        if (this.#settings.cssWatching && change !== this.cssChange) {
           continue;
         }
         this.cssAttempted = change;
         this.cssError = error;
-        this.settings.devServerRef?.config.logger.warn(
+        this.#settings.devServerRef?.config.logger.warn(
           `stillwind: update failed; retaining published styles: ${error instanceof Error ? error.message : String(error)}`,
         );
         return;
@@ -397,7 +411,7 @@ export class DesignSystem {
       observed.add(path);
       tracking.add(path);
       context.addWatchFile(path);
-      this.settings.devServerRef?.watcher.add(path);
+      this.#settings.devServerRef?.watcher.add(path);
     };
     const directories = new Set<string>();
     const trackingDirectories = this.cssObservedDirectories;
@@ -414,7 +428,7 @@ export class DesignSystem {
       }
       directories.add(path);
       trackingDirectories.add(path);
-      const server = this.settings.devServerRef;
+      const server = this.#settings.devServerRef;
       // Adding a directory makes chokidar scan it as an initial scan, even when the directory is
       // already watched. With `ignoreInitial`, a file that is created during this scan emits no
       // `add` event, and later scans then treat the file as known. Vite watches its root
@@ -430,8 +444,8 @@ export class DesignSystem {
       server?.watcher.add(path);
     };
     const result = await loadDesignSystem(
-      this.settings,
-      this.config,
+      this.#settings,
+      this.#config,
       async (specifier, importer) =>
         resolvedFile(
           await context.resolve(specifier, importer, { skipSelf: true }),

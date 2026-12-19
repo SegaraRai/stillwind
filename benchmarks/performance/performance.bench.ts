@@ -209,9 +209,17 @@ for (const count of sizes) {
             output = await build({
               configFile: false,
               root,
-              plugins: [stillwind({ css: "root.css" })],
+              plugins: [
+                stillwind({
+                  configFile: false,
+                  css: "root.css",
+                }),
+              ],
               logLevel: "silent",
-              build: { write: true, sourcemap: false },
+              build: {
+                write: true,
+                sourcemap: false,
+              },
             });
           })
           .run(context.task.meta.measurement);
@@ -245,13 +253,13 @@ for (const count of sizes) {
               },
             },
             async () => {
-              active = await startServer(root, stillwind({ css: "root.css" }));
+              active = await startServer(root, stillwind({ configFile: false, css: "root.css" }));
             },
           )
           .run(options);
         await assertBudget(context, "watch-ready", startup, budgets.startup[count]);
 
-        const project = createViteProject({ css: "root.css" });
+        const project = createViteProject({ configFile: false, css: "root.css" });
         const plugins = createVitePlugins(project);
         active = await startServer(root, plugins);
         const environment = active.environments.client;
@@ -386,6 +394,7 @@ for (const count of sizes) {
             active = await startServer(
               root,
               stillwind({
+                configFile: false,
                 css: "root.css",
               }),
             );
@@ -394,6 +403,7 @@ for (const count of sizes) {
         .run(options);
       await assertBudget(context, "css-watch-ready", startup, budgets.cssStartup[count]);
       const plugins = stillwind({
+        configFile: false,
         css: "root.css",
       });
       active = await startServer(root, plugins);
