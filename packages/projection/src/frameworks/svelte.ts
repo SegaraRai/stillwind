@@ -9,10 +9,12 @@ import {
 import { originalRange, PreparationError, type ScriptRegion } from "../preparation.ts";
 import type { SourceProjection } from "../protocol.ts";
 import { converterIdentity, sourceMapV3, sourceRegions } from "./common.ts";
-import { typescriptDirectory, withHiddenSpawnWindows } from "./typescript.ts";
+import { typescriptDirectory } from "./typescript.ts";
 
 /** TypeScript 7 facade that all conversions share, created on the first conversion. */
 let facade: Promise<TsgoFacade> | undefined;
+/** Converter identity cached across conversions. */
+let cachedConverter: SourceProjection["converter"] | undefined;
 
 /**
  * Converts a Svelte component to TypeScript and records the original scopes for compiler edits.
@@ -32,11 +34,11 @@ export async function convert(source: string, filename: string): Promise<SourceP
     isTsFile: true,
     emitOnTemplateError: false,
   } as const;
-  const converter = converterIdentity("svelte2tsx", {
+  const converter = (cachedConverter ??= converterIdentity("svelte2tsx", {
     ...options,
     svelte: converterIdentity("svelte", {}).version,
     typescript: converterIdentity("tsrs", {}).version,
-  });
+  }));
 
   let ast: AST.Root;
   let result: SvelteCompiledToTsx;
@@ -45,18 +47,18 @@ export async function convert(source: string, filename: string): Promise<SourceP
       modern: true,
       filename,
     });
-    facade ??= createTsgoFacade({ typescript: typescriptDirectory }).catch((error: unknown) => {
+    facade ??= createTsgoFacade({
+      typescript: typescriptDirectory,
+    }).catch((error: unknown) => {
       facade = undefined;
       throw error;
     });
     const typescript = await facade;
-    result = await withHiddenSpawnWindows(() =>
-      svelte2tsx(source, {
-        ...options,
-        filename,
-        typescript,
-      }),
-    );
+    result = await svelte2tsx(source, {
+      ...options,
+      filename,
+      typescript,
+    });
   } catch (error) {
     if (!(error instanceof Error) || error.name !== "CompileError" || !("code" in error)) {
       throw error;

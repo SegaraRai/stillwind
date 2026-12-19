@@ -18,14 +18,15 @@ import { loadTypeScript } from "@vue/content-mapper/typescript.js";
 import { originalRange, PreparationError, type ScriptRegion } from "../preparation.ts";
 import type { SourceProjection } from "../protocol.ts";
 import { converterIdentity, sourceRegions } from "./common.ts";
-import { typescriptDirectory, withHiddenSpawnWindows } from "./typescript.ts";
+import { typescriptDirectory } from "./typescript.ts";
 
-/** Vue compiler options, TypeScript facade, and IR pipeline that all conversions share. */
+/** Vue compiler options, TypeScript facade, IR pipeline, and converter identity shared by all conversions. */
 let runtime:
   | {
       options: ReturnType<typeof getDefaultCompilerOptions>;
       ts: ReturnType<typeof loadTypeScript>;
       pipeline: ReturnType<typeof createIRPipeline>;
+      converter: SourceProjection["converter"];
     }
   | undefined;
 
@@ -47,12 +48,18 @@ export async function convert(source: string, filename: string): Promise<SourceP
   runtime ??= (() => {
     const options = getDefaultCompilerOptions();
     const ts = loadTypeScript(path.join(typescriptDirectory, "package.json"));
-    return { options, ts, pipeline: createIRPipeline(ts, options) };
+    const converter = converterIdentity("@vue/content-mapper", {
+      options,
+      typescript: converterIdentity("tsrs", {}).version,
+    });
+    return {
+      options,
+      ts,
+      pipeline: createIRPipeline(ts, options),
+      converter,
+    };
   })();
-  const converter = converterIdentity("@vue/content-mapper", {
-    options: runtime.options,
-    typescript: converterIdentity("tsrs", {}).version,
-  });
+  const { ts, options, pipeline, converter } = runtime;
 
   const parsed = parse(source, {
     filename,
@@ -76,13 +83,9 @@ export async function convert(source: string, filename: string): Promise<SourceP
     getLength: () => source.length,
     getChangeRange: () => undefined,
   };
-  const { ts, options, pipeline } = runtime;
-  // The first script parse starts the TypeScript 7 process synchronously.
-  const result = await withHiddenSpawnWindows(() => {
-    const component = createVueSource(ts, options, pipeline, filename, snapshot);
-    const script = useServiceScript(ts, component, [])();
-    return toTransformResult(script, component.ir, component.ir.content, true);
-  });
+  const component = createVueSource(ts, options, pipeline, filename, snapshot);
+  const serviceScript = useServiceScript(ts, component, [])();
+  const result = toTransformResult(serviceScript, component.ir, component.ir.content, true);
   if (result.diagnostics?.length) {
     const diagnostic = result.diagnostics[0]!;
     throw new PreparationError(
@@ -193,6 +196,28 @@ function scriptLanguage(
 function compactProjection(source: string, text: string, mappings: readonly SpanMapping[]) {
   const word = /[\p{ID_Continue}$\u200c\u200d]/u;
   const operator = /[-+*/%<>=!&|^~?:.]/;
+
+  const charAt = (value: string, offset: number): string => {
+    if (offset < 0 || offset >= value.length) {
+      return "";
+    }
+    const codePoint = value.codePointAt(offset);
+    return codePoint === undefined ? "" : String.fromCodePoint(codePoint);
+  };
+  const charBefore = (value: string, offset: number): string => {
+    if (offset <= 0 || offset > value.length) {
+      return "";
+    }
+    const code = value.charCodeAt(offset - 1);
+    if (code >= 0xdc00 && code <= 0xdfff && offset >= 2) {
+      const high = value.charCodeAt(offset - 2);
+      if (high >= 0xd800 && high <= 0xdbff) {
+        return value.slice(offset - 2, offset);
+      }
+    }
+    return value[offset - 1]!;
+  };
+
   const verbatim: SpanMapping[] = [];
   for (const mapping of mappings) {
     const [start, length, originalStart, originalLength, kind, features] = mapping;
@@ -204,23 +229,35 @@ function compactProjection(source: string, text: string, mappings: readonly Span
     }
     // An atom can cover authored text together with inserted text, as in `active.value` for
     // the template binding `active`. The authored text is copied when it occurs once in the
-    // atom with word boundaries on both sides.
-    if (!original || !word.test(original[0]!) || !word.test(original.at(-1)!)) {
+    // atom with word boundaries on both sides, or as the receiver of `${original}.value`.
+    if (
+      !original ||
+      !word.test(charAt(original, 0)) ||
+      !word.test(charBefore(original, original.length))
+    ) {
       continue;
     }
-    const offsets: number[] = [];
-    for (let index = generated.indexOf(original); index >= 0;) {
-      if (
-        !word.test(generated[index - 1] ?? "") &&
-        !word.test(generated[index + original.length] ?? "")
-      ) {
-        offsets.push(index);
+    let matched: number | undefined;
+    if (generated === `${original}.value`) {
+      matched = 0;
+    } else {
+      const offsets: number[] = [];
+      for (let index = generated.indexOf(original); index >= 0;) {
+        if (
+          !word.test(charBefore(generated, index)) &&
+          !word.test(charAt(generated, index + original.length))
+        ) {
+          offsets.push(index);
+        }
+        index = generated.indexOf(original, index + 1);
       }
-      index = generated.indexOf(original, index + 1);
+      if (offsets.length === 1) {
+        matched = offsets[0]!;
+      }
     }
-    if (offsets.length === 1) {
+    if (matched !== undefined) {
       verbatim.push([
-        start + offsets[0]!,
+        start + matched,
         originalLength,
         originalStart,
         originalLength,
@@ -246,8 +283,14 @@ function compactProjection(source: string, text: string, mappings: readonly Span
       if (text[offset] !== " " || copied[offset]) {
         continue;
       }
-      const before = text[offset - 1] ?? "";
-      const after = text[offset + 1] ?? "";
+      // Look past already-removed spaces on the left so runs of 2+ spaces between two words
+      // or two operators keep one separating space instead of merging adjacent tokens.
+      let left = offset;
+      while (left > 0 && removed[left - 1]) {
+        left--;
+      }
+      const before = charBefore(text, left);
+      const after = charAt(text, offset + 1);
       if (
         !(word.test(before) && word.test(after)) &&
         !(operator.test(before) && operator.test(after))
@@ -258,12 +301,26 @@ function compactProjection(source: string, text: string, mappings: readonly Span
   }
   // `shift[offset]` counts the removed code units before `offset`.
   const shift = new Uint32Array(text.length + 1);
-  let code = "";
+  const chunks: string[] = [];
+  let runStart = 0;
   for (let offset = 0; offset < text.length; offset++) {
-    shift[offset + 1] = shift[offset]! + removed[offset]!;
-    if (!removed[offset]) {
-      code += text[offset];
+    const drop = removed[offset]!;
+    shift[offset + 1] = shift[offset]! + drop;
+    if (drop) {
+      if (runStart < offset) {
+        chunks.push(text.slice(runStart, offset));
+      }
+      runStart = offset + 1;
     }
+  }
+  let code: string;
+  if (chunks.length === 0 && runStart === 0) {
+    code = text;
+  } else {
+    if (runStart < text.length) {
+      chunks.push(text.slice(runStart));
+    }
+    code = chunks.join("");
   }
   return {
     code,

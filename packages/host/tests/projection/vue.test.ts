@@ -120,6 +120,18 @@ const expressionCases = [
     template: "<div v-bind=\"style(状態 ? 'flex' : 'grid',{class:名前})\"/>",
     retained: ["状態", "名前"],
   },
+  {
+    name: "narrowed ref named value",
+    script: "import {ref} from 'vue'; const value=ref(true);",
+    template: "<div v-if=\"value\" v-bind=\"style(value ? 'flex' : 'grid')\"/>",
+    retained: ["value"],
+  },
+  {
+    name: "non-BMP Unicode narrowed ref",
+    script: "import {ref} from 'vue'; const 𠮷=ref(true);",
+    template: "<div v-if=\"𠮷\" v-bind=\"style(𠮷 ? 'flex' : 'grid')\"/>",
+    retained: ["𠮷"],
+  },
 ];
 
 const typeCases = [
