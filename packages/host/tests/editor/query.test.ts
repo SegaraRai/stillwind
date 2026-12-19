@@ -275,3 +275,32 @@ test("color picker edits keep compound utility roots, importance, and arbitrary 
     await current.close();
   }
 });
+
+test("cyclic import/export bindings do not overflow the stack during editor queries", async () => {
+  const source =
+    'import { style } from "stillwind/react"; import { x } from "./entry.tsx"; export { x }; const y = style(x, "flex");';
+  const current = project(source);
+  try {
+    const hover = await current.query("/workspace/entry.tsx", {
+      kind: "hover",
+      offset: source.indexOf("flex"),
+    });
+    expect(hover?.hover?.css).toContain("display: flex");
+  } finally {
+    await current.close();
+  }
+});
+
+test("incomplete object keys still suggest variant completions", async () => {
+  const source = 'import { style } from "stillwind/react"; const card = style({ "ho';
+  const current = project(source);
+  try {
+    const result = await current.query("/workspace/entry.tsx", {
+      kind: "completion",
+      offset: source.length,
+    });
+    expect(result?.completions?.some((item) => item.label === "hover:")).toBe(true);
+  } finally {
+    await current.close();
+  }
+});

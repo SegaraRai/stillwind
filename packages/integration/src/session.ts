@@ -57,15 +57,20 @@ export function warnSkippedCss(
  * checks that the domains agree. Close it when the adapter releases the project.
  */
 export class SharedTypeFacts {
+  /** TypeScript settings that every sharing environment uses. */
+  readonly environment: TypeFactsEnvironment;
   /** Sources, checker inputs, and facts for every environment that agrees on import resolution. */
   readonly project = new CompilationProject(true);
+
   /** Lazily started checker. */
   #facts?: TypeScriptFactsService;
 
   /**
    * @param environment - TypeScript settings that every sharing environment uses.
    */
-  constructor(readonly environment: TypeFactsEnvironment) {}
+  constructor(environment: TypeFactsEnvironment) {
+    this.environment = environment;
+  }
 
   /** Returns the shared checker, starting it on first use. */
   facts(): TypeScriptFactsService {

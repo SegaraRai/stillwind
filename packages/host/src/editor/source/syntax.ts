@@ -52,14 +52,25 @@ export function parseSyntax(text: string, syntax: ScriptSyntax): SyntaxTree {
   if (first.program !== undefined && first.program !== null) {
     return syntaxTree(text, text.length, first);
   }
+  const jsx = syntax.language === "jsx" || syntax.language === "tsx";
   const error = Math.min(first.error ?? 0, text.length);
   const lineEnd = text.slice(error).search(/[\n\r\u2028\u2029]/u);
   const lineStart = text.slice(0, error).search(/[^\n\r\u2028\u2029]*$/u);
   for (const cut of new Set([lineEnd < 0 ? text.length : error + lineEnd, error, lineStart])) {
-    const repaired = text.slice(0, cut) + closers(text.slice(0, cut));
-    const result = editorSyntax(repaired, syntax);
-    if (result.program !== undefined && result.program !== null) {
-      return syntaxTree(repaired, cut, result);
+    const prefix = text.slice(0, cut);
+    const suffix = closers(prefix, jsx);
+    const candidates = [prefix + suffix];
+    // An incomplete object property key (such as `style({ "ho`) needs a value before `}` to parse.
+    const brace = suffix.indexOf("}");
+    if (brace >= 0 && /^['"`]*$/.test(suffix.slice(0, brace))) {
+      const value = prefix.trimEnd().endsWith(":") ? "0" : ":0";
+      candidates.push(prefix + suffix.slice(0, brace) + value + suffix.slice(brace));
+    }
+    for (const repaired of candidates) {
+      const result = editorSyntax(repaired, syntax);
+      if (result.program !== undefined && result.program !== null) {
+        return syntaxTree(repaired, cut, result);
+      }
     }
   }
   return syntaxTree(text, text.length, {
@@ -143,7 +154,9 @@ function syntaxTree(
     for (const child of children) {
       (child as { parent?: Node }).parent = node;
     }
-    stack.push(...children.reverse());
+    for (let index = children.length - 1; index >= 0; index--) {
+      stack.push(children[index]!);
+    }
   }
   return {
     text,
@@ -183,18 +196,23 @@ function lift(node: Node): Node {
 
 /**
  * Lists the text that closes what `text` leaves open: a string, a comment, a regular
- * expression, template literals and their substitutions, and brackets.
+ * expression, template literals and their substitutions, JSX elements, and brackets.
  *
  * @param text - Start of a buffer. A string that a line break ends stays closed, and a closing
  * bracket without an opener is ignored.
+ * @param jsx - Whether JSX tags and text are active in this buffer's dialect.
  * @returns Text to append, innermost closer first.
  */
-function closers(text: string): string {
+function closers(text: string, jsx: boolean): string {
+  const lineBody = /[^\n\r\u2028\u2029]*/uy;
+  const identifier = /[\p{ID_Continue}$\u200c\u200d]+/uy;
+  const jsxTagName = /[\p{ID_Start}$_][\p{ID_Continue}$_.:-]*/uy;
+
   const open: string[] = [];
   let regex = true;
   let index = 0;
   /**
-   * Appends the closers of the open templates and brackets.
+   * Appends the closers of the open templates, JSX elements, and brackets.
    *
    * @param first - Text that closes the innermost token first.
    * @returns The complete suffix.
@@ -203,12 +221,16 @@ function closers(text: string): string {
     first +
     open
       .toReversed()
-      .map((closer) => (closer === "${" ? "}" : closer))
+      .map((closer) => (closer === "${" ? "}" : closer.startsWith("jsx-tag:") ? "/>" : closer))
       .join("");
   while (index < text.length) {
     const char = text[index]!;
-    if (open.at(-1) === "`") {
+    const top = open.at(-1);
+    if (top === "`") {
       if (char === "\\") {
+        if (index + 1 >= text.length) {
+          return close("\\");
+        }
         index += 2;
       } else if (char === "`") {
         open.pop();
@@ -223,11 +245,80 @@ function closers(text: string): string {
       }
       continue;
     }
+    if (top?.startsWith("</")) {
+      if (char === "{") {
+        open.push("}");
+        index++;
+        regex = true;
+      } else if (char === "<") {
+        if (text[index + 1] === "/") {
+          const end = text.indexOf(">", index + 2);
+          if (end < 0) {
+            return close();
+          }
+          open.pop();
+          index = end + 1;
+          regex = false;
+        } else if (text[index + 1] === ">") {
+          open.push("</>");
+          index += 2;
+        } else {
+          jsxTagName.lastIndex = index + 1;
+          const match = jsxTagName.exec(text);
+          if (match) {
+            open.push(`jsx-tag:${match[0]}`);
+            index += 1 + match[0].length;
+          } else {
+            index++;
+          }
+        }
+      } else {
+        index++;
+      }
+      continue;
+    }
+    if (top?.startsWith("jsx-tag:")) {
+      if (char === "{") {
+        open.push("}");
+        index++;
+        regex = true;
+      } else if (char === "'" || char === '"') {
+        const end = text.indexOf(char, index + 1);
+        if (end < 0) {
+          return close(char);
+        }
+        index = end + 1;
+      } else if (char === "/" && text[index + 1] === ">") {
+        open.pop();
+        index += 2;
+        regex = false;
+      } else if (char === ">") {
+        open[open.length - 1] = `</${top.slice("jsx-tag:".length)}>`;
+        index++;
+      } else if (char === ",") {
+        // A comma at tag level indicates a TypeScript generic parameter list rather than JSX.
+        open.pop();
+        index++;
+        regex = true;
+      } else if (/[\p{ID_Continue}$]/u.test(char)) {
+        identifier.lastIndex = index;
+        const word = identifier.exec(text)![0];
+        index += word.length;
+        if (word === "extends") {
+          open.pop();
+          regex = true;
+        }
+      } else {
+        index++;
+      }
+      continue;
+    }
     if (/\s/u.test(char)) {
       index++;
     } else if (char === "/" && text[index + 1] === "/") {
-      const end = text.slice(index).search(/[\n\r\u2028\u2029]/u);
-      if (end < 0) {
+      lineBody.lastIndex = index;
+      const end = lineBody.exec(text)![0].length;
+      if (index + end >= text.length) {
         return close("\n");
       }
       index += end;
@@ -237,13 +328,35 @@ function closers(text: string): string {
         return close("*/");
       }
       index = end + 2;
+    } else if (jsx && regex && char === "<") {
+      if (text[index + 1] === ">") {
+        open.push("</>");
+        index += 2;
+      } else {
+        jsxTagName.lastIndex = index + 1;
+        const match = jsxTagName.exec(text);
+        if (match) {
+          open.push(`jsx-tag:${match[0]}`);
+          index += 1 + match[0].length;
+        } else {
+          index++;
+          regex = true;
+        }
+      }
     } else if (char === "'" || char === '"' || (char === "/" && regex)) {
       let end = index + 1;
       let inClass = false;
       for (; end < text.length; end++) {
         const next = text[end]!;
         if (next === "\\") {
-          end++;
+          if (end + 1 >= text.length) {
+            return close(`\\${char}`);
+          }
+          if (text[end + 1] === "\r" && text[end + 2] === "\n") {
+            end += 2;
+          } else {
+            end++;
+          }
         } else if (/[\n\r\u2028\u2029]/u.test(next)) {
           break;
         } else if (char === "/" && next === "[") {
@@ -275,7 +388,8 @@ function closers(text: string): string {
       index++;
       regex = false;
     } else if (/[\p{ID_Continue}$]/u.test(char)) {
-      const word = /^[\p{ID_Continue}$\u200c\u200d]+/u.exec(text.slice(index))![0];
+      identifier.lastIndex = index;
+      const word = identifier.exec(text)![0];
       index += word.length;
       regex = regexKeywords.has(word);
     } else {
@@ -503,7 +617,7 @@ export function elementStart(
     }
   }
   // Each hole after the previous element adds one comma.
-  for (let comma = previous; comma < index; comma++) {
+  for (let comma = Math.max(previous, 0); comma < index; comma++) {
     position = skipTrivia(tree.text, position);
     if (tree.text[position] === ",") {
       position++;

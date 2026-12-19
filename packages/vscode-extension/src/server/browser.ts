@@ -51,32 +51,74 @@ let failures = new Map<string, string>();
 /**
  * Compiles the TypeScript reactor that the build stores gzip-compressed beside this worker, once.
  *
- * A server may serve the file with `Content-Encoding: gzip`. The browser then has already
- * decompressed the body, so only a body without that encoding passes through a decompressor.
+ * A server may serve the file with `Content-Encoding: gzip`, in which case the browser has already
+ * decompressed the body. Because `Content-Encoding` is hidden under cross-origin CORS without
+ * `Access-Control-Expose-Headers`, we inspect the first two bytes for the gzip magic header
+ * (`0x1f 0x8b`) before deciding whether to pipe through `DecompressionStream`.
  *
  * @returns The compiled module for type facts.
  * @throws If the response is not successful, or decompressing or compiling the reactor fails.
  */
 function loadTypeScript(): Promise<WebAssembly.Module> {
-  typescript ??= fetch(new URL("./tsc.wasm.gz", import.meta.url)).then((response) => {
-    if (!response.ok || !response.body) {
-      throw new Error(`Cannot load the TypeScript reactor: HTTP ${response.status}`);
-    }
-    const encoded = /\bgzip\b/i.test(response.headers.get("Content-Encoding") ?? "");
-    return WebAssembly.compileStreaming(
-      new Response(
-        encoded ? response.body : response.body.pipeThrough(new DecompressionStream("gzip")),
-        {
+  if (!typescript) {
+    const pending = fetch(new URL("./tsc.wasm.gz", import.meta.url)).then(async (response) => {
+      if (!response.ok || !response.body) {
+        throw new Error(`Cannot load the TypeScript reactor: HTTP ${response.status}`);
+      }
+      const reader = response.body.getReader();
+      const queued: Uint8Array<ArrayBuffer>[] = [];
+      let total = 0;
+      let done = false;
+      while (total < 2) {
+        const next = await reader.read();
+        if (next.done) {
+          done = true;
+          break;
+        }
+        if (next.value.length > 0) {
+          queued.push(next.value);
+          total += next.value.length;
+        }
+      }
+      const firstByte = queued[0]?.[0];
+      const secondByte = queued[0] && queued[0].length > 1 ? queued[0][1] : queued[1]?.[0];
+      const isGzip = firstByte === 0x1f && secondByte === 0x8b;
+      const body = new ReadableStream<Uint8Array<ArrayBuffer>>({
+        start(controller) {
+          for (const chunk of queued) {
+            controller.enqueue(chunk);
+          }
+          if (done) {
+            controller.close();
+          }
+        },
+        async pull(controller) {
+          const next = await reader.read();
+          if (next.done) {
+            controller.close();
+          } else {
+            controller.enqueue(next.value);
+          }
+        },
+        cancel(reason) {
+          return reader.cancel(reason);
+        },
+      });
+      return WebAssembly.compileStreaming(
+        new Response(isGzip ? body.pipeThrough(new DecompressionStream("gzip")) : body, {
           headers: {
             "Content-Type": "application/wasm",
           },
-        },
-      ),
-    );
-  });
-  typescript.catch(() => {
-    typescript = undefined;
-  });
+        }),
+      );
+    });
+    typescript = pending;
+    pending.catch(() => {
+      if (typescript === pending) {
+        typescript = undefined;
+      }
+    });
+  }
   return typescript;
 }
 

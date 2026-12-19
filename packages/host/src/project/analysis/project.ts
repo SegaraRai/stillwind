@@ -23,6 +23,7 @@ import {
   type EditorResult,
 } from "../../editor/index.ts";
 import type { EditorSnapshotCache } from "../../editor/snapshot.ts";
+import type { CachedSyntaxTree } from "../../editor/source/bindings.ts";
 import {
   TypeScriptFactsService,
   type TypeFactsBackend,
@@ -104,6 +105,9 @@ export class AnalysisProject {
       recovered?: boolean;
     }
   >();
+
+  /** Parsed syntax trees retained across revisions so unchanged files are not reparsed. */
+  readonly #syntaxTrees = new Map<string, CachedSyntaxTree>();
 
   /**
    * Results of the last {@link analyzeAll} call, keyed by entry. {@link analyze} returns them while
@@ -812,6 +816,7 @@ export class AnalysisProject {
 
     this.#closed = true;
     this.#editors.clear();
+    this.#syntaxTrees.clear();
     this.#revision++;
     await this.#queue;
 
@@ -940,6 +945,7 @@ export class AnalysisProject {
         summary: (source) => this.#compilation.summary(source),
         projectGraph: () => this.#compilation.preparedGraph(),
         indexed: new Map(),
+        syntaxTrees: this.#syntaxTrees,
       };
     }
     return this.#editorCache;

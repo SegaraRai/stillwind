@@ -68,10 +68,49 @@ impl NormalizationVisitor<'_, '_> {
             .unwrap_or_default()
     }
 
+    fn push_omission(&mut self, mut span: Span) {
+        if span.start >= span.end {
+            return;
+        }
+        if let Some(last) = self.omitted.last_mut() {
+            if span.start > last.end {
+                self.omitted.push(span);
+                return;
+            }
+            if span.start >= last.start {
+                last.end = last.end.max(span.end);
+                return;
+            }
+        }
+        let first = self
+            .omitted
+            .partition_point(|existing| existing.end < span.start);
+        let mut last = first;
+        while last < self.omitted.len() && self.omitted[last].start <= span.end {
+            span.start = span.start.min(self.omitted[last].start);
+            span.end = span.end.max(self.omitted[last].end);
+            last += 1;
+        }
+        if first == last {
+            self.omitted.insert(first, span);
+        } else {
+            self.omitted[first] = span;
+            if first + 1 < last {
+                self.omitted.drain(first + 1..last);
+            }
+        }
+    }
+
     fn fragments(&self, span: Span) -> Vec<Span> {
         let mut cursor = span.start.0;
         let mut fragments = Vec::new();
-        for omitted in merge_omissions(self.omitted.clone()) {
+        let first = self
+            .omitted
+            .partition_point(|omitted| omitted.end <= span.start);
+        for omitted in &self.omitted[first..] {
+            if omitted.start >= span.end {
+                break;
+            }
             let start = omitted.start.0.max(span.start.0);
             let end = omitted.end.0.min(span.end.0);
             if start < end {
@@ -105,12 +144,10 @@ impl NormalizationVisitor<'_, '_> {
             return false;
         }
         if whole.start < retained.start {
-            self.omitted
-                .push(Span::new(whole.file, whole.start.0, retained.start.0));
+            self.push_omission(Span::new(whole.file, whole.start.0, retained.start.0));
         }
         if retained.end < whole.end {
-            self.omitted
-                .push(Span::new(whole.file, retained.end.0, whole.end.0));
+            self.push_omission(Span::new(whole.file, retained.end.0, whole.end.0));
         }
         if let Some(checker) = checker {
             self.expressions.push((checker, false));

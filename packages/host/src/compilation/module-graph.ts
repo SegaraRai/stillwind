@@ -187,6 +187,19 @@ export class ModuleGraph {
   /** Only this project revision may store scan results or install shared checker inputs. */
   readonly #projectRevision?: number;
 
+  /** Initialized native session owned by the caller. */
+  readonly session: NativeProjectSession;
+  /** Lazy backend for checker queries, or undefined when unavailable. */
+  readonly factsService: () => TypeFactsBackend | undefined;
+  /** Stable source descriptors, loading, and resolver operations for this graph. */
+  readonly host: CompilerHost;
+  /** Diagnostic policy and captured checker inputs for one compilation. */
+  readonly options: ModuleCompileOptions;
+  /** Optional result object populated with observed sources, dependencies, reports, and unavailable ranges. */
+  readonly analysis?: ModuleAnalysis;
+  /** Optional prepared inputs shared across scoped graphs of the same project. */
+  readonly project?: CompilationProject;
+
   /**
    * Uses a caller-owned session, host, and lazy semantic backend for one entry.
    * Supplying `analysis` retains unavailable dependencies and partial facts in that result.
@@ -201,13 +214,19 @@ export class ModuleGraph {
    * @param project - Optional prepared inputs shared across scoped graphs of the same project.
    */
   constructor(
-    readonly session: NativeProjectSession,
-    readonly factsService: () => TypeFactsBackend | undefined,
-    readonly host: CompilerHost,
-    readonly options: ModuleCompileOptions,
-    readonly analysis?: ModuleAnalysis,
-    readonly project?: CompilationProject,
+    session: NativeProjectSession,
+    factsService: () => TypeFactsBackend | undefined,
+    host: CompilerHost,
+    options: ModuleCompileOptions,
+    analysis?: ModuleAnalysis,
+    project?: CompilationProject,
   ) {
+    this.session = session;
+    this.factsService = factsService;
+    this.host = host;
+    this.options = options;
+    this.analysis = analysis;
+    this.project = project;
     this.#projectRevision = project?.revision;
   }
 

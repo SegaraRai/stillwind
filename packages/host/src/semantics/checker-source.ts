@@ -510,7 +510,10 @@ function endsArgumentList(call: string, syntax: ScriptSyntax): boolean {
   const parsed = editorSyntax(call, syntax).program;
   const statements = parsed ? (JSON.parse(parsed) as Program).body : [];
   const statement = statements.length === 1 ? statements[0] : undefined;
-  const expression = statement?.type === "ExpressionStatement" ? statement.expression : undefined;
+  const rawExpression =
+    statement?.type === "ExpressionStatement" ? statement.expression : undefined;
+  const expression =
+    rawExpression?.type === "ChainExpression" ? rawExpression.expression : rawExpression;
   if (expression?.type !== "CallExpression" || expression.end !== call.length) {
     throw new Error("Cannot parse producer call");
   }

@@ -70,20 +70,27 @@ interface AvailableFacts {
  * file, may differ. The project keeps the answer that it stored first.
  */
 export class ResolutionMismatchError extends Error {
+  /** Full resolver ID of the importing source. */
+  readonly importer: string;
+  /** Authored module request whose resolution disagreed. */
+  readonly specifier: string;
+  /** Resolver domain whose answer differed from the stored answer. */
+  readonly domain: string | undefined;
+
   /**
    * @param importer - Full resolver ID of the importing source.
    * @param specifier - Authored module request.
    * @param domain - Resolver domain whose answer differs from the stored answer.
    */
-  constructor(
-    readonly importer: string,
-    readonly specifier: string,
-    readonly domain: string | undefined,
-  ) {
+  constructor(importer: string, specifier: string, domain: string | undefined) {
     super(
       `Resolver domain ${String(domain)} resolves ${JSON.stringify(specifier)} from ${importer} differently`,
     );
+
     this.name = "ResolutionMismatchError";
+    this.importer = importer;
+    this.specifier = specifier;
+    this.domain = domain;
   }
 }
 

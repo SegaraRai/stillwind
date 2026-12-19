@@ -82,34 +82,26 @@ type RecordedAnswer = Omit<NativeCssFileInput, "id">;
 export class PluginRuntime {
   /** Plugin statements keyed by importer, specifier, and options text. */
   readonly #instances = new Map<string, PluginInstance>();
-
   /** Recorded answers keyed by {@link answerKey}. */
   readonly #answers = new Map<string, RecordedAnswer>();
-
   /** Requests of the load by importer and request ID, which order the plugin statements. */
   readonly #requests = new Map<string, Map<number, NativeCssRequest>>();
-
-  /** Root answer, recorded by {@link PluginRuntime.recordRoot}. */
-  #root?: RecordedAnswer;
-
   /** Candidates already passed to a plugin, including ones it left undefined. */
   readonly #requested = new Set<string>();
-
   /** Editor catalogs keyed by input, oldest first. The empty input is never evicted. */
   readonly #catalogs = new Map<string, Promise<readonly string[]>>();
 
+  /** Root answer, recorded by {@link PluginRuntime.recordRoot}. */
+  #root?: RecordedAnswer;
   /**
    * Number of {@link PluginRuntime.resolve} calls that added CSS. The loader of the original
    * load contains the definitions of generation zero.
    */
   #generation = 0;
-
   /** Runtime of every Tailwind plugin of the graph, which share one config and theme. */
   #tailwind?: TailwindRuntime;
-
   /** Loader of the original load, whose source IDs replays share without a session. */
   #loader?: NativeDesignSystemLoader;
-
   /** Loader for the last queried definition generation. Source usage remains in separate sessions. */
   #snapshot?: {
     /** Definition generation represented by loader. */
@@ -117,12 +109,25 @@ export class PluginRuntime {
     /** Shared loader used for editor queries. Callers must not add CSS to it. */
     loader: NativeDesignSystemLoader;
   };
-
   /** Tailwind statements in stylesheet order; an index is the statement's owner index. */
   #tailwindInstances: PluginInstance[] = [];
-
   /** Answer to the {@link SETTINGS} request, which the Tailwind runtime generates. */
   #settingsCss = "";
+
+  /** Compiler options of the load, reused by {@link PluginRuntime.replay}. */
+  readonly options: NativeCompilerOptions;
+  /** Plugins configured for the project, which take precedence over packages. */
+  readonly plugins: readonly StillwindPlugin[];
+  /** Absolute project directory passed to plugins. */
+  readonly root: string;
+  /** Loader for plugin packages and plugin files, or undefined when only configured plugins are allowed. */
+  readonly host: PluginHost | undefined;
+  /** Registers files and directories that plugins read. */
+  readonly watch: (path: string, kind?: PluginWatchKind) => void;
+  /** Runtime of an earlier load of the same project used to preserve resolved dynamic candidates. */
+  readonly previous?: PluginRuntime;
+  /** Project's Tailwind settings that activate the Tailwind plugin adapter when present. */
+  readonly settings?: TailwindSettings;
 
   /**
    * Creates a runtime for one load.
@@ -139,14 +144,22 @@ export class PluginRuntime {
    * plugin adapter, as a Tailwind `@plugin` statement does.
    */
   constructor(
-    readonly options: NativeCompilerOptions,
-    readonly plugins: readonly StillwindPlugin[],
-    readonly root: string,
-    readonly host: PluginHost | undefined,
-    readonly watch: (path: string, kind?: PluginWatchKind) => void,
-    readonly previous?: PluginRuntime,
-    readonly settings?: TailwindSettings,
-  ) {}
+    options: NativeCompilerOptions,
+    plugins: readonly StillwindPlugin[],
+    root: string,
+    host: PluginHost | undefined,
+    watch: (path: string, kind?: PluginWatchKind) => void,
+    previous?: PluginRuntime,
+    settings?: TailwindSettings,
+  ) {
+    this.options = options;
+    this.plugins = plugins;
+    this.root = root;
+    this.host = host;
+    this.watch = watch;
+    this.previous = previous;
+    this.settings = settings;
+  }
 
   /** Number of definition batches added after the original load. */
   get generation(): number {

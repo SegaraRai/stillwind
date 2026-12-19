@@ -10,10 +10,11 @@
 //! imports with the module graph that it already holds.
 
 use oxc::allocator::Allocator;
+use oxc::ast::AstKind;
 use oxc::ast_visit::utf8_to_utf16::Utf8ToUtf16;
 use oxc::diagnostics::LabeledSpan;
 use oxc::parser::Parser;
-use oxc::semantic::SemanticBuilder;
+use oxc::semantic::{SemanticBuilder, SymbolFlags};
 use oxc::span::GetSpan;
 
 use stillwind_ir::{ScriptLanguage, ScriptModuleKind};
@@ -80,7 +81,28 @@ pub fn editor_syntax(
         let scoping = semantic.scoping();
         for (index, symbol) in scoping.symbol_ids().enumerate() {
             let index = u32::try_from(index).unwrap_or(u32::MAX);
-            symbols.push(scoping.symbol_span(symbol).start);
+            // When a type and a value share a name, prefer the value declaration so callers can
+            // resolve the runtime binding rather than the type alias or interface.
+            let span = if scoping.symbol_flags(symbol).intersects(SymbolFlags::Value)
+                && matches!(
+                    semantic
+                        .nodes()
+                        .get_node(scoping.symbol_declaration(symbol))
+                        .kind(),
+                    AstKind::TSTypeAliasDeclaration(_) | AstKind::TSInterfaceDeclaration(_)
+                ) {
+                scoping
+                    .symbol_redeclarations(symbol)
+                    .iter()
+                    .find(|redeclaration| redeclaration.flags.intersects(SymbolFlags::Value))
+                    .map_or_else(
+                        || scoping.symbol_span(symbol),
+                        |redeclaration| redeclaration.span,
+                    )
+            } else {
+                scoping.symbol_span(symbol)
+            };
+            symbols.push(span.start);
             let mut written = false;
             for reference in scoping.get_resolved_references(symbol) {
                 written |= reference.is_write();
@@ -135,5 +157,27 @@ mod tests {
         );
         assert!(syntax.program.is_none());
         assert_eq!(syntax.error, Some(16));
+    }
+
+    #[test]
+    fn prefers_value_declaration_when_type_precedes_value() {
+        let source = "type Foo = string; const Foo = 1; const x = Foo;";
+        let syntax = editor_syntax(source, ScriptLanguage::Ts, ScriptModuleKind::Module);
+        assert!(syntax.program.is_some());
+        let value_foo = u32::try_from(source.find("const Foo").unwrap() + "const ".len()).unwrap();
+        let ref_foo = u32::try_from(source.rfind("Foo").unwrap()).unwrap();
+        let symbol_index = syntax
+            .symbols
+            .iter()
+            .position(|&start| start == value_foo)
+            .expect("value Foo declaration should be recorded");
+        assert!(
+            syntax
+                .references
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .any(|pair| pair[0] == ref_foo && pair[1] as usize == symbol_index)
+        );
     }
 }

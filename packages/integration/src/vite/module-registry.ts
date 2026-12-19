@@ -41,16 +41,21 @@ export class ModuleRegistry {
   /** Projection imports keyed by full importer identity and authored specifier. */
   readonly #projections = new Map<string, Map<string, string>>();
 
+  /** Absolute project root used to derive compiler module identities. */
+  readonly root: string;
+  /** Vite environment name included in issued virtual module tokens. */
+  readonly environment: string;
+
   /**
    * Creates an empty registry for one project environment.
    *
    * @param root - Project root used to derive compiler identities from source resolver identities.
    * @param environment - Environment name included in every issued reference's fingerprint.
    */
-  constructor(
-    readonly root: string,
-    readonly environment: string,
-  ) {}
+  constructor(root: string, environment: string) {
+    this.root = root;
+    this.environment = environment;
+  }
 
   /**
    * Issues a deterministic reference. Identical fragments reuse their fixed payloads.

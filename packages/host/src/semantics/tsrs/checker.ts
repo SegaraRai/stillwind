@@ -137,8 +137,13 @@ export class TsrsChecker {
    * Current normalized filename overlay read dynamically by the checker API filesystem callbacks.
    */
   #virtualFiles = new Map<string, string>();
-  /** Ancestor directories of `#virtualFiles` keys for O(1) `directoryExists` lookups. */
-  #virtualDirs = new Set<string>();
+  /** Direct files and subdirectories for each ancestor directory of `#virtualFiles`. */
+  #virtualDirs = new Map<string, FileSystemEntries>();
+  /** Cached declaration roots from `parseConfigFile` for the current overlay config and `.d.ts` set. */
+  #configuredCache?: {
+    key: string;
+    declarations: readonly string[];
+  };
 
   /**
    * Starts a checker API for a project root without creating its first snapshot.
@@ -249,18 +254,28 @@ export class TsrsChecker {
     if (this.#project.kind === "isolated") {
       return [];
     }
-    const previous = this.#virtualFiles;
-    const previousDirs = this.#virtualDirs;
-    this.#virtualFiles = new Map(
+    const overlay = new Map(
       [...(inputs.overlayFiles ?? []), ...(inputs.ambientDeclarations ?? [])].map(
         ([name, text]) => [this.#host.normalize(name), text],
       ),
     );
-    this.#virtualDirs = virtualDirectories(this.#virtualFiles.keys());
+    const cacheKey = configuredDeclarationCacheKey(overlay);
+    if (this.#configuredCache?.key === cacheKey) {
+      return this.#configuredCache.declarations;
+    }
+    const previous = this.#virtualFiles;
+    const previousDirs = this.#virtualDirs;
+    this.#virtualFiles = overlay;
+    this.#virtualDirs = virtualDirectoryIndex(this.#virtualFiles.keys());
     try {
-      return this.#api
+      const declarations = this.#api
         .parseConfigFile(this.#project.configPath)
         .fileNames.filter((file) => /\.d\.[cm]?ts$/i.test(file));
+      this.#configuredCache = {
+        key: cacheKey,
+        declarations,
+      };
+      return declarations;
     } finally {
       this.#virtualFiles = previous;
       this.#virtualDirs = previousDirs;
@@ -318,38 +333,18 @@ export class TsrsChecker {
    * has no entries there.
    */
   #overlayEntries(directory: string): FileSystemEntries | typeof serverFS.useOS {
-    if (!this.#virtualDirs.has(directory)) {
-      return serverFS.useOS;
-    }
-    const files = new Set<string>();
-    const directories = new Set<string>();
-    const prefix = directory + "/";
-    for (const name of this.#virtualFiles.keys()) {
-      if (name.startsWith(prefix)) {
-        const rest = name.slice(prefix.length);
-        const slash = rest.indexOf("/");
-        if (slash < 0) {
-          files.add(rest);
-        } else {
-          directories.add(rest.slice(0, slash));
-        }
-      }
-    }
-    return {
-      files: [...files],
-      directories: [...directories],
-      symlinks: undefined,
-    };
+    return this.#virtualDirs.get(directory) ?? serverFS.useOS;
   }
 
   /**
-   * Disposes the previous snapshot and API, then replaces the API without clearing virtual files or
-   * counters.
+   * Disposes the previous snapshot and API, then replaces the API without clearing counters.
    *
-   * @throws If cleanup or creation of the replacement API fails.
+   * @throws If creation of the replacement API fails.
    */
   restart(): void {
     this.#disposeApi();
+    this.dependencies.clear();
+    this.#configuredCache = undefined;
     this.#api = this.#startApi();
   }
 
@@ -357,10 +352,19 @@ export class TsrsChecker {
    * Releases the API and all answers whose objects belong to its snapshot.
    */
   #disposeApi(): void {
-    this.#snapshot?.dispose();
+    const snapshot = this.#snapshot;
     this.#snapshot = undefined;
     this.#clearQueries();
-    this.#api.close();
+    try {
+      snapshot?.dispose();
+    } catch {
+      // A crashed checker process or poisoned WASM reactor rejects release RPCs; continue cleanup.
+    }
+    try {
+      this.#api.close();
+    } catch {
+      // Ignore transport errors from an already-dead API so restart() can start a clean one.
+    }
   }
 
   /**
@@ -398,7 +402,7 @@ export class TsrsChecker {
       }
     }
     this.#virtualFiles = prepared.virtualFiles;
-    this.#virtualDirs = virtualDirectories(this.#virtualFiles.keys());
+    this.#virtualDirs = virtualDirectoryIndex(this.#virtualFiles.keys());
 
     if (this.#snapshot && changed.length === 0 && created.length === 0 && deleted.length === 0) {
       const project = this.#snapshot.getConfiguredProject(this.#shadowTsconfigPath);
@@ -439,24 +443,82 @@ export class TsrsChecker {
    */
   close(): void {
     this.#disposeApi();
+    this.dependencies.clear();
+    this.#virtualFiles = new Map();
+    this.#virtualDirs = new Map();
+    this.#configuredCache = undefined;
   }
 }
 
 /**
- * Collects all normalized ancestor directory paths of the supplied virtual filenames.
+ * Indexes all normalized ancestor directories of the supplied virtual filenames with their direct
+ * child files and subdirectories for O(1) `directoryExists` and `getAccessibleEntries` lookups.
  */
-function virtualDirectories(fileNames: Iterable<string>): Set<string> {
-  const dirs = new Set<string>();
+function virtualDirectoryIndex(fileNames: Iterable<string>): Map<string, FileSystemEntries> {
+  const dirs = new Map<
+    string,
+    {
+      files: Set<string>;
+      directories: Set<string>;
+    }
+  >();
+  const ensure = (dir: string) => {
+    let entry = dirs.get(dir);
+    if (!entry) {
+      entry = {
+        files: new Set(),
+        directories: new Set(),
+      };
+      dirs.set(dir, entry);
+    }
+    return entry;
+  };
   for (const name of fileNames) {
     let slash = name.lastIndexOf("/");
+    if (slash < 0) {
+      continue;
+    }
+    let dir = name.slice(0, slash);
+    ensure(dir).files.add(name.slice(slash + 1));
     while (slash > 0) {
-      const dir = name.slice(0, slash);
-      if (dirs.has(dir)) {
+      const parentSlash = name.lastIndexOf("/", slash - 1);
+      if (parentSlash < 0) {
         break;
       }
-      dirs.add(dir);
-      slash = name.lastIndexOf("/", slash - 1);
+      const parentDir = name.slice(0, parentSlash);
+      const hadParent = dirs.has(parentDir);
+      ensure(parentDir).directories.add(dir.slice(parentSlash + 1));
+      if (hadParent) {
+        break;
+      }
+      dir = parentDir;
+      slash = parentSlash;
     }
   }
-  return dirs;
+  const index = new Map<string, FileSystemEntries>();
+  for (const [dir, entry] of dirs) {
+    index.set(dir, {
+      files: [...entry.files],
+      directories: [...entry.directories],
+      symlinks: undefined,
+    });
+  }
+  return index;
+}
+
+/**
+ * Builds a deterministic cache key for `parseConfigFile` declaration discovery from JSON configs
+ * and declaration file paths in the overlay.
+ */
+function configuredDeclarationCacheKey(overlay: ReadonlyMap<string, string>): string {
+  const parts: string[] = [];
+  for (const [name, text] of overlay) {
+    if (name.endsWith(".json")) {
+      parts.push(`J:${name}\0${text}`);
+    } else if (/\.d\.[cm]?ts$/i.test(name)) {
+      parts.push(`D:${name}`);
+    }
+  }
+  parts.sort();
+  return parts.join("\0\0");
 }

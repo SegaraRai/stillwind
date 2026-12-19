@@ -56,21 +56,26 @@ let defaultModule: Promise<WebAssembly.Module> | undefined;
  * @throws If the package is missing, or reading or compiling the module fails.
  */
 function loadTypeScript(): Promise<WebAssembly.Module> {
-  defaultModule ??= (async () => {
-    const { wasmURL } = await import("@typescript/typescript-wasip1-wasm");
-    if (wasmURL.protocol === "file:") {
-      // A static import of `node:fs` would break browser bundles of this module.
-      const fs = globalThis.process?.getBuiltinModule?.("node:fs");
-      if (!fs) {
-        throw new Error(`Cannot read the TypeScript reactor at ${wasmURL.href}`);
+  if (!defaultModule) {
+    const pending = (async () => {
+      const { wasmURL } = await import("@typescript/typescript-wasip1-wasm");
+      if (wasmURL.protocol === "file:") {
+        // A static import of `node:fs` would break browser bundles of this module.
+        const fs = globalThis.process?.getBuiltinModule?.("node:fs");
+        if (!fs) {
+          throw new Error(`Cannot read the TypeScript reactor at ${wasmURL.href}`);
+        }
+        return WebAssembly.compile(await fs.promises.readFile(wasmURL));
       }
-      return WebAssembly.compile(await fs.promises.readFile(wasmURL));
-    }
-    return WebAssembly.compileStreaming(fetch(wasmURL));
-  })();
-  defaultModule.catch(() => {
-    defaultModule = undefined;
-  });
+      return WebAssembly.compileStreaming(fetch(wasmURL));
+    })();
+    defaultModule = pending;
+    pending.catch(() => {
+      if (defaultModule === pending) {
+        defaultModule = undefined;
+      }
+    });
+  }
   return defaultModule;
 }
 
@@ -187,8 +192,7 @@ export class BrowserTypeFactsService implements TypeFactsBackend {
     assets: ReadonlyMap<string, readonly NativeAssetRecord[]>,
     inputs?: SemanticInputs,
   ): Promise<Map<string, NativeTypeFact[]>> {
-    const service = await this.#ready();
-    return service.collect(sources, assets, this.#inputs(inputs));
+    return this.#run((service) => service.collect(sources, assets, this.#inputs(inputs)));
   }
 
   /**
@@ -207,8 +211,7 @@ export class BrowserTypeFactsService implements TypeFactsBackend {
     assets: ReadonlyMap<string, readonly NativeAssetRecord[]>,
     inputs?: SemanticInputs,
   ): Promise<AvailableFacts> {
-    const service = await this.#ready();
-    return service.collectAvailable(sources, assets, this.#inputs(inputs));
+    return this.#run((service) => service.collectAvailable(sources, assets, this.#inputs(inputs)));
   }
 
   /**
@@ -230,17 +233,23 @@ export class BrowserTypeFactsService implements TypeFactsBackend {
     inputs?: SemanticInputs,
     onlySpecifiers?: ReadonlyMap<string, ReadonlySet<string>>,
   ): Promise<Map<string, Map<string, string>>> {
-    const service = await this.#ready();
-    return service.resolveModules(sources, assets, this.#inputs(inputs), onlySpecifiers);
+    return this.#run((service) =>
+      service.resolveModules(sources, assets, this.#inputs(inputs), onlySpecifiers),
+    );
   }
 
   /**
-   * Restarts the checker API so that it reads every file again. The reactor instance stays loaded.
+   * Restarts the checker API so that it reads every file again. If the reactor instance was
+   * poisoned by a previous trap, the next query instantiates a fresh reactor.
    */
   invalidate(): void {
     this.#installedFiles = undefined;
-    if (!this.#closed) {
-      this.#started?.invalidate();
+    if (!this.#closed && this.#started) {
+      try {
+        this.#started.invalidate();
+      } catch {
+        this.#resetReactor();
+      }
     }
   }
 
@@ -252,13 +261,56 @@ export class BrowserTypeFactsService implements TypeFactsBackend {
       return;
     }
     this.#closed = true;
-    if (this.#started) {
-      this.#started.close();
+    const started = this.#started;
+    const pending = this.#service;
+    this.#started = undefined;
+    this.#service = undefined;
+    this.#installed = undefined;
+    this.#installedFiles = undefined;
+    if (started) {
+      started.close();
     } else {
-      void this.#service?.then(
+      void pending?.then(
         (service) => service.close(),
         () => {},
       );
+    }
+  }
+
+  /**
+   * Runs one checker operation and retries once with a fresh WebAssembly instance if a poisoned
+   * reactor rejects the call.
+   *
+   * @param action - Synchronous checker call against a ready service.
+   * @returns The action's result.
+   * @throws If the service is closed, a `TypeFactsError` occurs, or both attempts fail.
+   */
+  async #run<T>(action: (service: TsrsFactsService) => T): Promise<T> {
+    const service = await this.#ready();
+    try {
+      return action(service);
+    } catch (error) {
+      if (this.#closed || (error instanceof Error && error.name === "TypeFactsError")) {
+        throw error;
+      }
+      this.#resetReactor();
+      return action(await this.#ready());
+    }
+  }
+
+  /**
+   * Drops the current checker service and reactor instance so the next `#ready()` instantiates a
+   * clean WebAssembly reactor.
+   */
+  #resetReactor(): void {
+    const started = this.#started;
+    this.#started = undefined;
+    this.#service = undefined;
+    this.#installedFiles = undefined;
+    try {
+      started?.close();
+    } catch {
+      // A poisoned WASM reactor rejects release calls on close; discard it anyway.
     }
   }
 
@@ -272,14 +324,16 @@ export class BrowserTypeFactsService implements TypeFactsBackend {
     if (this.#closed) {
       throw new Error("Browser checker is closed");
     }
-    this.#service ??= this.#start();
-    let service: TsrsFactsService;
-    try {
-      service = await this.#service;
-    } catch (error) {
-      this.#service = undefined;
-      throw error;
+    if (!this.#service) {
+      const pending = this.#start();
+      this.#service = pending;
+      pending.catch(() => {
+        if (this.#service === pending) {
+          this.#service = undefined;
+        }
+      });
     }
+    const service = await this.#service;
     if (this.#closed) {
       throw new Error("Browser checker is closed");
     }
@@ -365,8 +419,14 @@ export class BrowserTypeFactsService implements TypeFactsBackend {
    * @returns Inputs whose overlay holds every virtual file, replaced by the request overlays.
    */
   #inputs(inputs: SemanticInputs = {}): TypeFactsInputs {
+    if (!inputs.overlayFiles || inputs.overlayFiles === this.#options.files) {
+      return {
+        overlayFiles: this.#options.files,
+        ambientDeclarations: inputs.ambientDeclarations,
+      };
+    }
     return {
-      overlayFiles: new Map([...this.#options.files, ...(inputs.overlayFiles ?? [])]),
+      overlayFiles: new Map([...this.#options.files, ...inputs.overlayFiles]),
       ambientDeclarations: inputs.ambientDeclarations,
     };
   }
@@ -383,14 +443,24 @@ export class BrowserTypeFactsService implements TypeFactsBackend {
     const inputs = this.#inputs(this.#installed.inputs);
     const files = inputs.overlayFiles!;
     const previous = this.#installedFiles;
-    if (
-      previous &&
-      previous.size === files.size &&
-      [...files].every(([id, text]) => previous.get(id) === text)
-    ) {
-      return;
+    if (previous && previous.size === files.size) {
+      let unchanged = true;
+      for (const [id, text] of files) {
+        if (previous.get(id) !== text) {
+          unchanged = false;
+          break;
+        }
+      }
+      if (unchanged) {
+        return;
+      }
     }
-    this.#installedFiles = files;
-    service.setProjectSources(this.#installed.sources, this.#installed.assets, inputs);
+    // Snapshot the file contents so later mutations to `this.#options.files` are detected.
+    const snapshot = new Map(files);
+    this.#installedFiles = snapshot;
+    service.setProjectSources(this.#installed.sources, this.#installed.assets, {
+      overlayFiles: snapshot,
+      ambientDeclarations: inputs.ambientDeclarations,
+    });
   }
 }

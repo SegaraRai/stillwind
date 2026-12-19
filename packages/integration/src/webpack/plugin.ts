@@ -17,6 +17,9 @@ import { stillwindRules } from "./rules.ts";
  * Configures producer loaders and reconstructs document CSS for webpack and Rspack compilations.
  */
 export class StillwindPlugin {
+  /** Configuration discovery, project selection, and inline compiler overrides for loader rules. */
+  protected readonly config: InlineConfig;
+
   /**
    * Retains configuration selection and overrides for the plugin's loader rules.
    * Files are evaluated in beforeRun and watchRun. The resulting settings are shared by that run's
@@ -25,7 +28,9 @@ export class StillwindPlugin {
    * @param config - Configuration discovery, project selection, and inline compiler overrides.
    * Omission discovers stillwind.config.* from the compiler context or process working directory.
    */
-  constructor(protected readonly config: InlineConfig = {}) {}
+  constructor(config: InlineConfig = {}) {
+    this.config = config;
+  }
 
   /**
    * Prepends Stillwind rules before framework plugins can clone the rule list.
