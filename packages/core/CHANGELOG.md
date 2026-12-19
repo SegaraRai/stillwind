@@ -1,5 +1,26 @@
 # stillwind
 
+## 0.17.0
+
+### Minor Changes
+
+- Development builds now record where each `style()` call is written, as `path:line:column`, so you can find the call from browser developer tools. Each rule that the call generates declares the location first in the `--sw-source` custom property, which the stylesheet registers with `inherits: false`, and the props that the call returns carry it in the `data-stillwind-source` attribute. Rename either one with the `sourceLocations.property` and `sourceLocations.attribute` configuration fields, set a field to `false` to remove it, or set `sourceLocations: false` to remove both. Production builds record no location.
+
+- Svelte components are now converted with the TypeScript 7 entry of `svelte2tsx`, so Svelte applications need `svelte2tsx` 0.7.64 or later instead of 0.7.56 or later. Applications do not need TypeScript 7: the converter uses the TypeScript 7 port that Stillwind installs.
+
+- Vue components are now converted with `@vue/content-mapper` 4.0.0-alpha.13, the TypeScript 7.1 content mapper of Vue, instead of `@vue/language-core` 3. Replace `@vue/language-core` with `@vue/content-mapper@4.0.0-alpha.13` in Vue applications; Stillwind requires that exact version. Applications do not need TypeScript 7: the converter uses the TypeScript 7 port that Stillwind installs.
+
+### Patch Changes
+
+- Editor completion, hover, sorting, and lint fixes now parse each source with its own dialect instead of as TSX, so angle-bracket type assertions such as `<Card>value` in TypeScript files no longer disturb them. When a source has a syntax error that the parser cannot recover from, such as an unclosed string, these features use only the code up to the end of the line that contains the error.
+
+- Type facts now come from tsrs 7.1.0, which follows the TypeScript 7.1.2 checker, instead of tsrs 7.1.0-beta.tsrs6, which followed the TypeScript 7.1 beta. Type facts for TypeScript and for Vue, Svelte, and Astro components follow the checker fixes of the TypeScript 7.1 release.
+
+- Updated dependencies:
+  - @stillwind/config@0.17.0
+  - @stillwind/native@0.17.0
+  - @stillwind/projection@0.17.0
+
 ## 0.16.0
 
 ### Patch Changes
