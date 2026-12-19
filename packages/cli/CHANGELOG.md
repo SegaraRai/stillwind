@@ -1,5 +1,14 @@
 # @stillwind/cli
 
+## 0.17.0
+
+### Patch Changes
+
+- Updated dependencies:
+  - @stillwind/analysis@0.17.0
+  - @stillwind/language-server@0.17.0
+  - @stillwind/native@0.17.0
+
 ## 0.16.0
 
 ### Minor Changes

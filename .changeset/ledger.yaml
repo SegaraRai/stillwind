@@ -19,6 +19,10 @@
     - check-large-projects
     - check-shared-analysis
     - check-stored-results
+"@stillwind/analysis@0.17.0":
+  dir: packages/analysis
+  intents:
+    - browser-typescript-7
 "@stillwind/analysis@0.7.0":
   dir: packages/analysis
   intents:
@@ -140,6 +144,10 @@
   dir: packages/host
   intents:
     - host-tailwind-license
+"@stillwind/host@0.17.0":
+  dir: packages/host
+  intents:
+    - browser-typescript-7
 "@stillwind/host@0.7.0":
   dir: packages/host
   intents:
@@ -329,6 +337,10 @@
   dir: packages/vscode-extension
   intents:
     - canonical-utilities-theme-values
+"@stillwind/vscode-extension@0.17.0":
+  dir: packages/vscode-extension
+  intents:
+    - browser-typescript-7
 "@stillwind/vscode-extension@0.2.0":
   dir: packages/vscode-extension
   intents:
@@ -460,6 +472,14 @@ stillwind@0.16.0:
   intents:
     - compile-modules-in-parallel
     - group-shared-name-utilities
+stillwind@0.17.0:
+  dir: packages/core
+  intents:
+    - editor-oxc-parser
+    - source-locations
+    - svelte-typescript-7
+    - tsrs-7-1
+    - vue-content-mapper
 stillwind@0.2.0:
   dir: packages/core
   intents:
