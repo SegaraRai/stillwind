@@ -78,6 +78,10 @@
     - check-stored-results
     - compile-modules-in-parallel
     - group-shared-name-utilities
+"@stillwind/cli@0.17.1":
+  dir: packages/cli
+  intents:
+    - good-plums-deny
 "@stillwind/cli@0.2.0":
   dir: packages/cli
   intents:
@@ -148,6 +152,10 @@
   dir: packages/host
   intents:
     - browser-typescript-7
+"@stillwind/host@0.17.1":
+  dir: packages/host
+  intents:
+    - tidy-spiders-pull
 "@stillwind/host@0.7.0":
   dir: packages/host
   intents:
@@ -201,6 +209,11 @@
   dir: packages/integration
   intents:
     - checker-environment-once-per-source
+"@stillwind/integration@0.17.1":
+  dir: packages/integration
+  intents:
+    - strong-wolves-act
+    - tidy-spiders-pull
 "@stillwind/integration@0.5.0":
   dir: packages/integration
   intents:
@@ -480,6 +493,10 @@ stillwind@0.17.0:
     - svelte-typescript-7
     - tsrs-7-1
     - vue-content-mapper
+stillwind@0.17.1:
+  dir: packages/core
+  intents:
+    - good-plums-deny
 stillwind@0.2.0:
   dir: packages/core
   intents:

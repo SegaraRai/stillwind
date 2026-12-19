@@ -1,5 +1,16 @@
 # @stillwind/cli
 
+## 0.17.1
+
+### Patch Changes
+
+- Update `@webref/css` from 8.8.0 to 8.8.4. CSS validation now recognizes `display-visibility` and drops `background-tbd`. New values include `font-synthesis: oblique-only`, `word-break: keep-hangul`, and the `grid-lanes-*` values for `reading-flow`. You can specify an axis for `environment-rotate`. In `environment` and `environment-map`, `auto` and `none` must now appear alone.
+
+- Updated dependencies:
+  - @stillwind/analysis@0.17.1
+  - @stillwind/language-server@0.17.1
+  - @stillwind/native@0.17.1
+
 ## 0.17.0
 
 ### Patch Changes
