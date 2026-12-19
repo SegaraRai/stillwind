@@ -158,6 +158,7 @@ export default defineConfig(({ mode }) => ({
             "dist/extension/dist/browser/server.js",
             "dist/extension/dist/browser/stillwind_native.wasm32-wasi.wasm",
             "dist/extension/dist/browser/rolldown-binding.wasm32-wasi.wasm",
+            "dist/extension/dist/browser/tsc.wasm.gz",
             "dist/extension/dist/browser/libraries.json",
           ],
         },
