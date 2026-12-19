@@ -525,9 +525,9 @@ export class ViteEnvironment {
    * Resolves a document stylesheet. Split emission gives each part its own cascade sublayers in
    * development and builds alike, so that both resolve the same cascade.
    *
-   * @param selection - Compiler paths to include. Omit to use all automatic producers.
    * @param context - Resolver and watch operations for referenced resources.
    * @param complete - Whether to claim complete application coverage for this selection.
+   * @param selection - Compiler paths to include. Omit to use all automatic producers.
    * @returns A promise for resolved CSS and its ordered parts.
    */
   #planDocument(context: CssContext, complete = false, selection?: readonly string[]) {
