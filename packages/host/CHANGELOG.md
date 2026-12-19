@@ -1,5 +1,16 @@
 # @stillwind/host
 
+## 0.17.1
+
+### Patch Changes
+
+- Windows builds can reuse a project across client and server compilations when the bundler uses different path separators or drive letter casing for the same file.
+
+- Updated dependencies:
+  - @stillwind/config@0.17.1
+  - @stillwind/native@0.17.1
+  - @stillwind/projection@0.17.1
+
 ## 0.17.0
 
 ### Minor Changes

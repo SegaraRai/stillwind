@@ -1,5 +1,19 @@
 # @stillwind/integration
 
+## 0.17.1
+
+### Patch Changes
+
+- Load development stylesheets faster on repeated requests and in projects with many fonts or images.
+
+- Windows builds can reuse a project across client and server compilations when the bundler uses different path separators or drive letter casing for the same file.
+
+- Updated dependencies:
+  - @stillwind/config@0.17.1
+  - @stillwind/host@0.17.1
+  - @stillwind/native@0.17.1
+  - stillwind@0.17.1
+
 ## 0.17.0
 
 ### Patch Changes
