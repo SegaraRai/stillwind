@@ -24,26 +24,26 @@ repository = "https://github.com/SegaraRai/stillwind"
 version = "0.17.0"
 
 [workspace.dependencies]
-blake3 = "1.8.7"
+blake3 = "1.8.9"
 cssparser = "0.38.0"
 lean_string = { version = "0.8.0", features = ["serde"] }
 lightningcss = { version = "1.0.0-alpha.72", default-features = false, features = [
   "visitor",
   "into_owned",
 ] }
-napi = { version = "3.16.1", default-features = false, features = ["napi8", "dyn-symbols"] }
+napi = { version = "3.17.0", default-features = false, features = ["napi8", "dyn-symbols"] }
 napi-build = "2.6.0"
-napi-derive = "3.7.0"
-oxc = { version = "0.158.0", features = ["ast_visit", "semantic"] }
-oxc_resolver = "11.24.3"
-oxc_sourcemap = "10.0.0"
+napi-derive = "3.8.0"
+oxc = { version = "0.163.0", features = ["ast_visit", "semantic"] }
+oxc_resolver = "11.25.0"
+oxc_sourcemap = "11.0.0"
 parcel_sourcemap = { version = "2.1.2", features = ["json"] }
 pathdiff = "0.2.3"
 phf = { version = "0.14.0", features = ["macros"] }
 proptest = "1.12.0"
-serde = { version = "1.0.229", features = ["derive", "rc"] }
+serde = { version = "1.0.230", features = ["derive", "rc"] }
 rayon = "1.12.0"
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 thiserror = "2.0.21"
 url = "2.5.8"
 

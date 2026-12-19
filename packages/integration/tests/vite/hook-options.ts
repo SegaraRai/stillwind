@@ -8,8 +8,7 @@
 export function transformOptions(id: string) {
   return {
     moduleType: "ts" as const,
-    rawId: id,
-    attributes: {},
+    ...loadOptions(id),
   };
 }
 
@@ -24,5 +23,6 @@ export function loadOptions(id: string) {
   return {
     rawId: id,
     attributes: {},
+    phase: "evaluation" as const,
   };
 }

@@ -10,7 +10,7 @@
 //! emission. Projection calls have no independently materialized value.
 
 use lean_string::{LeanStr, ToLeanStr};
-use oxc::ast::ast::{CallExpression, Expression, ObjectPropertyKind, PropertyKind};
+use oxc::ast::ast::{CallExpression, Expression, ObjectPropertyKind};
 use oxc::span::GetSpan;
 
 use stillwind_diagnostics::{
@@ -226,20 +226,21 @@ impl<'a> MacroExtractor<'a> {
         let mut new = None;
         let mut image_pair = None;
         for property in object.into_iter().flat_map(|object| &object.properties) {
-            let ObjectPropertyKind::ObjectProperty(property) = property else {
-                self.lint_findings.push(LintFinding::new(
-                    LintDiagnostic::ViewTransitionSpread,
-                    self.source_span(property.span()),
-                ));
-                continue;
+            let property = match property {
+                ObjectPropertyKind::ObjectProperty(property) if !property.key.is_computed() => {
+                    property
+                }
+                other => {
+                    let diagnostic = if matches!(other, ObjectPropertyKind::SpreadProperty(_)) {
+                        LintDiagnostic::ViewTransitionSpread
+                    } else {
+                        LintDiagnostic::InvalidViewTransitionProperty
+                    };
+                    self.lint_findings
+                        .push(LintFinding::new(diagnostic, self.source_span(other.span())));
+                    continue;
+                }
             };
-            if property.computed || property.method || property.kind != PropertyKind::Init {
-                self.lint_findings.push(LintFinding::new(
-                    LintDiagnostic::InvalidViewTransitionProperty,
-                    self.source_span(property.span),
-                ));
-                continue;
-            }
             let Some(property_name) = self.property_name(&property.key) else {
                 self.lint_findings.push(LintFinding::new(
                     LintDiagnostic::InvalidViewTransitionKey,

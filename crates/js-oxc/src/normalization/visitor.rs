@@ -318,7 +318,7 @@ impl<'a> Visit<'a> for NormalizationVisitor<'_, 'a> {
 
     fn visit_object_property(&mut self, property: &ObjectProperty<'a>) {
         walk::walk_object_property(self, property);
-        if property.computed || property.method || property.shorthand {
+        if property.key.is_computed() || property.shorthand {
             return;
         }
         let PropertyKey::StaticIdentifier(key) = &property.key else {

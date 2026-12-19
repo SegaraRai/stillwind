@@ -20,9 +20,6 @@ export default defineFixture({
       file: "src/App.vue",
       macro: "style(shared, 'text-probe p-[12px]')",
       kind: "css",
-      expectedFailure: {
-        default: { reason: "webpack CSS minification loses selector mappings" },
-      },
     },
   ],
   page: {

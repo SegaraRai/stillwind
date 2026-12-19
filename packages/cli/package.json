@@ -45,7 +45,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@babel/code-frame": "^8.0.6",
+    "@babel/code-frame": "^8.1.8",
     "@stillwind/analysis": "workspace:*",
     "@stillwind/language-server": "workspace:*",
     "@stillwind/native": "workspace:*",

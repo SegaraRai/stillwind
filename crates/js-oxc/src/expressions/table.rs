@@ -12,7 +12,7 @@
 use lean_string::{LeanStr, ToLeanStr};
 use oxc::ast::ast::{
     ArrayExpression, ArrayExpressionElement, Expression, ObjectExpression, ObjectPropertyKind,
-    PropertyKey, PropertyKind,
+    PropertyKey,
 };
 use oxc::span::{GetSpan, Span as OxcSpan};
 use oxc::syntax::number::ToJsString;
@@ -186,6 +186,18 @@ impl<'a> MacroExtractor<'a> {
                     }
                     continue;
                 }
+                ObjectPropertyKind::MethodProperty(method) => {
+                    let Some(key) = self.table_key(&method.key) else {
+                        self.invalid_table(method.key.span());
+                        return false;
+                    };
+                    if key == "__proto__" {
+                        self.invalid_table(method.key.span());
+                        return false;
+                    }
+                    self.invalid_entry(method.span);
+                    (key, None)
+                }
                 ObjectPropertyKind::ObjectProperty(property) => {
                     let Some(key) = self.table_key(&property.key) else {
                         self.invalid_table(property.key.span());
@@ -195,13 +207,7 @@ impl<'a> MacroExtractor<'a> {
                         self.invalid_table(property.key.span());
                         return false;
                     }
-                    let value = if property.method || property.kind != PropertyKind::Init {
-                        self.invalid_entry(property.span);
-                        None
-                    } else {
-                        Some(&property.value)
-                    };
-                    (key, value)
+                    (key, Some(&property.value))
                 }
             };
             if let Some(previous) = properties.iter_mut().find(|(other, _)| *other == key) {
@@ -216,7 +222,7 @@ impl<'a> MacroExtractor<'a> {
     /// Returns the property name of a static object key: an identifier, a string, a
     /// number, or a computed literal.
     fn table_key(&mut self, key: &PropertyKey<'a>) -> Option<LeanStr> {
-        if let PropertyKey::NumericLiteral(number) = key {
+        if let PropertyKey::StaticNumericLiteral(number) = key {
             return Some(number.value.to_js_string().to_lean_str());
         }
         if let Some(name) = self.static_property_name(key) {

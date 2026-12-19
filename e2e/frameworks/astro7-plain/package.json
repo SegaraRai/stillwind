@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "astro": "7.4.13",
+    "astro": "7.5.2",
     "stillwind": "workspace:*"
   },
   "devDependencies": {

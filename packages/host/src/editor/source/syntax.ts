@@ -457,6 +457,16 @@ export function stringValue(node: StringLike): string {
   return node.type === "Literal" ? node.value : (node.quasis[0]!.value.cooked ?? "");
 }
 
+/** Recognizes an object literal's data properties, including shorthand properties. */
+export function isDataProperty(node: Node | null | undefined): node is ObjectProperty {
+  return (
+    node?.type === "Property" &&
+    node.kind === "init" &&
+    !node.method &&
+    node.parent?.type === "ObjectExpression"
+  );
+}
+
 /**
  * Recognizes a property that assigns a value, such as `a: 1` or `"a": 1`. Shorthand
  * properties, methods, accessors, and spreads are excluded.
@@ -465,13 +475,7 @@ export function stringValue(node: StringLike): string {
  * @returns Whether the node is such a property.
  */
 export function isPropertyAssignment(node: Node | null | undefined): node is ObjectProperty {
-  return (
-    node?.type === "Property" &&
-    node.kind === "init" &&
-    !node.method &&
-    !node.shorthand &&
-    node.parent?.type === "ObjectExpression"
-  );
+  return isDataProperty(node) && !node.shorthand;
 }
 
 /**

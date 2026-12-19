@@ -23,7 +23,9 @@
   data-testid="dynamic-toggle"
   onclick={() => {
     tone = "blue";
-  }}>Tone</button
+  }}
 >
+  Tone
+</button>
 <button data-testid="counter" onclick={() => count++}>{count}</button>
 <div data-testid="authored" class="authored">Authored</div>

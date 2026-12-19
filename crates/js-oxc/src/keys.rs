@@ -10,8 +10,8 @@ use std::collections::HashMap;
 
 use lean_string::{LeanStr, ToLeanStr};
 use oxc::ast::ast::{
-    BindingPattern, Class, Function, MethodDefinition, ObjectProperty, Program, PropertyDefinition,
-    VariableDeclarator,
+    BindingPattern, Class, Function, MethodDefinition, ObjectMethodProperty, ObjectProperty,
+    Program, PropertyDefinition, VariableDeclarator,
 };
 use oxc::ast_visit::{Visit, walk};
 use oxc::semantic::ScopeFlags;
@@ -150,13 +150,23 @@ impl<'a> Visit<'a> for ScopeCollector<'_> {
     }
 
     fn visit_object_property(&mut self, property: &ObjectProperty<'a>) {
-        if !property.computed
+        if !property.key.is_computed()
             && let Some(name) = property.key.static_name()
             && let Some(name) = name.as_str()
         {
             self.push(property.value.span(), property.key.span(), name);
         }
         walk::walk_object_property(self, property);
+    }
+
+    fn visit_object_method_property(&mut self, property: &ObjectMethodProperty<'a>) {
+        if !property.key.is_computed()
+            && let Some(name) = property.key.static_name()
+            && let Some(name) = name.as_str()
+        {
+            self.push(property.value.span, property.key.span(), name);
+        }
+        walk::walk_object_method_property(self, property);
     }
 }
 

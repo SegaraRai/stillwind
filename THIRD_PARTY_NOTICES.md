@@ -56,11 +56,11 @@ The repository also contains test data that the packages do not include:
 `tools/tailwind/upstream-source.json` records the Tailwind CSS version and revision
 that the generated files and fixtures use.
 
-## @webref/css 8.8.0
+## @webref/css 8.8.4
 
 `crates/css/assets/webref-properties.rs` contains the property names, value
 syntaxes, type and function syntaxes, and specification links of `css.json` in
-[@webref/css](https://github.com/w3c/webref) 8.8.0. `tools/webref/webref.ts`
+[@webref/css](https://github.com/w3c/webref) 8.8.4. `tools/webref/webref.ts`
 generates it. The native binaries contain this data.
 
 Webref is licensed under the MIT License. Its license text is in

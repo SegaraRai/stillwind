@@ -109,6 +109,7 @@ export function transformHooks(
           if (typeof load === "function") {
             return load.call(this, id, {
               rawId: hookOptions.rawId,
+              phase: hookOptions.phase,
               attributes: hookOptions.attributes,
               ssr: hookOptions.ssr,
             });

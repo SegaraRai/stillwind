@@ -6,14 +6,14 @@
   "license": "MIT",
   "type": "module",
   "devDependencies": {
-    "@emnapi/core": "^2.0.0-beta.5",
-    "@emnapi/runtime": "^2.0.0-beta.5",
-    "@napi-rs/cli": "^3.11.1",
+    "@emnapi/core": "^2.0.0-beta.6",
+    "@emnapi/runtime": "^2.0.0-beta.6",
+    "@napi-rs/cli": "^3.12.0",
     "@stillwind-internal/tools-workspace": "workspace:*",
     "@stillwind/cli": "workspace:*",
     "@types/node": "catalog:",
     "@vitest/ui": "catalog:",
-    "emnapi": "^2.0.0-beta.5",
+    "emnapi": "^2.0.0-beta.6",
     "stillwind": "workspace:*",
     "typescript": "catalog:",
     "vite": "catalog:",
@@ -23,14 +23,14 @@
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
-      "version": "12.23.0",
+      "version": "12.30.1",
       "onFail": "download"
     },
     "runtime": {
       "name": "node",
-      "version": "26.13.1",
+      "version": "26.15.1",
       "onFail": "download"
     }
   },
-  "packageManager": "pnpm@12.23.0"
+  "packageManager": "pnpm@12.30.1"
 }

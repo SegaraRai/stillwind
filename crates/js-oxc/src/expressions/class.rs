@@ -3,7 +3,6 @@
 use lean_string::{LeanStr, ToLeanStr};
 use oxc::ast::ast::{
     ArrayExpressionElement, Expression, ObjectExpression, ObjectProperty, ObjectPropertyKind,
-    PropertyKind,
 };
 use oxc::span::GetSpan;
 use oxc::syntax::number::ToJsString;
@@ -229,16 +228,8 @@ impl<'a> MacroExtractor<'a> {
         let mut properties = Vec::new();
         self.collect_object_properties(object, &mut properties);
         for property in properties {
-            if property.method || property.kind != PropertyKind::Init {
-                self.omit_input(property.span);
-                self.lint_findings.push(LintFinding::new(
-                    LintDiagnostic::InvalidStyleProperty,
-                    self.source_span(property.span),
-                ));
-                continue;
-            }
             let name = self.static_property_name(&property.key);
-            if property.computed
+            if property.key.is_computed()
                 && let Some(key) = property.key.as_expression()
                 && self.omit_nested_macro(key, property.span)
             {
@@ -253,7 +244,7 @@ impl<'a> MacroExtractor<'a> {
             {
                 continue;
             }
-            if property.computed && name.is_none() {
+            if property.key.is_computed() && name.is_none() {
                 if let Some(entry) = self.computed_variant_entry(property) {
                     entries.push(entry);
                 }
@@ -390,6 +381,23 @@ impl<'a> MacroExtractor<'a> {
                             self.source_span(spread.span),
                         ));
                     }
+                }
+                ObjectPropertyKind::MethodProperty(method) => {
+                    // A later method replaces an earlier property with the same key at
+                    // runtime, so the earlier value must not be lowered.
+                    if let Some(name) = self.static_property_name(&method.key)
+                        && let Some(index) = properties.iter().position(|other| {
+                            self.static_property_name(&other.key)
+                                .is_some_and(|other| other.value == name.value)
+                        })
+                    {
+                        properties.remove(index);
+                    }
+                    self.omit_input(method.span);
+                    self.lint_findings.push(LintFinding::new(
+                        LintDiagnostic::InvalidStyleProperty,
+                        self.source_span(method.span),
+                    ));
                 }
                 ObjectPropertyKind::ObjectProperty(property) => {
                     let previous = self.static_property_name(&property.key).and_then(|name| {

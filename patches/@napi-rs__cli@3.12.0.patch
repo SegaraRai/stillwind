@@ -1,9 +1,9 @@
 diff --git a/dist/cli.js b/dist/cli.js
-index 0c5ae71..42a5b0d 100644
+index 7ba201bec44ac6cfb93d5f06df8d3e0d528119c7..79cfa13f0577351f141147b6d665ff8e9af5f41d 100644
 --- a/dist/cli.js
 +++ b/dist/cli.js
-@@ -8502,7 +8502,8 @@ ${abortDisposalAfterThreadCrash("    ")}\
- ${rollbackAfterThreadCrash}\
+@@ -9000,7 +9000,8 @@ function __rollbackWasiInitializationAfterThreadCrash() {
+ }
  `;
  };
 -const createWasiBrowserBinding = (wasiFilename, initialMemory = 4e3, maximumMemory = 65536, fs = false, asyncInit = false, buffer = false, errorEvent = false, threads = true, platformArchABI = threads ? "wasm32-wasi" : "wasm32-wasip1", asyncRuntime = false) => {
@@ -12,7 +12,7 @@ index 0c5ae71..42a5b0d 100644
  	const effectiveAsyncInit = asyncInit || threads;
  	const asyncRuntimeImport = asyncRuntime ? `import { installCurrentThreadHosts as __installCurrentThreadHosts } from '@napi-rs/async-runtime'\n` : "";
  	const installAsyncRuntimeHosts = asyncRuntime ? `  __currentThreadHostsDisposer = __installCurrentThreadHosts(
-@@ -8543,10 +8544,10 @@ const __wasi = new __WASI({
+@@ -9041,10 +9042,10 @@ const __wasi = new __WASI({
  	const emnapiInstantiateImport = effectiveAsyncInit ? `instantiateNapiModule as __emnapiInstantiateNapiModule` : `instantiateNapiModuleSync as __emnapiInstantiateNapiModuleSync`;
  	const emnapiInstantiateCall = effectiveAsyncInit ? `await __emnapiInstantiateNapiModule` : `__emnapiInstantiateNapiModuleSync`;
  	const workerPoolSizeBinding = threads ? `const __asyncWorkPoolSize = 4
@@ -25,7 +25,7 @@ index 0c5ae71..42a5b0d 100644
  
  ` : "";
  	const reuseWorkerOption = threads ? `    reuseWorker: { size: __asyncWorkPoolSize + __workerPoolSize },\n` : "";
-@@ -13953,7 +13954,7 @@ var Builder = class {
+@@ -14294,7 +14295,7 @@ var Builder = class {
  		assertBindingTargetIdentFree(idents);
  		const exportsCode = [`module.exports = __napiModule.exports`, ...idents.map((ident) => `module.exports.${ident} = __napiModule.exports.${ident}`)].join("\n");
  		await writeFileAtomic(bindingPath, createWasiArtifactMetadata(this.options.platform && !this.options.noJsBinding ? this.options.jsBinding ?? "index.js" : null, this.config.binaryName, idents) + createWasiBinding(name, this.config.packageName, initialMemory, maximumMemory, hasThreads, wasiTarget.platformArchABI, `${this.config.binaryName}.${wasiTarget.platformArchABI}`, asyncRuntime) + exportsCode + "\n", "utf8");
@@ -35,11 +35,11 @@ index 0c5ae71..42a5b0d 100644
  		if (bindingTypeDef === void 0) {
  			var _this$config$wasm8;
 diff --git a/dist/index.cjs b/dist/index.cjs
-index 0567516..26185f7 100644
+index 0fbdc7eefc308469a69d3bc4295bc82841baaf12..c5cc9873bb7e16a2a6be983878164d2c94b13d43 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
-@@ -8526,7 +8526,8 @@ ${abortDisposalAfterThreadCrash("    ")}\
- ${rollbackAfterThreadCrash}\
+@@ -9029,7 +9029,8 @@ function __rollbackWasiInitializationAfterThreadCrash() {
+ }
  `;
  };
 -const createWasiBrowserBinding = (wasiFilename, initialMemory = 4e3, maximumMemory = 65536, fs = false, asyncInit = false, buffer = false, errorEvent = false, threads = true, platformArchABI = threads ? "wasm32-wasi" : "wasm32-wasip1", asyncRuntime = false) => {
@@ -48,7 +48,7 @@ index 0567516..26185f7 100644
  	const effectiveAsyncInit = asyncInit || threads;
  	const asyncRuntimeImport = asyncRuntime ? `import { installCurrentThreadHosts as __installCurrentThreadHosts } from '@napi-rs/async-runtime'\n` : "";
  	const installAsyncRuntimeHosts = asyncRuntime ? `  __currentThreadHostsDisposer = __installCurrentThreadHosts(
-@@ -8567,10 +8568,10 @@ const __wasi = new __WASI({
+@@ -9070,10 +9071,10 @@ const __wasi = new __WASI({
  	const emnapiInstantiateImport = effectiveAsyncInit ? `instantiateNapiModule as __emnapiInstantiateNapiModule` : `instantiateNapiModuleSync as __emnapiInstantiateNapiModuleSync`;
  	const emnapiInstantiateCall = effectiveAsyncInit ? `await __emnapiInstantiateNapiModule` : `__emnapiInstantiateNapiModuleSync`;
  	const workerPoolSizeBinding = threads ? `const __asyncWorkPoolSize = 4
@@ -61,7 +61,7 @@ index 0567516..26185f7 100644
  
  ` : "";
  	const reuseWorkerOption = threads ? `    reuseWorker: { size: __asyncWorkPoolSize + __workerPoolSize },\n` : "";
-@@ -13977,7 +13978,7 @@ var Builder = class {
+@@ -14323,7 +14324,7 @@ var Builder = class {
  		assertBindingTargetIdentFree(idents);
  		const exportsCode = [`module.exports = __napiModule.exports`, ...idents.map((ident) => `module.exports.${ident} = __napiModule.exports.${ident}`)].join("\n");
  		await writeFileAtomic(bindingPath, createWasiArtifactMetadata(this.options.platform && !this.options.noJsBinding ? this.options.jsBinding ?? "index.js" : null, this.config.binaryName, idents) + createWasiBinding(name, this.config.packageName, initialMemory, maximumMemory, hasThreads, wasiTarget.platformArchABI, `${this.config.binaryName}.${wasiTarget.platformArchABI}`, asyncRuntime) + exportsCode + "\n", "utf8");
@@ -71,10 +71,10 @@ index 0567516..26185f7 100644
  		if (bindingTypeDef === void 0) {
  			var _this$config$wasm8;
 diff --git a/dist/index.d.cts b/dist/index.d.cts
-index 50edb4f..4e19398 100644
+index ec440963b0b5b814b6c9ff2af21c63a852fe122c..5d93f90c393346f800ae3d83bca14ab3739e9dfd 100644
 --- a/dist/index.d.cts
 +++ b/dist/index.d.cts
-@@ -489,6 +489,8 @@ interface UserNapiConfig {
+@@ -527,6 +527,8 @@ interface UserNapiConfig {
       * Browser wasm binding configuration
       */
      browser?: {
@@ -84,10 +84,10 @@ index 50edb4f..4e19398 100644
         * Whether to use fs module in browser
         */
 diff --git a/dist/index.d.ts b/dist/index.d.ts
-index 5c5a9ff..539933b 100644
+index ec440963b0b5b814b6c9ff2af21c63a852fe122c..5d93f90c393346f800ae3d83bca14ab3739e9dfd 100644
 --- a/dist/index.d.ts
 +++ b/dist/index.d.ts
-@@ -489,6 +489,8 @@ interface UserNapiConfig {
+@@ -527,6 +527,8 @@ interface UserNapiConfig {
       * Browser wasm binding configuration
       */
      browser?: {
@@ -97,11 +97,11 @@ index 5c5a9ff..539933b 100644
         * Whether to use fs module in browser
         */
 diff --git a/dist/index.js b/dist/index.js
-index c5eeb53..219800e 100644
+index 5e3fbebff9103c96b2cf626d994abae4cd40dbe4..53c3525a48a7cbff42221957d85eeacdeb8960ba 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -8501,7 +8501,8 @@ ${abortDisposalAfterThreadCrash("    ")}\
- ${rollbackAfterThreadCrash}\
+@@ -9002,7 +9002,8 @@ function __rollbackWasiInitializationAfterThreadCrash() {
+ }
  `;
  };
 -const createWasiBrowserBinding = (wasiFilename, initialMemory = 4e3, maximumMemory = 65536, fs = false, asyncInit = false, buffer = false, errorEvent = false, threads = true, platformArchABI = threads ? "wasm32-wasi" : "wasm32-wasip1", asyncRuntime = false) => {
@@ -110,7 +110,7 @@ index c5eeb53..219800e 100644
  	const effectiveAsyncInit = asyncInit || threads;
  	const asyncRuntimeImport = asyncRuntime ? `import { installCurrentThreadHosts as __installCurrentThreadHosts } from '@napi-rs/async-runtime'\n` : "";
  	const installAsyncRuntimeHosts = asyncRuntime ? `  __currentThreadHostsDisposer = __installCurrentThreadHosts(
-@@ -8542,10 +8543,10 @@ const __wasi = new __WASI({
+@@ -9043,10 +9044,10 @@ const __wasi = new __WASI({
  	const emnapiInstantiateImport = effectiveAsyncInit ? `instantiateNapiModule as __emnapiInstantiateNapiModule` : `instantiateNapiModuleSync as __emnapiInstantiateNapiModuleSync`;
  	const emnapiInstantiateCall = effectiveAsyncInit ? `await __emnapiInstantiateNapiModule` : `__emnapiInstantiateNapiModuleSync`;
  	const workerPoolSizeBinding = threads ? `const __asyncWorkPoolSize = 4
@@ -123,7 +123,7 @@ index c5eeb53..219800e 100644
  
  ` : "";
  	const reuseWorkerOption = threads ? `    reuseWorker: { size: __asyncWorkPoolSize + __workerPoolSize },\n` : "";
-@@ -13952,7 +13953,7 @@ var Builder = class {
+@@ -14296,7 +14297,7 @@ var Builder = class {
  		assertBindingTargetIdentFree(idents);
  		const exportsCode = [`module.exports = __napiModule.exports`, ...idents.map((ident) => `module.exports.${ident} = __napiModule.exports.${ident}`)].join("\n");
  		await writeFileAtomic(bindingPath, createWasiArtifactMetadata(this.options.platform && !this.options.noJsBinding ? this.options.jsBinding ?? "index.js" : null, this.config.binaryName, idents) + createWasiBinding(name, this.config.packageName, initialMemory, maximumMemory, hasThreads, wasiTarget.platformArchABI, `${this.config.binaryName}.${wasiTarget.platformArchABI}`, asyncRuntime) + exportsCode + "\n", "utf8");
@@ -132,11 +132,56 @@ index c5eeb53..219800e 100644
  		let bindingTypeDef = metadata.bindingTypeDef;
  		if (bindingTypeDef === void 0) {
  			var _this$config$wasm8;
+diff --git a/src/api/__tests__/__snapshots__/templates.spec.ts.md b/src/api/__tests__/__snapshots__/templates.spec.ts.md
+deleted file mode 100644
+index 8ef8b390e1b083e1561b4299255992184968066a..0000000000000000000000000000000000000000
+diff --git a/src/api/__tests__/__snapshots__/templates.spec.ts.snap b/src/api/__tests__/__snapshots__/templates.spec.ts.snap
+deleted file mode 100644
+index 0642bb4bff68e89e2f73820dd6ae08cd57b99ddc..0000000000000000000000000000000000000000
+diff --git a/src/api/__tests__/android-build.spec.ts b/src/api/__tests__/android-build.spec.ts
+deleted file mode 100644
+index 30f82a745564d0ba87ac08b670240de0324fb2e5..0000000000000000000000000000000000000000
+diff --git a/src/api/__tests__/artifacts.spec.ts b/src/api/__tests__/artifacts.spec.ts
+deleted file mode 100644
+index 97cb1963c99dedf52f385cdd187aa2cf99f5ca6d..0000000000000000000000000000000000000000
+diff --git a/src/api/__tests__/build-regressions.spec.ts b/src/api/__tests__/build-regressions.spec.ts
+deleted file mode 100644
+index d399ecb464ad309c81b111094ca290f8ebf9f8b2..0000000000000000000000000000000000000000
+diff --git a/src/api/__tests__/build.spec.ts b/src/api/__tests__/build.spec.ts
+deleted file mode 100644
+index 83c34ff721d6bbfc856810e3361b13e63fb39918..0000000000000000000000000000000000000000
+diff --git a/src/api/__tests__/create-npm-dirs.spec.ts b/src/api/__tests__/create-npm-dirs.spec.ts
+deleted file mode 100644
+index b9614bece51fad9d0bb1fbd76e0098d6dafaf440..0000000000000000000000000000000000000000
+diff --git a/src/api/__tests__/new-node-api-version.spec.ts b/src/api/__tests__/new-node-api-version.spec.ts
+deleted file mode 100644
+index c912cd1c39f15982c1990db47315d3d791e06782..0000000000000000000000000000000000000000
+diff --git a/src/api/__tests__/new.spec.ts b/src/api/__tests__/new.spec.ts
+deleted file mode 100644
+index 6aa4209e04cf3430994fbbfcef5d9b6c3df2bdb6..0000000000000000000000000000000000000000
+diff --git a/src/api/__tests__/pre-publish.spec.ts b/src/api/__tests__/pre-publish.spec.ts
+deleted file mode 100644
+index 4fd75e07c10a3a91607bad5bd402a0c9e9655fcf..0000000000000000000000000000000000000000
+diff --git a/src/api/__tests__/rename.spec.ts b/src/api/__tests__/rename.spec.ts
+deleted file mode 100644
+index 55924624da0c99da503ce0f757e3435bfa4c371e..0000000000000000000000000000000000000000
+diff --git a/src/api/__tests__/templates.spec.ts b/src/api/__tests__/templates.spec.ts
+deleted file mode 100644
+index 99f782ab75b8df13bd8d2252a396fa1b621d0e73..0000000000000000000000000000000000000000
+diff --git a/src/api/__tests__/type-def-cache.spec.ts b/src/api/__tests__/type-def-cache.spec.ts
+deleted file mode 100644
+index 7279fa1575f1fa5774accfffd9de2e028b0f04ef..0000000000000000000000000000000000000000
+diff --git a/src/api/__tests__/universalize.spec.ts b/src/api/__tests__/universalize.spec.ts
+deleted file mode 100644
+index b369a2bcc49a6f8b97fc8fe1941978a96eb4b476..0000000000000000000000000000000000000000
+diff --git a/src/api/__tests__/watchStderr.spec.ts b/src/api/__tests__/watchStderr.spec.ts
+deleted file mode 100644
+index 11690147bddac6fff119f269e2653acbf7eb679a..0000000000000000000000000000000000000000
 diff --git a/src/api/build.ts b/src/api/build.ts
-index d0571f7..67a2099 100644
+index c89489345bb2f094bd031ad9203eb3946a5d1790..f3e3cf8a36d0ab6c3f8febbf9a3a67bdaa8e915b 100644
 --- a/src/api/build.ts
 +++ b/src/api/build.ts
-@@ -4189,6 +4189,7 @@ class Builder {
+@@ -4192,6 +4192,7 @@ class Builder {
          hasThreads,
          wasiTarget.platformArchABI,
          asyncRuntime,
@@ -145,10 +190,10 @@ index d0571f7..67a2099 100644
          `export default __napiModule.exports\n` +
          idents
 diff --git a/src/api/templates/load-wasi-template.ts b/src/api/templates/load-wasi-template.ts
-index 3426044..63fbb57 100644
+index 6641503d7b4dc5785ad189d06eaf36878fcbb8cb..cdd667ec9b858551ae410d4e22826016b547c3b7 100644
 --- a/src/api/templates/load-wasi-template.ts
 +++ b/src/api/templates/load-wasi-template.ts
-@@ -1616,7 +1616,11 @@ export const createWasiBrowserBinding = (
+@@ -2038,7 +2038,11 @@ export const createWasiBrowserBinding = (
    // `threads` so callers that predate the parameter keep their identity.
    platformArchABI = threads ? 'wasm32-wasi' : 'wasm32-wasip1',
    asyncRuntime = false,
@@ -160,7 +205,7 @@ index 3426044..63fbb57 100644
    // Threaded builds always get a pre-created worker pool (see
    // `reuseWorkerOption` below), and pool pre-creation is asynchronous, so
    // they always initialize asynchronously.
-@@ -1710,10 +1714,10 @@ const __wasi = new __WASI({
+@@ -2132,10 +2136,10 @@ const __wasi = new __WASI({
    // call, the pre-created pool is what those calls draw from anyway.
    const workerPoolSizeBinding = threads
      ? `const __asyncWorkPoolSize = 4
@@ -173,11 +218,101 @@ index 3426044..63fbb57 100644
  
  `
      : ''
+diff --git a/src/commands/__tests__/build.spec.ts b/src/commands/__tests__/build.spec.ts
+deleted file mode 100644
+index 62d64c8b6fe3c5cb365f20d4e72b110ac3479d49..0000000000000000000000000000000000000000
+diff --git a/src/commands/__tests__/new.spec.ts b/src/commands/__tests__/new.spec.ts
+deleted file mode 100644
+index 21d756fb3feca70c38a55c60d553fdeb2c57d09f..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/__fixtures__/napi_type_def b/src/utils/__tests__/__fixtures__/napi_type_def
+deleted file mode 100644
+index bbe06d5e1e910156f650b4888dd5845d3bc89c17..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/__fixtures__/optional-napi-derive/Cargo.toml b/src/utils/__tests__/__fixtures__/optional-napi-derive/Cargo.toml
+deleted file mode 100644
+index b8593fecb0c71a93da28245f4bcd370c5eb08459..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/__fixtures__/optional-napi-derive/main-crate/Cargo.toml b/src/utils/__tests__/__fixtures__/optional-napi-derive/main-crate/Cargo.toml
+deleted file mode 100644
+index bc6971ebeab175fa387724deeb9938dee39aa46b..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/__fixtures__/optional-napi-derive/main-crate/src/lib.rs b/src/utils/__tests__/__fixtures__/optional-napi-derive/main-crate/src/lib.rs
+deleted file mode 100644
+index 8b137891791fe96927ad78e64b0aad7bded08bdc..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/__fixtures__/optional-napi-derive/napi-derive/Cargo.toml b/src/utils/__tests__/__fixtures__/optional-napi-derive/napi-derive/Cargo.toml
+deleted file mode 100644
+index 0db559fec42d56c6107f4c657c7d89ddf2fd3622..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/__fixtures__/optional-napi-derive/napi-derive/src/lib.rs b/src/utils/__tests__/__fixtures__/optional-napi-derive/napi-derive/src/lib.rs
+deleted file mode 100644
+index 8b137891791fe96927ad78e64b0aad7bded08bdc..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/__fixtures__/optional-napi-derive/with-optional-derive/Cargo.toml b/src/utils/__tests__/__fixtures__/optional-napi-derive/with-optional-derive/Cargo.toml
+deleted file mode 100644
+index 2d01f359780898952051681486a7e7eec35044cf..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/__fixtures__/optional-napi-derive/with-optional-derive/src/lib.rs b/src/utils/__tests__/__fixtures__/optional-napi-derive/with-optional-derive/src/lib.rs
+deleted file mode 100644
+index 8b137891791fe96927ad78e64b0aad7bded08bdc..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/__fixtures__/runtime_string_enum_flag b/src/utils/__tests__/__fixtures__/runtime_string_enum_flag
+deleted file mode 100644
+index 1c811713aa74e161554c723a6a4faa89ac80f569..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/__snapshots__/config.spec.ts.md b/src/utils/__tests__/__snapshots__/config.spec.ts.md
+deleted file mode 100644
+index e3c8cc5ccf40c872d2fbe7acdc56960742960be7..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/__snapshots__/config.spec.ts.snap b/src/utils/__tests__/__snapshots__/config.spec.ts.snap
+deleted file mode 100644
+index d542d762cc92ccd589dff434507cf7e3c945649e..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/__snapshots__/target.spec.ts.md b/src/utils/__tests__/__snapshots__/target.spec.ts.md
+deleted file mode 100644
+index 216e8995cc1548bc51f6da267a9841e70d8d43db..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/__snapshots__/target.spec.ts.snap b/src/utils/__tests__/__snapshots__/target.spec.ts.snap
+deleted file mode 100644
+index 0657c51f786630f7e50ae7efe36559f25b13fd01..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/__snapshots__/typegen.spec.ts.md b/src/utils/__tests__/__snapshots__/typegen.spec.ts.md
+deleted file mode 100644
+index 7f8625337a9c858f57f9f2d74f66112bb3b0daf7..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/__snapshots__/typegen.spec.ts.snap b/src/utils/__tests__/__snapshots__/typegen.spec.ts.snap
+deleted file mode 100644
+index 6ddb88499713a31e3b4347e8286a4afccad5e01a..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/__snapshots__/version.spec.ts.md b/src/utils/__tests__/__snapshots__/version.spec.ts.md
+deleted file mode 100644
+index d83d9327740f20f529d37ed4fe46fa161db6f472..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/__snapshots__/version.spec.ts.snap b/src/utils/__tests__/__snapshots__/version.spec.ts.snap
+deleted file mode 100644
+index 3af0a81a39b294d9e3babbe2a8f63813d5d97e32..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/config.spec.ts b/src/utils/__tests__/config.spec.ts
+deleted file mode 100644
+index 4fe8ec595f512e4c08da48172c425bc0473498e5..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/metadata.spec.ts b/src/utils/__tests__/metadata.spec.ts
+deleted file mode 100644
+index 9914fe0b2c0de376db2b5dc26c303a75527ea232..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/metadataEncoding.spec.ts b/src/utils/__tests__/metadataEncoding.spec.ts
+deleted file mode 100644
+index 8d8b7ee2a0735d6fa5738c0dc0afbdf758acf81e..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/misc.spec.ts b/src/utils/__tests__/misc.spec.ts
+deleted file mode 100644
+index 0339e45ab8acb7a95f0b1cc07de3f06d73b76a53..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/ohos-selfsign.spec.ts b/src/utils/__tests__/ohos-selfsign.spec.ts
+deleted file mode 100644
+index 3e5a573bc64efd2a7aad1f11abc1669cea021f25..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/reconciliation.spec.ts b/src/utils/__tests__/reconciliation.spec.ts
+deleted file mode 100644
+index 66a437bd197b6662efcfae3f4ede2951820f7472..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/serialize.spec.ts b/src/utils/__tests__/serialize.spec.ts
+deleted file mode 100644
+index 9ec2092d9f221aaa4c2caae9941ff24969e68b5b..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/target.spec.ts b/src/utils/__tests__/target.spec.ts
+deleted file mode 100644
+index 3cd62462a4c98cfc9a572973af2efe1e421bb904..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/typegen.spec.ts b/src/utils/__tests__/typegen.spec.ts
+deleted file mode 100644
+index 7437c827632748784fa2d26d24ed5a692e9e1902..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/version.spec.ts b/src/utils/__tests__/version.spec.ts
+deleted file mode 100644
+index b79ca3f57ae49a5c12b86704d2a7fe041639983b..0000000000000000000000000000000000000000
+diff --git a/src/utils/__tests__/wasi-metadata.spec.ts b/src/utils/__tests__/wasi-metadata.spec.ts
+deleted file mode 100644
+index 8dd50be20878e36e1c05086408a364bab8fcf58a..0000000000000000000000000000000000000000
 diff --git a/src/utils/config.ts b/src/utils/config.ts
-index 0f907b0..d82300e 100644
+index b0a7f26c8befa200e5e6a8044838df7c96f46c09..6c5bf5f1a12697f2e3cb2f67d5d1cbf10897332b 100644
 --- a/src/utils/config.ts
 +++ b/src/utils/config.ts
-@@ -219,6 +219,8 @@ export interface UserNapiConfig {
+@@ -292,6 +292,8 @@ export interface UserNapiConfig {
       * Browser wasm binding configuration
       */
      browser?: {

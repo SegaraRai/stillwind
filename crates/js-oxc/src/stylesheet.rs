@@ -9,7 +9,7 @@
 use lean_string::{LeanStr, ToLeanStr};
 use oxc::ast::ast::{
     Argument, ArrayExpressionElement, CallExpression, Expression, ObjectExpression,
-    ObjectPropertyKind, PropertyKind,
+    ObjectPropertyKind,
 };
 use oxc::span::GetSpan;
 
@@ -207,11 +207,19 @@ impl<'a> MacroExtractor<'a> {
                     }
                     continue;
                 }
+                ObjectPropertyKind::MethodProperty(method) => {
+                    self.omit_input(method.span);
+                    self.lint_findings.push(LintFinding::new(
+                        LintDiagnostic::InvalidCssInput {
+                            reason: "object keys must be variant prefixes ending in `:`".into(),
+                        },
+                        self.source_span(method.key.span()),
+                    ));
+                    continue;
+                }
                 ObjectPropertyKind::ObjectProperty(property) => property,
             };
-            let name = (!property.method && property.kind == PropertyKind::Init)
-                .then(|| self.static_property_name(&property.key))
-                .flatten();
+            let name = self.static_property_name(&property.key);
             let Some(name) = name.filter(|name| name.value.is_empty() || name.value.ends_with(':'))
             else {
                 self.omit_input(property.span);
@@ -303,7 +311,7 @@ fn is_options(object: &ObjectExpression<'_>) -> bool {
             let ObjectPropertyKind::ObjectProperty(property) = property else {
                 return false;
             };
-            !property.computed
+            !property.key.is_computed()
                 && property
                     .key
                     .static_name()

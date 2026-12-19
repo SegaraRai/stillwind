@@ -34,22 +34,22 @@ catalogs:
     "@jridgewell/gen-mapping": ^0.3.13
     "@jridgewell/remapping": ^2.3.5
     "@jridgewell/trace-mapping": ^0.3.31
-    "@rolldown/browser": ^1.3.4
-    "@types/node": ^26.6.11
+    "@rolldown/browser": ^1.5.1
+    "@types/node": ^26.6.12
     # The reactor must come from the TypeScript version that tsrs follows (UPSTREAM.json).
     "@typescript/typescript-wasip1-wasm": 7.1.2
     "@vitest/browser-playwright": 5.1.2
     "@vitest/ui": 5.1.2
-    "@webref/css": 8.8.0
-    astro: ^7.4.13
-    cf: ^1.0.0-rc.6
+    "@webref/css": 8.8.4
+    astro: ^7.5.2
+    cf: ^1.2.0
     pathe: ^2.0.3
-    playwright: ^1.65.1
-    rolldown: ^1.3.4
+    playwright: ^1.66.1
+    rolldown: ^1.5.1
     tailwindcss: 4.3.5
     typescript: ^7.1.2
-    vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
-    vite-plus: 1.10.0
+    vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
+    vite-plus: 1.11.1
     vitest: 5.1.2
   # Framework fixtures whose framework packages require the TypeScript 6 API.
   typescript6:
@@ -57,24 +57,14 @@ catalogs:
 
 overrides:
   # The browser loader and wasm-runtime plugins require the same emnapi API.
-  "@rolldown/browser>@emnapi/core": 2.0.0-beta.5
-  "@rolldown/browser>@emnapi/runtime": 2.0.0-beta.5
+  "@rolldown/browser>@emnapi/core": 2.0.0-beta.6
+  "@rolldown/browser>@emnapi/runtime": 2.0.0-beta.6
   # Rsbuild and the integration's direct Rspack must resolve one Rspack instance.
   # The integration's Rspack takes its @swc/helpers peer from the version that Next pins.
   "@rsbuild/core>@swc/helpers": 0.5.23
   "@vitest/ui": "catalog:"
   vite@*: "catalog:"
   vitest@*: "catalog:"
-
-peerDependencyRules:
-  allowAny:
-    - vitest
-  allowedVersions:
-    vitest: "*"
-
-patchedDependencies:
-  "@napi-rs/cli@3.11.1": patches/@napi-rs__cli@3.11.1.patch
-  "@rolldown/browser@1.3.4": patches/@rolldown__browser@1.3.4.patch
 
 versioning:
   maxBump: minor
@@ -205,3 +195,7 @@ minimumReleaseAgeExclude:
   - "@tsrs/win32-x64@7.1.0"
   - tsrs@7.1.0
   - "@typescript/typescript-wasip1-wasm@7.1.2"
+
+patchedDependencies:
+  "@napi-rs/cli@3.12.0": patches/@napi-rs__cli@3.12.0.patch
+  "@rolldown/browser@1.5.1": patches/@rolldown__browser@1.5.1.patch

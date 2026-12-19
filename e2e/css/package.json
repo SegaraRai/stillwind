@@ -13,7 +13,7 @@
     "@stillwind/integration": "workspace:*",
     "@types/alpinejs": "3.17.0",
     "@types/node": "catalog:",
-    "alpinejs": "3.17.5",
+    "alpinejs": "3.17.6",
     "lit": "3.3.3",
     "playwright": "catalog:",
     "typescript": "catalog:",

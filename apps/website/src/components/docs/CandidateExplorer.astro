@@ -70,9 +70,11 @@ const control = style(
             <p {...style("candidate-result-caption")}>{matchCaption(match)}</p>
           )}
         </div>
-        <pre
-          {...style("candidate-result-code")}
-        >{match.css ? <code set:html={highlightCss(match.css)} /> : <code>Adds a marker class and no declarations.</code>}</pre>
+        <pre {...style("candidate-result-code")}>{match.css ? (
+          <code set:html={highlightCss(match.css)} />
+        ) : (
+          <code>Adds a marker class and no declarations.</code>
+        )}</pre>
       </section>
     ))}
   </div>

@@ -106,7 +106,6 @@ const results = [
 <section
   id="examples"
   data-story
-
   aria-labelledby="style-title"
   {...style(
     story,
@@ -314,7 +313,6 @@ const results = [
             [story("data-enhanced")]:
               "absolute inset-0 grid content-start justify-items-start text-(length:--text-caption) text-muted pointer-events-none",
           })}
-
           aria-hidden="true"
         >
           {sourceLabels.map((label, index) => (
@@ -363,7 +361,6 @@ const results = [
                         [story("data-enhanced")]:
                           "absolute inset-0 overflow-visible block-full inline-full fill-none stroke-current stroke-1",
                       })}
-
                       aria-hidden="true"
                     >
                       {frame.reports.map((report) => (
@@ -562,7 +559,6 @@ const results = [
               },
             ],
           })}
-
           aria-hidden="true"
         >
           <span
@@ -627,7 +623,6 @@ const results = [
               {...style(finding, "whitespace-pre", {
                 "data-static-finding:": "py-2 basis-full",
               })}
-
               data-static-finding={parts[0]!.finding || undefined}
             >
               <code
@@ -664,10 +659,12 @@ const results = [
             $ stillwind lint
           </p>
         )}
-        {frame.id === "constrain" && <pre
-          translate="no"
-          {...style("mbs-7 font-mono text-caption/[1.9] code-font code-scroll")}
-        ><code {...style("code-font")} ><SyntaxTokens tokens={policyTokens} /></code></pre>}
+        {frame.id === "constrain" && (
+          <pre
+            translate="no"
+            {...style("mbs-7 font-mono text-caption/[1.9] code-font code-scroll")}
+          ><code {...style("code-font")} ><SyntaxTokens tokens={policyTokens} /></code></pre>
+        )}
         {frame.id === "format" &&
           results.map((result) => (
             <div {...style("mbs-7")}>
@@ -722,7 +719,6 @@ const results = [
                 "first:": "ps-7",
                 "nth-2:": "inline-[min(100%,390px)]",
               })}
-
               aria-hidden="true"
             >
               <span

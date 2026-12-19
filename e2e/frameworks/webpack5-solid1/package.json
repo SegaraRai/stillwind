@@ -8,11 +8,11 @@
     "stillwind": "workspace:*"
   },
   "devDependencies": {
-    "@babel/core": "8.1.4",
-    "@babel/preset-typescript": "8.0.7",
+    "@babel/core": "8.1.8",
+    "@babel/preset-typescript": "8.1.8",
     "@stillwind-internal/e2e-harness": "workspace:*",
     "@stillwind/integration": "workspace:*",
-    "@swc/core": "1.16.22",
+    "@swc/core": "1.16.31",
     "@types/node": "catalog:",
     "babel-loader": "10.1.1",
     "babel-preset-solid": "1.9.19",
@@ -20,7 +20,7 @@
     "swc-loader": "0.2.7",
     "typescript": "catalog:",
     "vite-plus": "catalog:",
-    "webpack": "5.113.0",
-    "webpack-dev-server": "6.1.0"
+    "webpack": "5.114.0",
+    "webpack-dev-server": "6.4.1"
   }
 }

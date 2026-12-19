@@ -2,7 +2,7 @@ The Stillwind native binaries include the following Rust crates.
 
 ================================================================================
 ahash 0.7.9 (MIT OR Apache-2.0) https://github.com/tkaitchuck/ahash
-ahash 0.8.15 (MIT OR Apache-2.0) https://github.com/tkaitchuck/ahash
+ahash 0.8.17 (MIT OR Apache-2.0) https://github.com/tkaitchuck/ahash
 arrayvec 0.7.9 (MIT OR Apache-2.0) https://github.com/bluss/arrayvec
 bitflags 2.13.2 (MIT OR Apache-2.0) https://github.com/bitflags/bitflags
 cfg-if 1.0.5 (MIT OR Apache-2.0) https://github.com/rust-lang/cfg-if
@@ -14,9 +14,9 @@ either 1.19.0 (MIT OR Apache-2.0) https://github.com/rayon-rs/either
 equivalent 1.0.3 (Apache-2.0 OR MIT) https://github.com/indexmap-rs/equivalent
 hashbrown 0.12.3 (MIT OR Apache-2.0) https://github.com/rust-lang/hashbrown
 hashbrown 0.17.2 (MIT OR Apache-2.0) https://github.com/rust-lang/hashbrown
-indexmap 2.14.2 (Apache-2.0 OR MIT) https://github.com/indexmap-rs/indexmap
+indexmap 2.15.0 (Apache-2.0 OR MIT) https://github.com/indexmap-rs/indexmap
 itertools 0.10.5 (MIT/Apache-2.0) https://github.com/rust-itertools/itertools
-itertools 0.15.0 (MIT OR Apache-2.0) https://github.com/rust-itertools/itertools
+itertools 0.16.0 (MIT OR Apache-2.0) https://github.com/rust-itertools/itertools
 js-sys 0.3.107 (MIT OR Apache-2.0) https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/js-sys
 lazy_static 1.5.1 (MIT OR Apache-2.0) https://github.com/rust-lang-nursery/lazy-static.rs
 log 0.4.35 (MIT OR Apache-2.0) https://github.com/rust-lang/log
@@ -27,9 +27,9 @@ once_cell 1.21.4 (MIT OR Apache-2.0) https://github.com/matklad/once_cell
 percent-encoding 2.3.2 (MIT OR Apache-2.0) https://github.com/servo/rust-url/
 rayon 1.12.0 (MIT OR Apache-2.0) https://github.com/rayon-rs/rayon
 rayon-core 1.13.0 (MIT OR Apache-2.0) https://github.com/rayon-rs/rayon
-smallvec 1.16.6 (MIT OR Apache-2.0) https://github.com/smallvec/smallvec
+smallvec 1.16.7 (MIT OR Apache-2.0) https://github.com/smallvec/smallvec
 stable_deref_trait 1.2.1 (MIT OR Apache-2.0) https://github.com/storyyeller/stable_deref_trait
-unicode-segmentation 1.13.3 (MIT OR Apache-2.0) https://github.com/unicode-rs/unicode-segmentation
+unicode-segmentation 1.14.0 (MIT OR Apache-2.0) https://github.com/unicode-rs/unicode-segmentation
 unicode-width 0.2.3 (MIT OR Apache-2.0) https://github.com/unicode-rs/unicode-width
 uuid 1.29.3 (Apache-2.0 OR MIT) https://github.com/uuid-rs/uuid
 vlq 0.5.1 (Apache-2.0/MIT) https://github.com/tromey/vlq
@@ -275,7 +275,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-ahash 0.8.15 (MIT OR Apache-2.0) https://github.com/tkaitchuck/ahash
+ahash 0.8.17 (MIT OR Apache-2.0) https://github.com/tkaitchuck/ahash
 ================================================================================
 
 Copyright (c) 2018 Tom Kaitchuck
@@ -310,10 +310,10 @@ constant_time_eq 0.6.2 (CC0-1.0 OR MIT-0 OR Apache-2.0) https://codeberg.org/ces
 dtoa 1.0.11 (MIT OR Apache-2.0) https://github.com/dtolnay/dtoa
 itoa 1.0.19 (MIT OR Apache-2.0) https://github.com/dtolnay/itoa
 libc 0.2.191 (MIT OR Apache-2.0) https://github.com/rust-lang/libc
-rustc-hash 2.1.3 (Apache-2.0 OR MIT) https://github.com/rust-lang/rustc-hash
-serde 1.0.229 (MIT OR Apache-2.0) https://github.com/serde-rs/serde
-serde_core 1.0.229 (MIT OR Apache-2.0) https://github.com/serde-rs/serde
-serde_json 1.0.154 (MIT OR Apache-2.0) https://github.com/serde-rs/json
+rustc-hash 2.1.5 (Apache-2.0 OR MIT) https://github.com/rust-lang/rustc-hash
+serde 1.0.230 (MIT OR Apache-2.0) https://github.com/serde-rs/serde
+serde_core 1.0.230 (MIT OR Apache-2.0) https://github.com/serde-rs/serde
+serde_json 1.0.157 (MIT OR Apache-2.0) https://github.com/serde-rs/json
 thiserror 2.0.21 (MIT OR Apache-2.0) https://github.com/dtolnay/thiserror
 unicode-id-start 1.5.0 ((MIT OR Apache-2.0) AND Unicode-3.0) https://github.com/Boshen/unicode-id-start
 unicode-ident 1.0.27 ((MIT OR Apache-2.0) AND Unicode-3.0) https://github.com/dtolnay/unicode-ident
@@ -504,11 +504,11 @@ lazy_static 1.5.1 (MIT OR Apache-2.0) https://github.com/rust-lang-nursery/lazy-
 once_cell 1.21.4 (MIT OR Apache-2.0) https://github.com/matklad/once_cell
 oxc_index 5.0.1 (MIT) https://github.com/oxc-project/oxc-index-vec
 pathdiff 0.2.3 (MIT/Apache-2.0) https://github.com/Manishearth/pathdiff
-pin-project-lite 0.2.18 (Apache-2.0 OR MIT) https://github.com/taiki-e/pin-project-lite
-rustc-hash 2.1.3 (Apache-2.0 OR MIT) https://github.com/rust-lang/rustc-hash
-serde 1.0.229 (MIT OR Apache-2.0) https://github.com/serde-rs/serde
-serde_core 1.0.229 (MIT OR Apache-2.0) https://github.com/serde-rs/serde
-serde_json 1.0.154 (MIT OR Apache-2.0) https://github.com/serde-rs/json
+pin-project-lite 0.2.19 (Apache-2.0 OR MIT) https://github.com/taiki-e/pin-project-lite
+rustc-hash 2.1.5 (Apache-2.0 OR MIT) https://github.com/rust-lang/rustc-hash
+serde 1.0.230 (MIT OR Apache-2.0) https://github.com/serde-rs/serde
+serde_core 1.0.230 (MIT OR Apache-2.0) https://github.com/serde-rs/serde
+serde_json 1.0.157 (MIT OR Apache-2.0) https://github.com/serde-rs/json
 thiserror 2.0.21 (MIT OR Apache-2.0) https://github.com/dtolnay/thiserror
 unicode-id-start 1.5.0 ((MIT OR Apache-2.0) AND Unicode-3.0) https://github.com/Boshen/unicode-id-start
 unicode-ident 1.0.27 ((MIT OR Apache-2.0) AND Unicode-3.0) https://github.com/dtolnay/unicode-ident
@@ -662,7 +662,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-blake3 1.8.8 (CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception) https://github.com/BLAKE3-team/BLAKE3
+blake3 1.8.9 (CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception) https://github.com/BLAKE3-team/BLAKE3
 ================================================================================
 
 Apache License
@@ -868,7 +868,7 @@ Apache License
    limitations under the License.
 
 ================================================================================
-blake3 1.8.8 (CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception) https://github.com/BLAKE3-team/BLAKE3
+blake3 1.8.9 (CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception) https://github.com/BLAKE3-team/BLAKE3
 ================================================================================
 
 Apache License
@@ -1091,7 +1091,7 @@ the License, but only in their entirety and only with respect to the Combined
 Software.
 
 ================================================================================
-blake3 1.8.8 (CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception) https://github.com/BLAKE3-team/BLAKE3
+blake3 1.8.9 (CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception) https://github.com/BLAKE3-team/BLAKE3
 constant_time_eq 0.6.2 (CC0-1.0 OR MIT-0 OR Apache-2.0) https://codeberg.org/cesarb/constant_time_eq
 ================================================================================
 
@@ -1231,8 +1231,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ================================================================================
 bytecount 0.6.9 (Apache-2.0/MIT) https://github.com/llogiq/bytecount
-ctor 1.0.14 (Apache-2.0 OR MIT) https://github.com/mmastrac/linktime
-link-section 0.19.4 (Apache-2.0 OR MIT) https://github.com/mmastrac/linktime
+ctor 1.0.15 (Apache-2.0 OR MIT) https://github.com/mmastrac/linktime
+link-section 0.19.5 (Apache-2.0 OR MIT) https://github.com/mmastrac/linktime
 ================================================================================
 
 Apache License
@@ -1648,7 +1648,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-cpufeatures 0.3.1 (MIT OR Apache-2.0) https://github.com/RustCrypto/utils
+cpufeatures 0.3.2 (MIT OR Apache-2.0) https://github.com/RustCrypto/utils
 ================================================================================
 
 Apache License
@@ -1854,7 +1854,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ================================================================================
-cpufeatures 0.3.1 (MIT OR Apache-2.0) https://github.com/RustCrypto/utils
+cpufeatures 0.3.2 (MIT OR Apache-2.0) https://github.com/RustCrypto/utils
 ================================================================================
 
 Copyright (c) 2020-2026 The RustCrypto Project Developers
@@ -2299,8 +2299,8 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 
 ================================================================================
-ctor 1.0.14 (Apache-2.0 OR MIT) https://github.com/mmastrac/linktime
-link-section 0.19.4 (Apache-2.0 OR MIT) https://github.com/mmastrac/linktime
+ctor 1.0.15 (Apache-2.0 OR MIT) https://github.com/mmastrac/linktime
+link-section 0.19.5 (Apache-2.0 OR MIT) https://github.com/mmastrac/linktime
 tinyvec 1.13.3 (Zlib OR Apache-2.0 OR MIT) https://github.com/Lokathor/tinyvec
 ================================================================================
 
@@ -2370,7 +2370,7 @@ DEALINGS IN THE SOFTWARE.
 ================================================================================
 either 1.19.0 (MIT OR Apache-2.0) https://github.com/rayon-rs/either
 itertools 0.10.5 (MIT/Apache-2.0) https://github.com/rust-itertools/itertools
-itertools 0.15.0 (MIT OR Apache-2.0) https://github.com/rust-itertools/itertools
+itertools 0.16.0 (MIT OR Apache-2.0) https://github.com/rust-itertools/itertools
 ================================================================================
 
 Copyright (c) 2015
@@ -2461,7 +2461,7 @@ escape-simd 0.1.1 (MIT AND Apache-2.0) https://github.com/napi-rs/escape-simd
 json-escape-simd 3.1.3 (MIT) https://github.com/napi-rs/escape-simd
 nohash-hasher 0.2.0 (Apache-2.0 OR MIT) https://github.com/paritytech/nohash-hasher
 self_cell 1.3.0 (Apache-2.0 OR GPL-2.0-only) https://github.com/Voultapher/self_cell
-siphasher 1.0.4 (MIT OR Apache-2.0) https://github.com/jedisct1/rust-siphash
+siphasher 1.0.5 (MIT OR Apache-2.0) https://github.com/jedisct1/rust-siphash
 static_assertions 1.1.0 (MIT OR Apache-2.0) https://github.com/nvzqz/static-assertions-rs
 tinyvec 1.13.3 (Zlib OR Apache-2.0 OR MIT) https://github.com/Lokathor/tinyvec
 utf_types 1.0.0 (Apache-2.0 OR MIT) https://github.com/hsivonen/utf_types
@@ -3043,7 +3043,7 @@ DEALINGS IN THE SOFTWARE.
 ================================================================================
 getrandom 0.2.17 (MIT OR Apache-2.0) https://github.com/rust-random/getrandom
 getrandom 0.3.4 (MIT OR Apache-2.0) https://github.com/rust-random/getrandom
-getrandom 0.4.3 (MIT OR Apache-2.0) https://github.com/rust-random/getrandom
+getrandom 0.4.4 (MIT OR Apache-2.0) https://github.com/rust-random/getrandom
 ================================================================================
 
 Apache License
@@ -3311,7 +3311,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-getrandom 0.4.3 (MIT OR Apache-2.0) https://github.com/rust-random/getrandom
+getrandom 0.4.4 (MIT OR Apache-2.0) https://github.com/rust-random/getrandom
 ================================================================================
 
 Copyright (c) 2018-2026 The rust-random Project Developers
@@ -3407,7 +3407,7 @@ Portions of ICU4X may have been adapted from ICU4C and/or ICU4J.
 ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 
 ================================================================================
-indexmap 2.14.2 (Apache-2.0 OR MIT) https://github.com/indexmap-rs/indexmap
+indexmap 2.15.0 (Apache-2.0 OR MIT) https://github.com/indexmap-rs/indexmap
 ================================================================================
 
 Copyright (c) 2016--2017
@@ -3919,7 +3919,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-memchr 2.8.3 (Unlicense OR MIT) https://github.com/BurntSushi/memchr
+memchr 2.8.4 (Unlicense OR MIT) https://github.com/BurntSushi/memchr
 ================================================================================
 
 This project is dual-licensed under the Unlicense and MIT licenses.
@@ -3927,7 +3927,7 @@ This project is dual-licensed under the Unlicense and MIT licenses.
 You may use this code under the terms of either license.
 
 ================================================================================
-memchr 2.8.3 (Unlicense OR MIT) https://github.com/BurntSushi/memchr
+memchr 2.8.4 (Unlicense OR MIT) https://github.com/BurntSushi/memchr
 ================================================================================
 
 The MIT License (MIT)
@@ -3953,7 +3953,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ================================================================================
-memchr 2.8.3 (Unlicense OR MIT) https://github.com/BurntSushi/memchr
+memchr 2.8.4 (Unlicense OR MIT) https://github.com/BurntSushi/memchr
 ================================================================================
 
 This is free and unencumbered software released into the public domain.
@@ -3982,7 +3982,7 @@ OTHER DEALINGS IN THE SOFTWARE.
 For more information, please refer to <http://unlicense.org/>
 
 ================================================================================
-napi 3.16.3 (MIT) https://github.com/napi-rs/napi-rs
+napi 3.17.0 (MIT) https://github.com/napi-rs/napi-rs
 ================================================================================
 
 MIT License
@@ -4314,20 +4314,20 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-oxc 0.158.0 (MIT) https://github.com/oxc-project/oxc
-oxc_allocator 0.158.0 (MIT) https://github.com/oxc-project/oxc
-oxc_ast 0.158.0 (MIT) https://github.com/oxc-project/oxc
-oxc_ast_visit 0.158.0 (MIT) https://github.com/oxc-project/oxc
-oxc_data_structures 0.158.0 (MIT) https://github.com/oxc-project/oxc
-oxc_diagnostics 0.158.0 (MIT) https://github.com/oxc-project/oxc
-oxc_ecmascript 0.158.0 (MIT) https://github.com/oxc-project/oxc
-oxc_estree 0.158.0 (MIT) https://github.com/oxc-project/oxc
-oxc_parser 0.158.0 (MIT) https://github.com/oxc-project/oxc
-oxc_regular_expression 0.158.0 (MIT) https://github.com/oxc-project/oxc
-oxc_semantic 0.158.0 (MIT) https://github.com/oxc-project/oxc
-oxc_span 0.158.0 (MIT) https://github.com/oxc-project/oxc
-oxc_str 0.158.0 (MIT) https://github.com/oxc-project/oxc
-oxc_syntax 0.158.0 (MIT) https://github.com/oxc-project/oxc
+oxc 0.163.0 (MIT) https://github.com/oxc-project/oxc
+oxc_allocator 0.163.0 (MIT) https://github.com/oxc-project/oxc
+oxc_ast 0.163.0 (MIT) https://github.com/oxc-project/oxc
+oxc_ast_visit 0.163.0 (MIT) https://github.com/oxc-project/oxc
+oxc_data_structures 0.163.0 (MIT) https://github.com/oxc-project/oxc
+oxc_diagnostics 0.163.0 (MIT) https://github.com/oxc-project/oxc
+oxc_ecmascript 0.163.0 (MIT) https://github.com/oxc-project/oxc
+oxc_estree 0.163.0 (MIT) https://github.com/oxc-project/oxc
+oxc_parser 0.163.0 (MIT) https://github.com/oxc-project/oxc
+oxc_regular_expression 0.163.0 (MIT) https://github.com/oxc-project/oxc
+oxc_semantic 0.163.0 (MIT) https://github.com/oxc-project/oxc
+oxc_span 0.163.0 (MIT) https://github.com/oxc-project/oxc
+oxc_str 0.163.0 (MIT) https://github.com/oxc-project/oxc
+oxc_syntax 0.163.0 (MIT) https://github.com/oxc-project/oxc
 ================================================================================
 
 MIT License
@@ -4559,7 +4559,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ================================================================================
-oxc_sourcemap 10.0.1 (BSD-3-Clause) https://github.com/oxc-project/oxc-sourcemap
+oxc_sourcemap 11.0.0 (BSD-3-Clause) https://github.com/oxc-project/oxc-sourcemap
 ================================================================================
 
 Copyright (c) 2016 by Armin Ronacher.
@@ -4887,7 +4887,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-pin-project-lite 0.2.18 (Apache-2.0 OR MIT) https://github.com/taiki-e/pin-project-lite
+pin-project-lite 0.2.19 (Apache-2.0 OR MIT) https://github.com/taiki-e/pin-project-lite
 simdutf8 0.1.5 (MIT OR Apache-2.0) https://github.com/rusticstuff/simdutf8
 ================================================================================
 
@@ -5110,7 +5110,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ================================================================================
 r-efi 5.3.0 (MIT OR Apache-2.0 OR LGPL-2.1-or-later) https://github.com/r-efi/r-efi
-r-efi 6.0.0 (MIT OR Apache-2.0 OR LGPL-2.1-or-later) https://github.com/r-efi/r-efi
+r-efi 7.2.0 (MIT OR Apache-2.0 OR LGPL-2.1-or-later) https://github.com/r-efi/r-efi
 ================================================================================
 
 MIT License
@@ -5835,7 +5835,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-siphasher 1.0.4 (MIT OR Apache-2.0) https://github.com/jedisct1/rust-siphash
+siphasher 1.0.5 (MIT OR Apache-2.0) https://github.com/jedisct1/rust-siphash
 ================================================================================
 
 Copyright 2012-2016 The Rust Project Developers.
@@ -5847,7 +5847,7 @@ http://www.apache.org/licenses/LICENSE-2.0> or the MIT license
 option.
 
 ================================================================================
-siphasher 1.0.4 (MIT OR Apache-2.0) https://github.com/jedisct1/rust-siphash
+siphasher 1.0.5 (MIT OR Apache-2.0) https://github.com/jedisct1/rust-siphash
 ================================================================================
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -5899,7 +5899,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-smallvec 1.16.6 (MIT OR Apache-2.0) https://github.com/smallvec/smallvec
+smallvec 1.16.7 (MIT OR Apache-2.0) https://github.com/smallvec/smallvec
 ================================================================================
 
 Copyright (c) 2018 The Servo Project Developers
@@ -6502,7 +6502,7 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 
 ================================================================================
-unicode-segmentation 1.13.3 (MIT OR Apache-2.0) https://github.com/unicode-rs/unicode-segmentation
+unicode-segmentation 1.14.0 (MIT OR Apache-2.0) https://github.com/unicode-rs/unicode-segmentation
 unicode-width 0.2.3 (MIT OR Apache-2.0) https://github.com/unicode-rs/unicode-width
 vlq 0.5.1 (Apache-2.0/MIT) https://github.com/tromey/vlq
 ================================================================================

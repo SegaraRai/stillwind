@@ -7,9 +7,7 @@
 //! known before the compiler runs.
 
 use lean_string::LeanStr;
-use oxc::ast::ast::{
-    CallExpression, Expression, ObjectExpression, ObjectPropertyKind, PropertyKind,
-};
+use oxc::ast::ast::{CallExpression, Expression, ObjectExpression, ObjectPropertyKind};
 use oxc::span::GetSpan;
 
 use stillwind_diagnostics::{
@@ -248,24 +246,27 @@ impl<'a> MacroExtractor<'a> {
         let mut branches = Vec::new();
         let mut frames = Vec::new();
         for property in &object.properties {
-            let ObjectPropertyKind::ObjectProperty(property) = property else {
-                self.lint_findings.push(LintFinding::new(
-                    LintDiagnostic::KeyframesSpread,
-                    self.source_span(property.span()),
-                ));
-                continue;
+            let property = match property {
+                ObjectPropertyKind::ObjectProperty(property) => property,
+                ObjectPropertyKind::MethodProperty(method) => {
+                    self.lint_findings.push(LintFinding::new(
+                        LintDiagnostic::InvalidKeyframesProperty,
+                        self.source_span(method.span),
+                    ));
+                    continue;
+                }
+                ObjectPropertyKind::SpreadProperty(spread) => {
+                    self.lint_findings.push(LintFinding::new(
+                        LintDiagnostic::KeyframesSpread,
+                        self.source_span(spread.span),
+                    ));
+                    continue;
+                }
             };
-            if property.method || property.kind != PropertyKind::Init {
-                self.lint_findings.push(LintFinding::new(
-                    LintDiagnostic::InvalidKeyframesProperty,
-                    self.source_span(property.span),
-                ));
-                continue;
-            }
             let key = self.static_property_name(&property.key);
             let variant = if key.as_ref().is_some_and(|key| key.value.ends_with(':')) {
                 key.clone().map(StyleVariant::Prefix)
-            } else if property.computed && key.is_none() {
+            } else if property.key.is_computed() && key.is_none() {
                 property
                     .key
                     .as_expression()

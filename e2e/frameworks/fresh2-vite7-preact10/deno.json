@@ -1,6 +1,7 @@
 {
   "nodeModulesDir": "auto",
   "minimumDependencyAge": {
+    "age": 1440,
     "exclude": ["npm:tsrs", "npm:@tsrs/*"]
   },
   "imports": {

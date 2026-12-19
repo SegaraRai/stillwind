@@ -242,7 +242,7 @@ export class ModuleGraph {
     try {
       const captured = this.project?.source(input.resolverId);
       const source =
-        captured?.document.code === input.document.code
+        captured?.resolverId === input.resolverId && captured.document.code === input.document.code
           ? captured
           : "kind" in input
             ? input

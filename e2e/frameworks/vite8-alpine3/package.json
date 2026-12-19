@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "alpinejs": "3.17.5",
+    "alpinejs": "3.17.6",
     "stillwind": "workspace:*"
   },
   "devDependencies": {

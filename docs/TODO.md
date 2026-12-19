@@ -4,6 +4,17 @@ This file contains unresolved design and validation work. Current supported
 inputs and failure behavior are documented with their APIs. Each item below
 identifies a remaining limitation and the evidence needed to resolve it.
 
+## Bundler compatibility
+
+Verify that a second production build of `rsbuild2-plain` reuses both cached
+producer modules before updating `@rsbuild/core` from 2.3.5. Version 2.3.10
+rebuilds both modules even when their sources are unchanged.
+
+Keep the React 19 and Svelte 5 fixtures on webpack 5.113.0 until both render
+with JavaScript compression enabled. With webpack 5.114.0 the React page stays
+empty and Svelte reports `derived_references_self`. Verify both cold and warm
+production builds before updating these fixtures.
+
 ## Tailwind compatibility gaps
 
 The compatibility baseline is Tailwind CSS 4.3.5. These contracts still need work:

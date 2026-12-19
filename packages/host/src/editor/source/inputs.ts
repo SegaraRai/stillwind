@@ -20,6 +20,7 @@ import { SourceBindings, type BindingsCache } from "./bindings.ts";
 import { decodeLiteral, type UtilityLiteral } from "./literal.ts";
 import { classifyInput, type InputOrder } from "./order.ts";
 import {
+  isDataProperty,
   isPropertyAccess,
   isPropertyAssignment,
   isStringLike,
@@ -879,7 +880,7 @@ function isRecipeDefinition(node: Node): node is ObjectExpression {
     node.type === "ObjectExpression" &&
     node.properties.some(
       (property) =>
-        property.type === "Property" &&
+        isDataProperty(property) &&
         !property.computed &&
         recipeConfigFields.has(propertyName(property)),
     )

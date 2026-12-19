@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use lean_string::{LeanStr, ToLeanStr};
 use oxc::ast::ast::{
     ArrayExpressionElement, CallExpression, Expression, ObjectExpression, ObjectProperty,
-    ObjectPropertyKind, PropertyKey, PropertyKind,
+    ObjectPropertyKind, PropertyKey,
 };
 use oxc::span::GetSpan;
 use oxc::syntax::number::ToJsString;
@@ -149,7 +149,7 @@ impl<'a> MacroExtractor<'a> {
         };
         object.properties.iter().any(|entry| {
             matches!(entry, ObjectPropertyKind::ObjectProperty(property)
-            if !property.computed
+            if !property.key.is_computed()
                 && self.static_property_name(&property.key).is_some_and(|name| {
                     RECIPE_CONFIG_FIELDS.contains(&name.value.as_str())
                 }))
@@ -410,7 +410,7 @@ impl<'a> MacroExtractor<'a> {
                 if !object.properties.is_empty()
                     && object.properties.iter().all(|entry| {
                         matches!(entry, ObjectPropertyKind::ObjectProperty(property)
-                            if !property.computed
+                            if !property.key.is_computed()
                                 && self
                                     .static_property_name(&property.key)
                                     .is_some_and(|name| is_slot_name(&name.value)))
@@ -704,21 +704,38 @@ impl<'a> MacroExtractor<'a> {
         let mut properties = Vec::new();
         let mut keys = BTreeSet::new();
         for entry in &object.properties {
-            let ObjectPropertyKind::ObjectProperty(property) = entry else {
-                self.lint_findings.push(LintFinding::new(
-                    LintDiagnostic::InvalidRecipeConfig {
-                        reason: "objects cannot contain spreads".into(),
-                    },
-                    self.source_span(entry.span()),
-                ));
-                self.omit_input(entry.span());
-                self.recipe_replacements.push(RecipeReplacement {
-                    span: self.source_span(entry.span()),
-                    replacement: "...{}".into(),
-                });
-                continue;
+            let property = match entry {
+                ObjectPropertyKind::ObjectProperty(property) => property,
+                ObjectPropertyKind::SpreadProperty(spread) => {
+                    self.lint_findings.push(LintFinding::new(
+                        LintDiagnostic::InvalidRecipeConfig {
+                            reason: "objects cannot contain spreads".into(),
+                        },
+                        self.source_span(spread.span),
+                    ));
+                    self.omit_input(spread.span);
+                    self.recipe_replacements.push(RecipeReplacement {
+                        span: self.source_span(spread.span),
+                        replacement: "...{}".into(),
+                    });
+                    continue;
+                }
+                ObjectPropertyKind::MethodProperty(method) => {
+                    self.lint_findings.push(LintFinding::new(
+                        LintDiagnostic::InvalidRecipeConfig {
+                            reason: "expected unique plain static properties".into(),
+                        },
+                        self.source_span(method.value.span),
+                    ));
+                    self.omit_input(method.span);
+                    self.recipe_replacements.push(RecipeReplacement {
+                        span: self.source_span(method.span),
+                        replacement: "...{}".into(),
+                    });
+                    continue;
+                }
             };
-            let name = if let PropertyKey::NumericLiteral(value) = &property.key {
+            let name = if let PropertyKey::StaticNumericLiteral(value) = &property.key {
                 Some(Spanned::new(
                     value.value.to_js_string().to_lean_str(),
                     self.source_span(value.span),
@@ -731,9 +748,7 @@ impl<'a> MacroExtractor<'a> {
                 self.recipe_omit_property(property);
                 continue;
             };
-            if property.method
-                || property.kind != PropertyKind::Init
-                || property.computed
+            if property.key.is_computed()
                 || name.value == "__proto__"
                 || !keys.insert(name.value.clone())
             {
@@ -857,9 +872,6 @@ impl<'a> MacroExtractor<'a> {
                 let ObjectPropertyKind::ObjectProperty(property) = entry else {
                     return false;
                 };
-                if property.method || property.kind != PropertyKind::Init {
-                    return false;
-                }
                 let Some(name) = self.static_property_name(&property.key) else {
                     return false;
                 };

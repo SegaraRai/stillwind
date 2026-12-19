@@ -12,9 +12,9 @@
   });
 </script>
 
-<button {...style("text-probe")} data-testid="svelte-counter" onclick={() => count++}
-  >{count}</button
->
+<button {...style("text-probe")} data-testid="svelte-counter" onclick={() => count++}>
+  {count}
+</button>
 
 <div data-testid="svelte-composed" {...style(probeComposed)}>Composition</div>
 <div data-testid="svelte-diamond" {...style(probeDiamond)}>Diamond</div>

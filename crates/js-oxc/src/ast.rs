@@ -122,7 +122,7 @@ impl<'a> MacroExtractor<'a> {
                 identifier.name.to_lean_str(),
                 self.source_span(identifier.span),
             )),
-            PropertyKey::StringLiteral(literal) => Some(self.string_literal(literal)),
+            PropertyKey::StaticStringLiteral(literal) => Some(self.string_literal(literal)),
             _ => None,
         }
     }

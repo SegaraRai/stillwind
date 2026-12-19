@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@tanstack/solid-router": "1.170.43",
-    "@tanstack/solid-start": "1.169.7",
+    "@tanstack/solid-router": "1.170.44",
+    "@tanstack/solid-start": "1.170.1",
     "solid-js": "1.9.20",
     "stillwind": "workspace:*"
   },
@@ -13,7 +13,7 @@
     "@stillwind-internal/e2e-harness": "workspace:*",
     "@stillwind/integration": "workspace:*",
     "@types/node": "catalog:",
-    "nitro": "3.0.261103-rc",
+    "nitro": "3.0.261211-rc",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vite-plugin-solid": "2.11.17",

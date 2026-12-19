@@ -4,15 +4,15 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "preact": "11.2.0",
+    "preact": "11.3.0",
     "stillwind": "workspace:*"
   },
   "devDependencies": {
-    "@rspack/core": "2.3.4",
+    "@rspack/core": "2.3.7",
     "@rspack/dev-server": "2.2.3",
     "@stillwind-internal/e2e-harness": "workspace:*",
     "@stillwind/integration": "workspace:*",
-    "@swc/core": "1.16.22",
+    "@swc/core": "1.16.31",
     "@types/node": "catalog:",
     "swc-loader": "0.2.7",
     "typescript": "catalog:",
