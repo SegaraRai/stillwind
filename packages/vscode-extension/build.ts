@@ -3,6 +3,7 @@ import { cp, mkdir, readdir, readFile, realpath, rm, writeFile } from "node:fs/p
 import { createRequire } from "node:module";
 import path from "node:path";
 import process from "node:process";
+import { constants, gzipSync } from "node:zlib";
 
 import { writeExtensionLicenses } from "./licenses.ts";
 import { extensionManifest } from "./src/manifest.ts";
@@ -49,7 +50,14 @@ if (!packaging) {
     path.join(rolldownBrowser, "rolldown-binding.wasm32-wasi.wasm"),
     path.join(browser, "rolldown-binding.wasm32-wasi.wasm"),
   );
-  await cp(path.join(typescriptReactor, "lib/tsc.wasm"), path.join(browser, "tsc.wasm"));
+  // Cloudflare Static Assets rejects files over 25 MiB, which the reactor exceeds. The
+  // compressed copy stays below the limit, and the language server decompresses it.
+  await writeFile(
+    path.join(browser, "tsc.wasm.gz"),
+    gzipSync(await readFile(path.join(typescriptReactor, "lib/tsc.wasm")), {
+      level: constants.Z_BEST_COMPRESSION,
+    }),
+  );
   const libraries: [string, string][] = [];
   for (const [name, directory] of [
     ["stillwind", "../core"],

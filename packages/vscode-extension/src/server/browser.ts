@@ -49,13 +49,31 @@ let explicitConfig: string | undefined;
 let failures = new Map<string, string>();
 
 /**
- * Compiles the TypeScript reactor that the build copies beside this worker, once.
+ * Compiles the TypeScript reactor that the build stores gzip-compressed beside this worker, once.
+ *
+ * A server may serve the file with `Content-Encoding: gzip`. The browser then has already
+ * decompressed the body, so only a body without that encoding passes through a decompressor.
  *
  * @returns The compiled module for type facts.
- * @throws If fetching or compiling the reactor fails.
+ * @throws If the response is not successful, or decompressing or compiling the reactor fails.
  */
 function loadTypeScript(): Promise<WebAssembly.Module> {
-  typescript ??= WebAssembly.compileStreaming(fetch(new URL("./tsc.wasm", import.meta.url)));
+  typescript ??= fetch(new URL("./tsc.wasm.gz", import.meta.url)).then((response) => {
+    if (!response.ok || !response.body) {
+      throw new Error(`Cannot load the TypeScript reactor: HTTP ${response.status}`);
+    }
+    const encoded = /\bgzip\b/i.test(response.headers.get("Content-Encoding") ?? "");
+    return WebAssembly.compileStreaming(
+      new Response(
+        encoded ? response.body : response.body.pipeThrough(new DecompressionStream("gzip")),
+        {
+          headers: {
+            "Content-Type": "application/wasm",
+          },
+        },
+      ),
+    );
+  });
   typescript.catch(() => {
     typescript = undefined;
   });
