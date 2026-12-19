@@ -6,7 +6,6 @@ import type { TypeFactSource } from "../backend.ts";
 import type { TypeFactsEnvironment, TypeFactsInputs } from "../tsrs/project.ts";
 import { TsrsFactsService, type AssetRecord, type TypeFact } from "../tsrs/service.ts";
 import { normalize } from "./environment.ts";
-import { withHiddenSpawnWindows } from "./hidden-spawn.ts";
 
 /**
  * Collects declaration facts with a reusable tsrs checker process. Files outside the captured
@@ -27,14 +26,11 @@ export class TypeScriptFactsService extends TsrsFactsService {
       normalize,
       exists: (fileName) => existsSync(fileName),
       start: (fs) =>
-        withHiddenSpawnWindows(
-          () =>
-            new API({
-              cwd: environment.root,
-              collectTiming: true,
-              fs,
-            }),
-        ),
+        new API({
+          cwd: environment.root,
+          collectTiming: true,
+          fs,
+        }),
     });
   }
 }
