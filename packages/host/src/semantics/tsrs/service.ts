@@ -296,30 +296,33 @@ export class TsrsFactsService implements TypeFactsBackend {
     if (this.#closed) {
       throw new Error("TypeScript facts service is closed");
     }
-    let full: PreparedProject;
-    if (this.#installed && !installedText(this.#installed.sources, sources)) {
-      // A bundler can transform an entry before the compiler receives it. The installed project
-      // keeps the file text, so this query prepares only its own sources.
-      full = tracePhase("checker-prepare", sources.length, () =>
-        this.#checker.prepareProject(sources, assetsByModuleId, inputs, this.#checkerSources),
-      );
-    } else {
-      if (this.#installed) {
-        const updated = withRequestedProbes(this.#installed.sources, sources);
-        if (updated !== this.#installed.sources) {
-          this.#installed = {
-            ...this.#installed,
-            sources: updated,
-          };
-          this.#prepared = undefined;
+    const attempt = (): AvailableFacts => {
+      let full: PreparedProject;
+      if (this.#installed && !installedText(this.#installed.sources, sources)) {
+        // A bundler can transform an entry before the compiler receives it. The installed project
+        // keeps the file text, so this query prepares only its own sources.
+        full = tracePhase("checker-prepare", sources.length, () =>
+          this.#checker.prepareProject(sources, assetsByModuleId, inputs, this.#checkerSources),
+        );
+      } else {
+        if (this.#installed) {
+          const updated = withRequestedProbes(this.#installed.sources, sources);
+          if (updated !== this.#installed.sources) {
+            this.#installed = {
+              ...this.#installed,
+              sources: updated,
+            };
+            this.#prepared = undefined;
+          }
         }
+        full = this.#prepare(sources, assetsByModuleId, inputs);
       }
-      full = this.#prepare(sources, assetsByModuleId, inputs);
-    }
-    const selected = new Set(sources.map((source) => source.resolverId));
-    const mappings = full.mappings.filter((mapping) => selected.has(mapping.source.resolverId));
-    try {
+      const selected = new Set(sources.map((source) => source.resolverId));
+      const mappings = full.mappings.filter((mapping) => selected.has(mapping.source.resolverId));
       return this.#collectPrepared(full, mappings, available);
+    };
+    try {
+      return attempt();
     } catch (firstError) {
       if (firstError instanceof TypeFactsError) {
         throw firstError;
@@ -327,7 +330,7 @@ export class TsrsFactsService implements TypeFactsBackend {
       this.stats.restarts += 1;
       this.#restartApi();
       try {
-        return this.#collectPrepared(full, mappings, available);
+        return attempt();
       } catch (retryError) {
         throw new AggregateError(
           [firstError, retryError],
@@ -511,6 +514,8 @@ export class TsrsFactsService implements TypeFactsBackend {
     }
     this.#closed = true;
     this.#prepared = undefined;
+    this.#installed = undefined;
+    this.#decoder = undefined;
     this.#checker.close();
   }
 

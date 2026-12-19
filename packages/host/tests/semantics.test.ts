@@ -332,6 +332,61 @@ selectedStyle;`;
   }
 });
 
+test("browser configured project rooted at '/' discovers root declarations", async () => {
+  const files = new Map<string, string>([
+    [
+      "/tsconfig.json",
+      JSON.stringify({
+        compilerOptions: {
+          strict: true,
+          module: "esnext",
+          moduleResolution: "bundler",
+        },
+        include: ["**/*.d.ts"],
+      }),
+    ],
+    ["/globals.d.ts", "type RootAlias<T> = T;"],
+  ]);
+  const coreRoot = fileURLToPath(new URL("../../core/", import.meta.url));
+  await capture(coreRoot, "/node_modules/stillwind", files);
+  const code = `import {style} from "stillwind/react";
+const first = style.ref("first");
+declare const selected: RootAlias<typeof first>;
+selected;`;
+  const assets = summarizeSource(code, "entry.ts", "ts", "module").assets;
+  const start = Buffer.byteLength(code.slice(0, code.lastIndexOf("selected;")));
+  const source: TypeFactSource = {
+    kind: "direct",
+    moduleId: "entry.ts",
+    resolverId: "/entry.ts",
+    checkerFileName: "/entry.ts",
+    projectionFileName: "entry.ts",
+    document: {
+      uri: "file:///entry.ts",
+      format: "script",
+      code,
+    },
+    syntax: {
+      language: "ts",
+      moduleKind: "module",
+    },
+    probes: [{ start, end: start + "selected".length }],
+  };
+  const browser = new BrowserTypeFactsService({
+    root: "/",
+    files,
+  });
+  try {
+    const facts = await browser.collect([source], new Map([["entry.ts", assets]]));
+    expect(facts.get("entry.ts")?.[0]?.value?.value.candidates).toEqual({
+      kind: "finite",
+      values: [assets[0].identity],
+    });
+  } finally {
+    browser.close();
+  }
+});
+
 /**
  * Copies package metadata and declarations into a browser inventory.
  *
