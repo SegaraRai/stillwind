@@ -40,6 +40,31 @@ export type UtilitySortOptions = {
 };
 
 /**
+ * Names under which development builds record where each `style()` call is written.
+ *
+ * A location has the form `path:line:column`. The path is the module path relative to the
+ * project root, without a query, and the line and the UTF-16 column count from 1. Release
+ * builds record no location.
+ */
+export interface SourceLocationOptions {
+  /**
+   * Custom property that is declared first in each generated rule of a call, with the location
+   * as a CSS string. The stylesheet registers it with `inherits: false`, so the Computed panel of
+   * a descendant does not show it. The name starts with `--` and contains only ASCII letters,
+   * digits, `-`, and `_`. Defaults to the prefix followed by `source`, such as `--sw-source`.
+   * False declares no property.
+   */
+  property?: string | false;
+  /**
+   * Attribute that is added to the props that a call returns, with the location as its value.
+   * Recipe values receive no attribute, and `applyStyle` does not write it. The name starts
+   * with `data-` and contains only ASCII lowercase letters, digits, `-`, `_`, and `.`.
+   * Defaults to `data-stillwind-source`. False adds no attribute.
+   */
+  attribute?: string | false;
+}
+
+/**
  * Controls document CSS delivery through build integrations.
  */
 export interface BuildOptions {
@@ -161,6 +186,13 @@ export interface BaseConfig {
    * against the initial font size.
    */
   rootFontSize?: number;
+  /**
+   * Names under which development builds record the location of each `style()` call, to find
+   * the call from browser developer tools. Omitted fields use their defaults. False records no
+   * location. Use the same setting for client and server builds, because the attribute is part
+   * of rendered markup.
+   */
+  sourceLocations?: SourceLocationOptions | false;
 }
 
 /**
@@ -177,6 +209,33 @@ const namespace = v.pipe(
   v.string(),
   v.regex(/^--\S+-$/, "must start with --, end with -, and contain no whitespace"),
 );
+
+const sourceLocationsSchema = strictObject({
+  property: v.optional(
+    v.union([
+      v.pipe(
+        v.string(),
+        v.regex(
+          /^--[A-Za-z0-9_-]+$/,
+          "must start with -- and contain only ASCII letters, digits, -, and _",
+        ),
+      ),
+      v.literal(false),
+    ]),
+  ),
+  attribute: v.optional(
+    v.union([
+      v.pipe(
+        v.string(),
+        v.regex(
+          /^data-[a-z0-9_.-]+$/,
+          "must start with data- and contain only ASCII lowercase letters, digits, -, _, and .",
+        ),
+      ),
+      v.literal(false),
+    ]),
+  ),
+});
 
 const sortOptionsSchema = strictObject({
   stringLiterals: v.optional(v.boolean()),
@@ -224,6 +283,9 @@ export const compilerEntries = {
     ),
   ),
   sort: v.optional(v.lazy((value) => (value === false ? v.literal(false) : sortOptionsSchema))),
+  sourceLocations: v.optional(
+    v.lazy((value) => (value === false ? v.literal(false) : sourceLocationsSchema)),
+  ),
   naming: v.optional(
     strictObject({
       utilityClass: v.optional(v.function()),
@@ -319,6 +381,8 @@ export interface NormalizedCompilerConfig extends BaseConfig, BuildOptions {
   hashLength: number;
   /** Positive finite number of pixels per rem. Defaults to 16. */
   rootFontSize: number;
+  /** Location names after applying defaults. False records no location under that name. */
+  sourceLocations: Required<SourceLocationOptions>;
   /** Explicit flags for every sorting target. A disabled sort setting makes every flag false. */
   sort: Required<UtilitySortOptions>;
   /** Expanded lint settings with a severity and default detection options for every rule. */
@@ -355,10 +419,11 @@ export function normalizeCompilerConfig(
   }
 
   const lint = resolveLintConfig(config.lint);
+  const prefix = config.prefix ?? "--sw-";
 
   return {
     ...compiler,
-    prefix: config.prefix ?? "--sw-",
+    prefix,
     tailwindPrefix: config.tailwindPrefix ?? "--tw-",
     ...(config.themePrefix === undefined ? {} : { themePrefix: config.themePrefix }),
     classNamespace: config.classNamespace ?? "",
@@ -369,6 +434,16 @@ export function normalizeCompilerConfig(
     hashLength: config.hashLength ?? 5,
     rootFontSize: config.rootFontSize ?? 16,
     automatic: automatic ?? true,
+    sourceLocations:
+      config.sourceLocations === false
+        ? {
+            property: false,
+            attribute: false,
+          }
+        : {
+            property: config.sourceLocations?.property ?? `${prefix}source`,
+            attribute: config.sourceLocations?.attribute ?? "data-stillwind-source",
+          },
     sort:
       config.sort === false
         ? {

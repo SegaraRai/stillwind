@@ -3,7 +3,9 @@
 use napi::Error;
 use napi_derive::napi;
 
-use stillwind_compiler::{CompilerOptions, RootFontSize, StylesheetSortOptions};
+use stillwind_compiler::{
+    CompilerOptions, RootFontSize, SourceLocationOptions, StylesheetSortOptions,
+};
 use stillwind_design_system::{BrowserTargets, UtilityOrderMode};
 
 use super::NativeLintOptions;
@@ -43,6 +45,14 @@ pub struct NativeCompilerOptions {
     /// Positive finite pixels per rem in the documents that use the CSS.
     /// Defaults to 16.
     pub root_font_size: Option<f64>,
+    /// Custom property that development compilations declare in each generated rule of
+    /// a `style()` call, with the call's location. Omission declares none. The name
+    /// must start with `--` and contain only ASCII letters, digits, `-`, and `_`.
+    pub source_property: Option<String>,
+    /// Attribute that development compilations add to the props of a `style()` call,
+    /// with the call's location. Omission adds none. The name must start with `data-`
+    /// and contain only ASCII lowercase letters, digits, `-`, `_`, and `.`.
+    pub source_attribute: Option<String>,
 }
 
 impl TryFrom<NativeCompilerOptions> for CompilerOptions {
@@ -100,12 +110,57 @@ impl TryFrom<NativeCompilerOptions> for CompilerOptions {
                 })
                 .transpose()?
                 .unwrap_or(defaults.root_font_size),
+            source_locations: SourceLocationOptions {
+                property: input
+                    .source_property
+                    .map(|name| {
+                        valid_source_property(&name).then(|| name.into()).ok_or_else(|| {
+                            Error::from_reason(
+                                "sourceProperty must start with -- and contain only ASCII letters, digits, -, and _",
+                            )
+                        })
+                    })
+                    .transpose()?,
+                attribute: input
+                    .source_attribute
+                    .map(|name| {
+                        valid_source_attribute(&name).then(|| name.into()).ok_or_else(|| {
+                            Error::from_reason(
+                                "sourceAttribute must start with data- and contain only ASCII lowercase letters, digits, -, _, and .",
+                            )
+                        })
+                    })
+                    .transpose()?,
+            },
         };
         options
             .validate()
             .map_err(|error| Error::from_reason(error.to_string()))?;
         Ok(options)
     }
+}
+
+/// Whether `name` is a custom property name that needs no escape in CSS.
+fn valid_source_property(name: &str) -> bool {
+    name.strip_prefix("--").is_some_and(|rest| {
+        !rest.is_empty()
+            && rest
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+    })
+}
+
+/// Whether `name` is a `data-*` attribute name that every supported framework passes
+/// to the element unchanged.
+fn valid_source_attribute(name: &str) -> bool {
+    name.strip_prefix("data-").is_some_and(|rest| {
+        !rest.is_empty()
+            && rest.bytes().all(|byte| {
+                byte.is_ascii_lowercase()
+                    || byte.is_ascii_digit()
+                    || matches!(byte, b'-' | b'_' | b'.')
+            })
+    })
 }
 
 /// Independent CSS sorting targets shared by editor queries and stylesheet lint.

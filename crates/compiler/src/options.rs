@@ -77,6 +77,9 @@ pub struct CompilerOptions {
     /// Pixels per rem in the documents that use the generated CSS. Canonical lint
     /// converts pixel spacing with it, and editor previews annotate rem values with it.
     pub root_font_size: RootFontSize,
+    /// Names under which development compilations record the location of each
+    /// `style()` call. Release compilations ignore them.
+    pub source_locations: SourceLocationOptions,
 }
 
 impl Default for CompilerOptions {
@@ -94,6 +97,7 @@ impl Default for CompilerOptions {
             naming_revision: LeanStr::new(),
             hash_length: DEFAULT_HASH_LENGTH,
             root_font_size: RootFontSize::DEFAULT,
+            source_locations: SourceLocationOptions::default(),
         }
     }
 }
@@ -160,6 +164,26 @@ impl CompilerOptions {
     pub(crate) fn rewrite_generated(&self, value: &(impl ToLeanStr + ?Sized)) -> LeanStr {
         rewrite_generated_prefixes(&self.prefix, &self.tailwind_prefix, &value.to_lean_str()).into()
     }
+}
+
+/// Names that development compilations use to record where a `style()` call is written.
+///
+/// Each location has the form `module:line:column`. The module is the compiler module
+/// identity before its first `?`, and the line and the UTF-16 column count from 1. Both
+/// names default to `None`, which writes no location.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SourceLocationOptions {
+    /// Custom property declared first in each generated style rule of the call, with
+    /// the location as a CSS string. The stylesheet registers it with `syntax: "*"` and
+    /// `inherits: false`, so descendants do not report the location. Prefix substitution
+    /// does not apply to the name. The name must be a custom property name that needs no
+    /// escape.
+    pub property: Option<LeanStr>,
+    /// Attribute added to the props that the call returns, with the location as its
+    /// value. Recipe values do not receive it. The name must be a `data-*` attribute
+    /// name that the target frameworks pass to the element.
+    pub attribute: Option<LeanStr>,
 }
 
 /// Positive finite number of CSS pixels per rem.

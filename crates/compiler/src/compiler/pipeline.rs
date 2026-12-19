@@ -39,6 +39,9 @@ use super::finding_hints::add_finding_hints;
 use super::fragment::{render_recipe_value, render_style_call};
 use super::media::media_query;
 use super::output::CompileResult;
+use super::source_locations::{
+    LocatedContributions, call_location, declare_location, with_location_attribute,
+};
 use super::style_variants::StyleVariantPlan;
 use super::symbols::{DefinitionKind, named_identity, ref_identity};
 use super::symbols::{
@@ -49,7 +52,7 @@ use super::{Compiler, CssContribution};
 use crate::compiler::rewrite_generated_css;
 use crate::editor_lint::detect;
 use crate::generated::{code, js_string};
-use crate::identifiers::IdentifierContext;
+use crate::identifiers::{IdentifierContext, IdentifierMode};
 use crate::options::validate_lint_settings;
 use crate::runtime::{RuntimeBindings, RuntimeHelper, encode_projected_edits};
 use crate::transforms::{ExpressionMapping, SourceTransform};
@@ -260,7 +263,12 @@ impl Compiler {
             calls.push((call, false));
         }
         calls.extend(recipe_values.map(|value| (value, true)));
+        let locations = &options.source_locations;
+        let record_locations = identifiers.mode() == IdentifierMode::Development
+            && (locations.property.is_some() || locations.attribute.is_some());
+        let mut located = Vec::new();
         for (call, recipe) in calls {
+            let first_contribution = utility_css.len();
             let emitter_inputs = CallEmitterInputs {
                 preview: None,
                 conditional_labels: &[],
@@ -297,6 +305,21 @@ impl Compiler {
             } else {
                 render_style_call(&emission, call.output.spec(), &mut runtime)
             };
+            if record_locations
+                && let Some(location) = call_location(source, module_id, call.span.start)
+            {
+                if let Some(attribute) = locations.attribute.as_deref()
+                    && !recipe
+                {
+                    replacement = with_location_attribute(replacement, attribute, &location);
+                }
+                if locations.property.is_some() {
+                    located.push(LocatedContributions {
+                        range: first_contribution..utility_css.len(),
+                        location,
+                    });
+                }
+            }
             if replacement.text.starts_with('{') && is_arrow_body(source.text(), call.span) {
                 replacement = code!["(", replacement, ")"];
             }
@@ -431,6 +454,10 @@ impl Compiler {
                 contribution.defines = Some(identity);
                 definition_css.push(contribution);
             }
+        }
+        for contribution in &mut located {
+            let shift = definition_css.len();
+            contribution.range = contribution.range.start + shift..contribution.range.end + shift;
         }
         definition_css.append(&mut utility_css);
         utility_css = definition_css;
@@ -582,6 +609,22 @@ impl Compiler {
                 contribution.css = rewrite_generated_css(&contribution.css, theme, options);
                 for name in &mut contribution.required_properties {
                     *name = options.rewrite_generated(name);
+                }
+            }
+            // Locations are declared after prefix substitution, which would otherwise
+            // rewrite a `--sw-` or `--tw-` part of a configured name or of a module path.
+            if let Some(property) = locations.property.as_deref() {
+                for call in &located {
+                    for contribution in &mut utility_css[call.range.clone()] {
+                        if !contribution.keyframes
+                            && !contribution.definition
+                            && contribution.defines.is_none()
+                        {
+                            contribution.css =
+                                declare_location(&contribution.css, property, &call.location)
+                                    .into();
+                        }
+                    }
                 }
             }
             result.module_css = utility_css.iter().map(|part| part.css.as_str()).collect();

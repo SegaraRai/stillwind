@@ -100,6 +100,21 @@ Planning rejects retained artifacts that no longer match their analyses.
 Definition reload reprocesses retained analyses. Module updates reuse artifacts
 whose complete analysis keys have not changed.
 
+Development compilations record the location of each `style()` call and recipe value
+as `module:line:column`. The module is the compiler module identity before its first
+`?`, and the line and the UTF-16 column count from 1. `sourceLocations.property`
+names a custom property that the compiler declares first in each style rule of the
+call that directly contains a declaration. The compiler declares it after prefix
+substitution, so the prefixes do not rewrite the name or the path. Definition and
+keyframes contributions receive no declaration. The properties slot registers the
+property with `syntax: "*"` and `inherits: false` when the CSS declares it, unless the
+design system registers the same name. A stylesheet without a properties slot omits
+the registration instead of failing. `sourceLocations.attribute` names an attribute
+that the compiler adds to the props of a `style()` call by spreading the props into a
+new object. Recipe values receive no attribute, and composition bases contribute only
+their class, so a composed result carries only the location of its own call. Release
+compilations ignore both names.
+
 ## Application builds and SSR
 
 Vite defaults to `emission: "single"`. After graph discovery, the linker emits

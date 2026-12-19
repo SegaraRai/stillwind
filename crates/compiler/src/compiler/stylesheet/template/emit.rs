@@ -259,7 +259,7 @@ impl Context<'_> {
                     output.append(&self.support.keyframes);
                 }
                 CssOutputNode::Properties => {
-                    output.text(&self.support.properties.registrations, None);
+                    output.text(&self.support.properties.slot_text(), None);
                 }
                 CssOutputNode::PropertyInitials(inheritance) => {
                     output.text(&self.support.properties.initials(*inheritance), None);

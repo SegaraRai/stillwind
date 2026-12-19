@@ -5,6 +5,11 @@
 //! relationships to a fixed point. It returns registration rules and fallback
 //! declarations as separate [`PropertyOutput`] contributions.
 //!
+//! The custom property of
+//! [`SourceLocationOptions::property`](crate::SourceLocationOptions::property) is
+//! registered when the CSS declares it, in a separate output that a template without
+//! a properties slot may omit.
+//!
 //! Authored registrations suppress generated definitions of the same name. This
 //! module does not place selectors or compatibility conditions: the stylesheet
 //! template determines where each contribution is emitted.
@@ -24,12 +29,24 @@ use crate::CompilerOptions;
 pub(super) struct PropertyOutput {
     /// Complete `@property` rules in registry order after duplicate-name selection.
     pub(super) registrations: LeanStr,
+    /// The `@property` rule of the source location property, or an empty string. A
+    /// template without a properties slot omits it instead of failing, because the
+    /// location remains readable without the registration.
+    pub(super) location_registration: LeanStr,
     /// Fallback declarations of `@stillwind-property` registrations in the same
     /// selected order, without a selector.
     pub(super) initials: Vec<PropertyInitial>,
 }
 
 impl PropertyOutput {
+    /// Returns the text of the properties slot: the registrations followed by the
+    /// location registration.
+    pub(super) fn slot_text(&self) -> LeanString {
+        let mut text = self.registrations.to_lean_string();
+        text.push_str(&self.location_registration);
+        text
+    }
+
     /// Concatenates the fallback declarations that `inheritance` selects, in registry
     /// order.
     pub(super) fn initials(&self, inheritance: PropertyInheritance) -> LeanString {
@@ -131,6 +148,20 @@ pub(super) fn render_used_properties(
         })
         .collect::<Vec<_>>();
     properties.reverse();
+    // The location property has no definition in the registry. A registration keeps
+    // descendants from inheriting the location of an ancestor's rule.
+    let location_registration = match options.source_locations.property.as_deref() {
+        Some(name)
+            if usage.declared.contains(name)
+                && !theme.authored_properties().contains(name)
+                && !seen.contains(name) =>
+        {
+            format_args!("@property {name} {{\n  syntax: \"*\";\n  inherits: false;\n}}\n")
+                .to_lean_string()
+                .into()
+        }
+        _ => LeanStr::new(),
+    };
     let mut output = LeanString::new();
     let mut stillwind_initials = Vec::new();
     for (name, body, stillwind) in &properties {
@@ -164,6 +195,7 @@ pub(super) fn render_used_properties(
     }
     PropertyOutput {
         registrations: (output).into(),
+        location_registration,
         initials: stillwind_initials,
     }
 }

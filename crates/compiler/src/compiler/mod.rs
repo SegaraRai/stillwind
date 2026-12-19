@@ -31,6 +31,8 @@
 //! - [`pipeline`] orders the passes for one module.
 //! - [`props`] carries per-call metadata.
 //! - [`rule_boundaries`] assigns merge barriers in final rule order.
+//! - [`source_locations`] records the locations of `style()` calls in development
+//!   output.
 //! - [`style_variants`] lowers the variant wrappers of source expressions.
 //! - [`stylesheet`] assembles stylesheets and checks the stylesheets that a host marks
 //!   for lint.
@@ -59,6 +61,7 @@ mod output;
 mod pipeline;
 mod props;
 mod rule_boundaries;
+mod source_locations;
 mod style_variants;
 mod stylesheet;
 mod symbols;

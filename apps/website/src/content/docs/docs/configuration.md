@@ -125,6 +125,43 @@ Paths in `css`, `files`, `exclude`, and `tsconfig` are relative to `root`.
 | `naming`         | Functions that choose generated names yourself                                      |
 | `namingRevision` | A string that you change whenever you change the `naming` functions                 |
 
+### Development builds
+
+| Field             | Value                                                                            |
+| ----------------- | -------------------------------------------------------------------------------- |
+| `sourceLocations` | Names under which development builds record where each `style()` call is written |
+
+Development builds record each `style()` call's location as `path:line:column`, with
+the path relative to the project root. The location appears in two places, so you can
+find the call from browser developer tools:
+
+- `property` is a custom property that is declared first in each rule that the call
+  generates. It defaults to your `prefix` followed by `source`, such as `--sw-source`.
+  The stylesheet registers it with `inherits: false`, so only the elements that the
+  rule matches show it.
+- `attribute` is an attribute that is added to the props that the call returns. It
+  defaults to `data-stillwind-source`. Recipe values receive no attribute, and
+  `applyStyle` of `stillwind/vanilla` does not write it.
+
+Set a name to `false` to remove it, or set `sourceLocations: false` to remove both.
+Production builds never record locations. The attribute is part of rendered markup,
+so use the same setting for client and server builds.
+
+```ts title="stillwind.config.ts"
+export default defineConfig({
+  projects: [
+    {
+      css: "./src/stillwind.css",
+      files: ["src/**/*.tsx"],
+      sourceLocations: {
+        property: "--app-source",
+        attribute: false,
+      },
+    },
+  ],
+});
+```
+
 ### Editor
 
 | Field     | Value                                                                                                                 |

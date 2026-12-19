@@ -11,6 +11,8 @@
 //! - [`artifacts`] checks pinned compilation output, invalid IR, and artifact identity.
 //! - [`composition`] checks composition ordering and provider contributions.
 //! - [`naming`] checks development mode and host name generators.
+//! - [`source_locations`] checks the locations of `style()` calls in development
+//!   output.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -38,3 +40,4 @@ use stillwind_test_support::css_source;
 mod artifacts;
 mod composition;
 mod naming;
+mod source_locations;

@@ -62,5 +62,7 @@ export function compilerOptions(config: BaseConfig): NativeCompilerOptions {
     namingRevision: resolved.namingRevision,
     hashLength: resolved.hashLength,
     rootFontSize: resolved.rootFontSize,
+    sourceProperty: resolved.sourceLocations.property || undefined,
+    sourceAttribute: resolved.sourceLocations.attribute || undefined,
   };
 }

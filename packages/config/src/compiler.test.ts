@@ -177,3 +177,34 @@ test("Tailwind settings accept configurations and promises with one important va
     }),
   ).toThrow("config.important: must not be set together with tailwind.important");
 });
+
+test("source locations default to prefixed names and false disables each name", () => {
+  expect(normalizeCompilerConfig({}).sourceLocations).toEqual({
+    property: "--sw-source",
+    attribute: "data-stillwind-source",
+  });
+  expect(normalizeCompilerConfig({ prefix: "--app-" }).sourceLocations.property).toBe(
+    "--app-source",
+  );
+  expect(
+    normalizeCompilerConfig({ sourceLocations: { property: false, attribute: "data-src" } })
+      .sourceLocations,
+  ).toEqual({ property: false, attribute: "data-src" });
+  const disabled = normalizeCompilerConfig({ sourceLocations: false });
+  expect(disabled.sourceLocations).toEqual({ property: false, attribute: false });
+  expect(normalizeCompilerConfig(disabled).sourceLocations).toEqual(disabled.sourceLocations);
+});
+
+test("source location names must be safe custom properties and data attributes", () => {
+  for (const property of ["source", "--", "--a b", "--a\\:b", true]) {
+    expect(() => validateCompilerConfig({ sourceLocations: { property } })).toThrow(
+      "config.sourceLocations.property",
+    );
+  }
+  for (const attribute of ["source", "data-", "data-Source", "aria-source", true]) {
+    expect(() => validateCompilerConfig({ sourceLocations: { attribute } })).toThrow(
+      "config.sourceLocations.attribute",
+    );
+  }
+  expect(() => validateCompilerConfig({ sourceLocations: true })).toThrow("config.sourceLocations");
+});

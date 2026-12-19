@@ -94,7 +94,7 @@ pub use identifiers::{
 pub use imports::plan_macro_import_removals;
 pub use module_compiler::ModuleCompiler;
 pub use module_css::{GeneratedRule, ModuleCssArtifact, RuleKey};
-pub use options::{CompilerOptions, RootFontSize};
+pub use options::{CompilerOptions, RootFontSize, SourceLocationOptions};
 pub use query::{
     AddedMarker, CandidateContext, CandidateFailure, CandidateHover, CandidateResolution,
     ColorEquivalents, CompletionInput, CompletionItem, DesignSystemQuery, PreviewAnnotations,

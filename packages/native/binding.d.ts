@@ -1092,6 +1092,18 @@ export interface NativeCompilerOptions {
    * Defaults to 16.
    */
   rootFontSize?: number
+  /**
+   * Custom property that development compilations declare in each generated rule of
+   * a `style()` call, with the call's location. Omission declares none. The name
+   * must start with `--` and contain only ASCII letters, digits, `-`, and `_`.
+   */
+  sourceProperty?: string
+  /**
+   * Attribute that development compilations add to the props of a `style()` call,
+   * with the call's location. Omission adds none. The name must start with `data-`
+   * and contain only ASCII lowercase letters, digits, `-`, `_`, and `.`.
+   */
+  sourceAttribute?: string
 }
 
 /** Host metadata and source texts for a standalone compilation. */
