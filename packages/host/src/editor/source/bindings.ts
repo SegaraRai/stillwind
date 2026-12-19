@@ -5,7 +5,7 @@ import type {
   NativeModuleSummary,
   NativeProjectSession,
 } from "@stillwind/native";
-import type { PreparedSource } from "@stillwind/projection";
+import type { PreparedSource, ScriptSyntax } from "@stillwind/projection";
 
 import type { PreparedGraph } from "../../compilation/project.ts";
 import type { ModuleAnalysis } from "../../compilation/request.ts";
@@ -38,6 +38,18 @@ interface BoundSymbol {
   index: number;
 }
 
+/** One parsed syntax tree cached with the checker text and dialect it was parsed from. */
+export interface CachedSyntaxTree {
+  /** Checker text that `tree` was parsed from. */
+  text: string;
+  /** Dialect language of the buffer. */
+  language: ScriptSyntax["language"];
+  /** Module grammar of the buffer. */
+  moduleKind: ScriptSyntax["moduleKind"];
+  /** Immutable parsed tree. */
+  tree: SyntaxTree;
+}
+
 /**
  * Scan results and parsed buffers that editor snapshots of one unchanged project revision
  * share. Maps are keyed by full compiler module identity, and each entry records the text it
@@ -60,6 +72,11 @@ export interface BindingsCache {
    * source texts matches, so that snapshots do not parse unchanged sources again.
    */
   program?: BindingsProgram;
+  /**
+   * Parsed syntax trees keyed by checker filename. Retained across revisions so unchanged files
+   * are not reparsed when another file is edited.
+   */
+  syntaxTrees?: Map<string, CachedSyntaxTree>;
 }
 
 /** Projection points of one source, with the checker text that they were collected from. */
@@ -171,7 +188,14 @@ export class SourceBindings {
     if (cache?.projectGraph && !cache.program) {
       const full = cache.projectGraph();
       if (full.sources.length > 0) {
-        cache.program = buildBindingsProgram(full.sources, full.dependencies);
+        cache.program = buildBindingsProgram(full.sources, full.dependencies, cache.syntaxTrees);
+        if (cache.syntaxTrees) {
+          for (const key of cache.syntaxTrees.keys()) {
+            if (!cache.program.files.has(key)) {
+              cache.syntaxTrees.delete(key);
+            }
+          }
+        }
       }
     }
 
@@ -184,7 +208,7 @@ export class SourceBindings {
       );
     this.#program = canReuseShared
       ? shared
-      : buildBindingsProgram(graph.sources, graph.dependencies);
+      : buildBindingsProgram(graph.sources, graph.dependencies, cache?.syntaxTrees);
     for (const source of graph.sources) {
       const fileName = checkerName(source.checkerFileName);
       this.files.set(fileName, {
@@ -489,10 +513,11 @@ export class SourceBindings {
    * Resolves an imported name to the symbol that its module chain finally exports.
    *
    * @param symbol - Symbol to resolve.
+   * @param seen - Visited `file:name` export pairs for cycle detection.
    * @returns `symbol` itself when it is not a named or default import, the exported symbol, or
-   * undefined when the import has no linked module or no matching export.
+   * undefined when the import has no linked module, is cyclic, or has no matching export.
    */
-  #aliased(symbol: BoundSymbol): BoundSymbol | undefined {
+  #aliased(symbol: BoundSymbol, seen: Set<string> = new Set()): BoundSymbol | undefined {
     const specifier = this.#declaration(symbol)?.parent;
     if (specifier?.type !== "ImportSpecifier" && specifier?.type !== "ImportDefaultSpecifier") {
       return symbol;
@@ -505,7 +530,7 @@ export class SourceBindings {
     return this.#exported(
       target,
       specifier.type === "ImportSpecifier" ? exportName(specifier.imported) : "default",
-      new Set(),
+      seen,
     );
   }
 
@@ -532,7 +557,7 @@ export class SourceBindings {
      */
     const local = (node: Node): BoundSymbol | undefined => {
       const symbol = this.#symbolAt(file, node);
-      return symbol && this.#aliased(symbol);
+      return symbol && this.#aliased(symbol, seen);
     };
     const stars: string[] = [];
     for (const statement of entry.tree.program.body) {
@@ -732,6 +757,7 @@ function projectionAnchors(
 function buildBindingsProgram(
   sources: readonly PreparedSource[],
   dependencies: readonly { importer: string; specifier: string; id?: string }[],
+  syntaxTrees?: Map<string, CachedSyntaxTree>,
 ): BindingsProgram {
   const byResolverId = new Map<string, string>();
   for (const source of sources) {
@@ -751,13 +777,33 @@ function buildBindingsProgram(
   }
   const files = new Map<string, BindingsFile>();
   for (const source of sources) {
+    const fileName = checkerName(source.checkerFileName);
     const text = checkerText(source);
+    const syntax = source.kind === "direct" ? source.syntax : source.projection.syntax;
+    const cached = syntaxTrees?.get(fileName);
+    let tree: SyntaxTree;
+    if (
+      cached &&
+      cached.text === text &&
+      cached.language === syntax.language &&
+      cached.moduleKind === syntax.moduleKind
+    ) {
+      tree = cached.tree;
+    } else {
+      tree = parseSyntax(text, syntax);
+      syntaxTrees?.set(fileName, {
+        text,
+        language: syntax.language,
+        moduleKind: syntax.moduleKind,
+        tree,
+      });
+    }
     const imports = new Map(
       [...(links.get(source.resolverId) ?? [])].filter(([, target]) => target !== ""),
     );
-    files.set(checkerName(source.checkerFileName), {
+    files.set(fileName, {
       text,
-      tree: parseSyntax(text, source.kind === "direct" ? source.syntax : source.projection.syntax),
+      tree,
       source,
       imports,
     });

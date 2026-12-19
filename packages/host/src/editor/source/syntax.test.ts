@@ -48,3 +48,70 @@ test("element starts follow the opening delimiter or the preceding comma", () =>
   expect(elementStart(tree, call, call.arguments, 1)).toBe(text.indexOf(", b") + 1);
   expect(elementStart(tree, array, array.elements, 2)).toBe(text.indexOf(", y") + 1);
 });
+
+test("leading array holes keep trivia before the first element", () => {
+  const text = "[, , /* c */ 'a'];";
+  const tree = parseSyntax(text, tsx);
+  const array = tree.nodes.find((node) => node.type === "ArrayExpression")!;
+  if (array.type !== "ArrayExpression") {
+    expect.fail("expected ArrayExpression");
+  }
+  expect(elementStart(tree, array, array.elements, 2)).toBe(text.indexOf("/* c */") - 1);
+});
+
+test("JSX closing tags and text quotes do not break error recovery", () => {
+  const text = "const x = <p>Don't</p>; const y = style(\"bg-";
+  const tree = parseSyntax(text, tsx);
+  expect(tree.limit).toBe(text.length);
+  const values: string[] = [];
+  walk(tree, (node) => {
+    if (node.type === "Literal" && typeof node.value === "string") {
+      values.push(node.value);
+    }
+  });
+  expect(values).toContain("bg-");
+});
+
+test("incomplete object property keys parse so variant completion can index them", () => {
+  for (const text of ['const c = style({ "ho', 'const c = style({ "ho"']) {
+    const tree = parseSyntax(text, tsx);
+    expect(tree.limit).toBe(text.length);
+    const prop = tree.nodes.find((node) => node.type === "Property");
+    expect(prop?.type).toBe("Property");
+    if (prop?.type === "Property" && prop.key.type === "Literal") {
+      expect(prop.key.value).toBe("ho");
+    } else {
+      expect.fail("expected string literal property key");
+    }
+  }
+});
+
+test("trailing backslashes and CRLF line continuations recover cleanly", () => {
+  const trailing = 'const a = style("p-4\\';
+  expect(parseSyntax(trailing, tsx).limit).toBe(trailing.length);
+
+  const trailingTemplate = "const a = style(`p-4\\";
+  expect(parseSyntax(trailingTemplate, tsx).limit).toBe(trailingTemplate.length);
+
+  const crlf = 'const a = "x\\\r\ny"; const b = style("bg-';
+  const tree = parseSyntax(crlf, tsx);
+  expect(tree.limit).toBe(crlf.length);
+  const values: string[] = [];
+  walk(tree, (node) => {
+    if (node.type === "Literal" && typeof node.value === "string") {
+      values.push(node.value);
+    }
+  });
+  expect(values).toContain("bg-");
+});
+
+test("merged type and value declarations bind references to the value declaration", () => {
+  const text = 'type Foo = string; const Foo = style("p-4"); const x = Foo;';
+  const tree = parseSyntax(text, tsx);
+  const valueStart = text.indexOf("const Foo") + "const ".length;
+  const refStart = text.lastIndexOf("Foo");
+  const symbol = tree.symbols.get(refStart);
+  expect(symbol).toBeDefined();
+  expect(tree.symbols.get(valueStart)).toBe(symbol);
+  expect(tree.declarations[symbol!]?.parent?.type).toBe("VariableDeclarator");
+});

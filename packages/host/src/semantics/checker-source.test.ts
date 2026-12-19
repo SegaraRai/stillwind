@@ -165,10 +165,11 @@ test("producer identity arguments follow the existing arguments of the call", ()
     ["style.ref(a,)", "style.ref(a,undefined as unknown as"],
     ["style.ref(a // ,\n)", "style.ref(a // ,\n,undefined as unknown as"],
     ["style.ref(/[,(]/)", "style.ref(/[,(]/,undefined as unknown as"],
+    ["style?.ref(a)", "style?.ref(a,undefined as unknown as"],
   ] as const;
   for (const [call, expected] of cases) {
     const original = `const value=${call};`;
-    const callStart = original.indexOf("style.");
+    const callStart = original.indexOf("style");
     const callEnd = original.lastIndexOf(")") + 1;
     const source: TypeFactSource = {
       kind: "direct",
