@@ -213,7 +213,7 @@ test("plugin CSS replaces the statement and resolves both spellings of dynamic u
   expect(css).toContain("color: green");
   expect(css).toContain("color: red");
   expect(css).toMatch(/\{color: blue;\}/);
-  expect(calls).toStrictEqual([["demo-blue", "demo-red"]]);
+  expect(calls).toStrictEqual([["demo-blue"], ["demo-red"]]);
 });
 
 test("plugins resolve dynamic utilities in arrays of style results", async () => {
@@ -228,7 +228,7 @@ test("plugins resolve dynamic utilities in arrays of style results", async () =>
 export const items = [{ props: style("demo-red") }, { props: style("demo-[blue]") }];`,
   );
 
-  expect(calls).toStrictEqual([["demo-blue", "demo-red"]]);
+  expect(calls).toStrictEqual([["demo-blue"], ["demo-red"]]);
   expect(css).toContain("color: red");
   expect(css).toContain("color: blue");
 });
@@ -248,7 +248,7 @@ const label = "demo-navy";
 export const props = style("demo-red demo-[blue]");`,
   );
 
-  expect(calls).toStrictEqual([["demo-blue", "demo-red"]]);
+  expect(calls).toStrictEqual([["demo-blue"], ["demo-red"]]);
   expect(css).toContain("color: red");
   expect(css).toContain("color: blue");
 });
@@ -317,10 +317,7 @@ test("sessions keep added definitions, and reloads resolve the earlier candidate
   const next = new NativeProjectSession(reloaded.loader, false);
   attachPlugins(next, reloaded.plugins);
   expect(await compile(next, entry)).toContain("color: red");
-  expect(calls).toStrictEqual([
-    ["demo-blue", "demo-red"],
-    ["demo-blue", "demo-red"],
-  ]);
+  expect(calls).toStrictEqual([["demo-blue"], ["demo-red"], ["demo-blue"], ["demo-red"]]);
 });
 
 test("utilities of the stylesheet apply dynamic utilities that no module uses", async () => {
@@ -329,7 +326,7 @@ test("utilities of the stylesheet apply dynamic utilities that no module uses", 
     plugin,
     '@plugin "demo";\n@utility brand { @apply demo-teal; &:hover { @apply demo-[navy]; } }',
   );
-  expect(calls).toStrictEqual([["demo-navy", "demo-teal"]]);
+  expect(calls).toStrictEqual([["demo-navy"], ["demo-teal"]]);
   const session = new NativeProjectSession(loaded.loader, false);
   attachPlugins(session, loaded.plugins);
 
@@ -341,6 +338,41 @@ export const props = style("brand");`,
 
   expect(css).toContain("color: teal");
   expect(css).toContain("color: navy");
+});
+
+test("plugin theme values keep one order however modules request their candidates", async () => {
+  const plugin = definePlugin({
+    name: "demo",
+    css: () => "@stillwind-dynamic demo-*;\n",
+    resolve: (candidates) =>
+      candidates
+        .map(
+          (candidate) =>
+            `@theme default asset { --${candidate}: url(${candidate}.svg); }\n` +
+            `@utility ${candidate} { background-image: var(--${candidate}); }\n`,
+        )
+        .join(""),
+  });
+  const render = async (modules: string[]) => {
+    const loaded = await load(plugin, '@plugin "demo";\n:root { @stillwind-slot theme; }');
+    const session = new NativeProjectSession(loaded.loader, false);
+    attachPlugins(session, loaded.plugins);
+    let css = "";
+    for (const names of modules) {
+      css = await compile(
+        session,
+        `import { style } from "stillwind/react";\nexport const props = style(${names});`,
+      );
+    }
+    // Resource placeholders name the definition batch that the URL came from.
+    return css
+      .slice(0, css.indexOf("background-image"))
+      .replaceAll(/__stillwind_resource_[0-9a-f]+__/gu, "resource");
+  };
+
+  const together = await render(['"demo-a", "demo-b"']);
+  expect(together.indexOf("--demo-a")).toBeLessThan(together.indexOf("--demo-b"));
+  expect(await render(['"demo-b"', '"demo-a", "demo-b"'])).toBe(together);
 });
 
 test("a candidate that a plugin leaves undefined is requested once", async () => {

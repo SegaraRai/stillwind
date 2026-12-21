@@ -58,8 +58,12 @@ interface PluginInstance {
   prefixes: string[];
   /** Candidates passed to {@link StillwindPlugin.resolve}, including ones it left undefined. */
   candidates: string[];
-  /** CSS returned by {@link StillwindPlugin.resolve}, in the order of its calls. */
-  definitions: string[];
+  /**
+   * CSS that {@link StillwindPlugin.resolve} returned for each candidate that it defined. The
+   * answer joins it in candidate order, so the output does not depend on which modules asked
+   * first or which candidates arrived together.
+   */
+  definitions: Map<string, string>;
   /** Origin of the definitions in the statement's answer. */
   origin: NonNullable<NativeCssFileInput["origin"]>;
 }
@@ -260,7 +264,9 @@ export class PluginRuntime {
             )
           : [];
       const resolved =
-        candidates.length && nativePlugin(plugin) ? await plugin.resolve!(candidates, context) : "";
+        candidates.length && nativePlugin(plugin)
+          ? await resolveEach(plugin, candidates, context)
+          : new Map<string, string>();
       for (const candidate of candidates) {
         this.#requested.add(candidate);
       }
@@ -270,7 +276,7 @@ export class PluginRuntime {
         css,
         prefixes,
         candidates,
-        definitions: resolved.trim() ? [resolved] : [],
+        definitions: resolved,
         origin:
           !configured && own && PATH_SPECIFIER.test(request.specifier)
             ? { kind: "own" }
@@ -438,11 +444,11 @@ export class PluginRuntime {
     }
     for (const [instance, names] of pending) {
       instance.candidates.push(...names);
-      const css = nativePlugin(instance.plugin)
-        ? await instance.plugin.resolve!(names, instance.context)
-        : "";
-      if (css.trim()) {
-        instance.definitions.push(css);
+      if (!nativePlugin(instance.plugin)) {
+        continue;
+      }
+      for (const [name, css] of await resolveEach(instance.plugin, names, instance.context)) {
+        instance.definitions.set(name, css);
         changed = true;
       }
     }
@@ -566,8 +572,13 @@ export class PluginRuntime {
    */
   #pluginAnswer(key: string, instance: PluginInstance): RecordedAnswer {
     return {
-      name: `stillwind-plugin:${key.replaceAll("\0", "#")}#${this.#generation}#${instance.definitions.length}`,
-      content: [instance.css, ...instance.definitions].join("\n"),
+      name: `stillwind-plugin:${key.replaceAll("\0", "#")}#${this.#generation}#${instance.definitions.size}`,
+      content: [
+        instance.css,
+        ...[...instance.definitions]
+          .toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+          .map(([, css]) => css),
+      ].join("\n"),
       origin: instance.origin,
     };
   }
@@ -667,4 +678,30 @@ export class PluginRuntime {
     }
     return [...result];
   }
+}
+
+/**
+ * Passes each candidate to a plugin's {@link StillwindPlugin.resolve} on its own, which the
+ * contract allows, so that its CSS can be kept and joined per candidate.
+ *
+ * @param plugin - Native plugin with a `resolve` method.
+ * @param candidates - Candidates of the plugin's dynamic families.
+ * @param context - Options of the statement and host operations.
+ * @returns The CSS of each candidate that the plugin defined.
+ * @throws If the plugin fails.
+ */
+async function resolveEach(
+  plugin: StillwindPlugin,
+  candidates: readonly string[],
+  context: PluginContext,
+): Promise<Map<string, string>> {
+  const definitions = new Map<string, string>();
+  // In candidate order, so that a plugin sees the same calls however the requests arrived.
+  for (const candidate of candidates.toSorted()) {
+    const css = await plugin.resolve!([candidate], context);
+    if (css.trim()) {
+      definitions.set(candidate, css);
+    }
+  }
+  return definitions;
 }
