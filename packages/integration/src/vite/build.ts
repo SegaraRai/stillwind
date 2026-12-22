@@ -210,13 +210,16 @@ export function buildHooks(
        * @returns The emitted filename prefixed by the configured public base.
        */
       const href = (reference: string) => settings.publicBase + this.getFileName(reference);
+      // The analysis revision of a producer covers file numbers, which the compiler assigns in
+      // load order. Concurrent loading changes that order between builds of the same sources.
+      const producers = plan.producers.map(({ analysisRevision: _, ...producer }) => producer);
       const revision = createHash("sha256")
         .update(plan.designSystem)
         .update("\0")
         .update(plan.originalCss)
         .update(JSON.stringify(plan.banners))
         .update("\0")
-        .update(JSON.stringify(plan.producers))
+        .update(JSON.stringify(producers))
         .update("\0")
         .digest("hex");
       /**

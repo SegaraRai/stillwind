@@ -1,4 +1,4 @@
-import type { NativeStylesheetPart } from "@stillwind/native";
+import type { NativeStylesheetPart, NativeStylesheetProducer } from "@stillwind/native";
 import type { Rollup } from "vite";
 import { expect, test, vi } from "vite-plus/test";
 
@@ -53,6 +53,28 @@ test.each(["single", "split"] as const)(
   },
 );
 
+test("the manifest revision follows producer sources and ignores compiler analysis revisions", async () => {
+  /**
+   * Builds the fixture with one producer identity.
+   *
+   * @param sourceRevision - Content revision of the producer source.
+   * @param analysisRevision - Compiler revision, which depends on the order of loaded files.
+   * @returns The revision of the emitted manifest.
+   */
+  const revision = async (sourceRevision: string, analysisRevision: string) => {
+    const fixture = buildFixture("split", {
+      sourceRevision,
+      analysisRevision,
+    });
+    await fixture.renderStart();
+    return fixture.output()!.manifest!.revision;
+  };
+
+  const first = await revision("source", "loaded first");
+  expect(await revision("source", "loaded last")).toBe(first);
+  expect(await revision("edited", "loaded first")).not.toBe(first);
+});
+
 test("development rendering leaves build output and the document plan untouched", async () => {
   const fixture = buildFixture("single");
   fixture.project.settings.watching = true;
@@ -68,9 +90,13 @@ test("development rendering leaves build output and the document plan untouched"
  * Creates a completed graph with cached and lazy producers plus repeated stylesheet partitions.
  *
  * @param emission - Document asset mode exercised by the production hooks.
+ * @param identity - Artifact identity fields that the plan reports for its entry producer.
  * @returns Recording project and hook context, emitted assets, event order, and captured build output.
  */
-function buildFixture(emission: "single" | "split") {
+function buildFixture(
+  emission: "single" | "split",
+  identity: Partial<NativeStylesheetProducer> = {},
+) {
   const events: string[] = [];
   const inputs = new Map([
     [
@@ -124,6 +150,7 @@ function buildFixture(emission: "single" | "split") {
       producers: [
         {
           module: "entry",
+          ...identity,
         },
         {
           module: "lazy",
