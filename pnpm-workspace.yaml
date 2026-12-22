@@ -56,6 +56,9 @@ catalogs:
     typescript: ^6.0.3
 
 overrides:
+  # Parcel 2, which compiles Gatsby's own files, parses JSON with a "json" dialect that its grammar
+  # does not declare. @lezer/lr 1.4.14 rejects unknown dialects instead of ignoring them.
+  "@mischnic/json-sourcemap>@lezer/lr": 1.4.13
   # The browser loader and wasm-runtime plugins require the same emnapi API.
   "@rolldown/browser>@emnapi/core": 2.0.0-beta.6
   "@rolldown/browser>@emnapi/runtime": 2.0.0-beta.6
