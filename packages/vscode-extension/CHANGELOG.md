@@ -1,5 +1,16 @@
 # @stillwind/vscode-extension
 
+## 0.17.2
+
+### Patch Changes
+
+- Updated dependencies:
+  - @stillwind/analysis@0.17.2
+  - @stillwind/config@0.17.2
+  - @stillwind/host@0.17.2
+  - @stillwind/language-server@0.17.2
+  - @stillwind/native@0.17.2
+
 ## 0.17.1
 
 ### Patch Changes
