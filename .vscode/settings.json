@@ -2,6 +2,8 @@
   "editor.defaultFormatter": "oxc.oxc-vscode",
   "editor.formatOnSave": true,
   "editor.formatOnSaveMode": "file",
+  "js/ts.experimental.useTsgo": false,
+  "js/ts.tsdk.path": "node_modules\\typescript",
   "[markdown]": {
     "editor.defaultFormatter": "oxc.oxc-vscode"
   },
