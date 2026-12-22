@@ -218,6 +218,10 @@
   dir: packages/integration
   intents:
     - funny-lemons-remain
+"@stillwind/integration@0.17.3":
+  dir: packages/integration
+  intents:
+    - strong-geckos-return
 "@stillwind/integration@0.5.0":
   dir: packages/integration
   intents:
@@ -505,6 +509,10 @@ stillwind@0.17.2:
   dir: packages/core
   intents:
     - funny-lemons-remain
+stillwind@0.17.3:
+  dir: packages/core
+  intents:
+    - strong-geckos-return
 stillwind@0.2.0:
   dir: packages/core
   intents:

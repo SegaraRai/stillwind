@@ -1,5 +1,14 @@
 # @stillwind/host
 
+## 0.17.3
+
+### Patch Changes
+
+- Updated dependencies:
+  - @stillwind/config@0.17.3
+  - @stillwind/native@0.17.3
+  - @stillwind/projection@0.17.3
+
 ## 0.17.2
 
 ### Patch Changes
