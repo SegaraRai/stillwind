@@ -486,3 +486,80 @@ fn generated_syntax_reports_a_verified_original_range() {
     assert_eq!(scan.local_ir.style_calls, [] as [StyleCall; 0]);
     assert!(scan.type_probes.is_empty());
 }
+
+/// Projects an Astro client script as the converter does: the body becomes the body of an
+/// arrow function in the `script` element.
+fn projected_client_script(body: &str) -> SourceInput {
+    let opening = "<script>";
+    let wrapper = "{() => {";
+    let length = |text: &str| u32::try_from(text.encode_utf16().count()).unwrap();
+    let projection = SourceProjection::try_new(
+        Arc::new(
+            SourceFile::new(
+                FileId(2),
+                None,
+                None,
+                format!("{opening}{wrapper}{body}}}}}</script>;"),
+            )
+            .unwrap(),
+        ),
+        ScriptSyntax::new(ScriptLanguage::Tsx, ScriptModuleKind::Module),
+        ProjectionMap::Volar {
+            mappings: vec![VolarMapping {
+                source_offsets: vec![length(opening)],
+                generated_offsets: vec![length(opening) + length(wrapper)],
+                lengths: vec![length(body)],
+                generated_lengths: None,
+            }],
+        },
+        ConverterIdentity {
+            name: "@astrojs/astro2tsx".into(),
+            version: "0.1.6".into(),
+            options_fingerprint: "test".into(),
+        },
+        FileId(3),
+        Vec::new(),
+        Vec::new(),
+    )
+    .unwrap();
+    let original =
+        SourceFile::new(FileId(1), None, None, format!("{opening}{body}</script>")).unwrap();
+    let mut input = SourceInput::new(
+        ModuleId::from("Component.astro"),
+        PreparedSource::Projected(
+            ProjectedSource::try_new(
+                SourceDocument::new(Arc::new(original), SourceFormat::Astro, None),
+                projection,
+            )
+            .unwrap(),
+        ),
+    );
+    input.framework = Some(AdapterKind::Astro);
+    input
+}
+
+#[test]
+fn astro_client_scripts_accept_top_level_module_declarations() {
+    let scan = OxcSourceAnalyzer.scan_input(projected_client_script(
+        "import { style } from 'stillwind/astro'; export const props = style('flex');",
+    ));
+    assert_eq!(scan.diagnostics, [] as [CompileError; 0]);
+    assert_eq!(scan.local_ir.style_calls.len(), 1);
+}
+
+#[test]
+fn astro_client_scripts_reject_nested_module_declarations() {
+    let scan = OxcSourceAnalyzer.scan_input(projected_client_script(
+        "import 'a'; function load() { import 'b'; }",
+    ));
+    let error = &scan.diagnostics[0];
+    assert!(matches!(
+        error.diagnostic,
+        CompileDiagnostic::ProjectionSyntax { .. }
+    ));
+    let nested = u32::try_from(scan.source.text().rfind("import").unwrap()).unwrap();
+    assert_eq!(
+        error.labels[0].span,
+        Span::new(FileId(1), nested, nested + 6)
+    );
+}

@@ -135,11 +135,13 @@ TypeScript diagnostic suppression are outside these guarantees.
   gets an independent checker `.ts` buffer. TSX conversion uses the Rust/WASM
   `@astrojs/astro2tsx`, which leaves script elements empty. The projection
   inserts each client body into its empty element as `{() => {body}}` and maps
-  the body to the original script. In the main checker buffer, client bodies
-  become whitespace, preserving positions. Volar mappings and body equality
-  validate the original-script mappings. Write client-script generic arrows with
-  a TSX-distinguishable form such as `<T,>`. The projection copies `<T>`
-  unchanged into TSX, so Rust's projection validation rejects it.
+  the body to the original script. The Rust parser accepts `import` and `export`
+  declarations directly in such a body, because they are at the top level of the
+  original script. In the main checker buffer, client bodies become whitespace,
+  preserving positions. Volar mappings and body equality validate the original-script
+  mappings. Write client-script generic arrows with a TSX-distinguishable form
+  such as `<T,>`. The projection copies `<T>` unchanged into TSX, so Rust's
+  projection validation rejects it.
 
 ## Dependencies
 

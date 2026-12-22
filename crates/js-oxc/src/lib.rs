@@ -24,6 +24,8 @@
 //! - [`ast`] tags Oxc ranges with the identity of their analysis buffer and validates
 //!   the Unicode strings that extraction reads.
 //! - [`bindings`] recognizes imported macro symbols.
+//! - [`client_scripts`] accepts module declarations at the top level of Astro client
+//!   scripts.
 //! - [`contract`] validates macro argument expressions before folding.
 //! - [`declarations`] collects ref and stored-variant declarations before the main
 //!   visit.
@@ -71,6 +73,7 @@
 mod analyzer;
 mod ast;
 mod bindings;
+mod client_scripts;
 mod contract;
 mod declarations;
 mod demand;

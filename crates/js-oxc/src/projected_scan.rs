@@ -65,6 +65,7 @@ pub(crate) fn parse_projected(
         assets,
         syntax.language(),
         syntax.module_kind(),
+        Some(framework),
         original,
         &coordinates,
         lint,

@@ -10,6 +10,7 @@ use stillwind_ir::{AdapterKind, ScriptLanguage, ScriptModuleKind};
 use stillwind_source::{FileId, ProjectionError, ProjectionIndex, ProjectionMap, SourceFile, Span};
 
 use super::{NormalizedProjection, collect_plan, merge_omissions};
+use crate::client_scripts::ClientModuleDeclarations;
 use crate::entry::source_type;
 
 /// Creates a validated analysis view and generated checker correspondences.
@@ -49,7 +50,12 @@ pub fn normalize_projection<'a>(
         source_type(language, module_kind),
     )
     .parse();
-    if let Some(diagnostic) = parsed.diagnostics.first() {
+    let client_declarations = ClientModuleDeclarations::collect(&parsed.program, Some(framework));
+    if let Some(diagnostic) = parsed
+        .diagnostics
+        .iter()
+        .find(|diagnostic| !client_declarations.permits(diagnostic))
+    {
         let cause = CompileDiagnostic::ProjectionSyntax {
             detail: diagnostic.to_lean_str(),
         };

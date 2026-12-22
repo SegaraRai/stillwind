@@ -23,10 +23,11 @@ use oxc::span::SourceType;
 use stillwind_diagnostics::{
     CompileDiagnostic, CompileError, LintDirective, LintFinding, lint_directives_in_comments,
 };
-use stillwind_ir::{ModuleImports, ModuleIr, ScriptLanguage, ScriptModuleKind};
+use stillwind_ir::{AdapterKind, ModuleImports, ModuleIr, ScriptLanguage, ScriptModuleKind};
 use stillwind_semantic::{AssetMetadata, IdentityId, ModuleSummary, TypeFact};
 use stillwind_source::{ModuleId, SourceFile, Span};
 
+use crate::client_scripts::ClientModuleDeclarations;
 use crate::contract::validate;
 use crate::demand::collect as collect_demand;
 use crate::imports::collect as collect_imports;
@@ -102,6 +103,7 @@ pub(crate) fn parse_with_lint(
         assets,
         language,
         module_kind,
+        None,
         source,
         &Some,
         lint,
@@ -109,6 +111,9 @@ pub(crate) fn parse_with_lint(
 }
 
 /// Extracts an analysis buffer with original UTF-8 identity and checker coordinates.
+///
+/// `adapter` names the framework whose converter generated `source`, and is `None` for
+/// direct input.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn parse_with_coordinates(
     source: &SourceFile,
@@ -117,6 +122,7 @@ pub(crate) fn parse_with_coordinates(
     assets: &BTreeMap<IdentityId, AssetMetadata>,
     language: ScriptLanguage,
     module_kind: ScriptModuleKind,
+    adapter: Option<AdapterKind>,
     original: &SourceFile,
     coordinates: &dyn Fn(Span) -> Option<Span>,
     lint: bool,
@@ -124,10 +130,12 @@ pub(crate) fn parse_with_coordinates(
     let allocator = Allocator::default();
     let source_type = source_type(language, module_kind);
     let result = Parser::new(&allocator, source.text(), source_type).parse();
+    let client_declarations = ClientModuleDeclarations::collect(&result.program, adapter);
 
     let mut diagnostics: Vec<_> = result
         .diagnostics
         .into_iter()
+        .filter(|diagnostic| !client_declarations.permits(diagnostic))
         .map(|diagnostic| {
             let mut error =
                 CompileError::new(CompileDiagnostic::JavaScriptParse, source.full_span());
@@ -340,6 +348,7 @@ mod tests {
             &BTreeMap::new(),
             ScriptLanguage::Tsx,
             ScriptModuleKind::Unambiguous,
+            None,
             &source,
             &|_| None,
             true,
