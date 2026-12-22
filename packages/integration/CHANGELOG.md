@@ -1,5 +1,17 @@
 # @stillwind/integration
 
+## 0.17.3
+
+### Patch Changes
+
+- Vite builds of the same sources write the same revision to `stillwind-manifest.json` every time. With `emission: "split"`, the client chunks that load CSS contain this revision, so their content and file names also stay the same.
+
+- Updated dependencies:
+  - @stillwind/config@0.17.3
+  - @stillwind/host@0.17.3
+  - @stillwind/native@0.17.3
+  - stillwind@0.17.3
+
 ## 0.17.2
 
 ### Patch Changes

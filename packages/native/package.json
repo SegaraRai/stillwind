@@ -1,6 +1,6 @@
 {
   "name": "@stillwind/native",
-  "version": "0.17.2",
+  "version": "0.17.3",
   "description": "Node-API and WASM bindings for the Stillwind compiler",
   "keywords": [
     "stillwind"
