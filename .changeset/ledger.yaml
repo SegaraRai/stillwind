@@ -214,6 +214,10 @@
   intents:
     - strong-wolves-act
     - tidy-spiders-pull
+"@stillwind/integration@0.17.2":
+  dir: packages/integration
+  intents:
+    - funny-lemons-remain
 "@stillwind/integration@0.5.0":
   dir: packages/integration
   intents:
@@ -497,6 +501,10 @@ stillwind@0.17.1:
   dir: packages/core
   intents:
     - good-plums-deny
+stillwind@0.17.2:
+  dir: packages/core
+  intents:
+    - funny-lemons-remain
 stillwind@0.2.0:
   dir: packages/core
   intents:

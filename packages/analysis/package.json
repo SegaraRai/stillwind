@@ -1,6 +1,6 @@
 {
   "name": "@stillwind/analysis",
-  "version": "0.17.1",
+  "version": "0.17.2",
   "description": "Analysis services for the Stillwind CLI, language server, and editors",
   "keywords": [
     "stillwind"

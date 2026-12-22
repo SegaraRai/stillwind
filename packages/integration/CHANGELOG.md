@@ -1,5 +1,17 @@
 # @stillwind/integration
 
+## 0.17.2
+
+### Patch Changes
+
+- Builds emit the theme values that plugins define on demand, such as Iconify icon images, in one order whichever modules ask for them first, so the same sources build the same CSS and asset hashes every time.
+
+- Updated dependencies:
+  - @stillwind/config@0.17.2
+  - @stillwind/host@0.17.2
+  - @stillwind/native@0.17.2
+  - stillwind@0.17.2
+
 ## 0.17.1
 
 ### Patch Changes
