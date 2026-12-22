@@ -41,7 +41,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: voidzero-dev/setup-vp@v1.22.0
+      - uses: voidzero-dev/setup-vp@v1.23.1
         with:
           cache: false
           run-install: false
@@ -96,7 +96,7 @@ jobs:
         run: |
           : "${PUBLIC_WEBSITE_URL:?Set SITES_PREVIEW_WEBSITE_URL}"
           : "${PUBLIC_PLAYGROUND_URL:?Set SITES_PREVIEW_PLAYGROUND_URL}"
-      - uses: voidzero-dev/setup-vp@v1.22.0
+      - uses: voidzero-dev/setup-vp@v1.23.1
         with:
           cache: false
       - name: Set up Rust
@@ -226,7 +226,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: voidzero-dev/setup-vp@v1.22.0
+      - uses: voidzero-dev/setup-vp@v1.23.1
         with:
           cache: false
           run-install: false
@@ -262,7 +262,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: voidzero-dev/setup-vp@v1.22.0
+      - uses: voidzero-dev/setup-vp@v1.23.1
         with:
           cache: false
           run-install: false
@@ -304,7 +304,7 @@ jobs:
             echo 'This run is obsolete because the branch has a newer commit. It cannot become the successful deployment baseline.' >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
-      - uses: voidzero-dev/setup-vp@v1.22.0
+      - uses: voidzero-dev/setup-vp@v1.23.1
         if: steps.head.outputs.current == 'true'
         with:
           cache: false

@@ -34,7 +34,7 @@ lightningcss = { version = "1.0.0-alpha.72", default-features = false, features 
 napi = { version = "3.17.0", default-features = false, features = ["napi8", "dyn-symbols"] }
 napi-build = "2.6.0"
 napi-derive = "3.8.0"
-oxc = { version = "0.163.0", features = ["ast_visit", "semantic"] }
+oxc = { version = "0.164.0", features = ["ast_visit", "semantic"] }
 oxc_resolver = "11.25.0"
 oxc_sourcemap = "11.0.0"
 parcel_sourcemap = { version = "2.1.2", features = ["json"] }

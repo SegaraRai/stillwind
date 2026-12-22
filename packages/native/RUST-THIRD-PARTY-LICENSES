@@ -309,7 +309,7 @@ allocator-api2 0.2.21 (MIT OR Apache-2.0) https://github.com/zakarumych/allocato
 constant_time_eq 0.6.2 (CC0-1.0 OR MIT-0 OR Apache-2.0) https://codeberg.org/cesarb/constant_time_eq
 dtoa 1.0.11 (MIT OR Apache-2.0) https://github.com/dtolnay/dtoa
 itoa 1.0.19 (MIT OR Apache-2.0) https://github.com/dtolnay/itoa
-libc 0.2.191 (MIT OR Apache-2.0) https://github.com/rust-lang/libc
+libc 0.2.192 (MIT OR Apache-2.0) https://github.com/rust-lang/libc
 rustc-hash 2.1.5 (Apache-2.0 OR MIT) https://github.com/rust-lang/rustc-hash
 serde 1.0.230 (MIT OR Apache-2.0) https://github.com/serde-rs/serde
 serde_core 1.0.230 (MIT OR Apache-2.0) https://github.com/serde-rs/serde
@@ -3463,7 +3463,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-libc 0.2.191 (MIT OR Apache-2.0) https://github.com/rust-lang/libc
+libc 0.2.192 (MIT OR Apache-2.0) https://github.com/rust-lang/libc
 ================================================================================
 
 Copyright (c) The Rust Project Developers
@@ -4314,20 +4314,20 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-oxc 0.163.0 (MIT) https://github.com/oxc-project/oxc
-oxc_allocator 0.163.0 (MIT) https://github.com/oxc-project/oxc
-oxc_ast 0.163.0 (MIT) https://github.com/oxc-project/oxc
-oxc_ast_visit 0.163.0 (MIT) https://github.com/oxc-project/oxc
-oxc_data_structures 0.163.0 (MIT) https://github.com/oxc-project/oxc
-oxc_diagnostics 0.163.0 (MIT) https://github.com/oxc-project/oxc
-oxc_ecmascript 0.163.0 (MIT) https://github.com/oxc-project/oxc
-oxc_estree 0.163.0 (MIT) https://github.com/oxc-project/oxc
-oxc_parser 0.163.0 (MIT) https://github.com/oxc-project/oxc
-oxc_regular_expression 0.163.0 (MIT) https://github.com/oxc-project/oxc
-oxc_semantic 0.163.0 (MIT) https://github.com/oxc-project/oxc
-oxc_span 0.163.0 (MIT) https://github.com/oxc-project/oxc
-oxc_str 0.163.0 (MIT) https://github.com/oxc-project/oxc
-oxc_syntax 0.163.0 (MIT) https://github.com/oxc-project/oxc
+oxc 0.164.0 (MIT) https://github.com/oxc-project/oxc
+oxc_allocator 0.164.0 (MIT) https://github.com/oxc-project/oxc
+oxc_ast 0.164.0 (MIT) https://github.com/oxc-project/oxc
+oxc_ast_visit 0.164.0 (MIT) https://github.com/oxc-project/oxc
+oxc_data_structures 0.164.0 (MIT) https://github.com/oxc-project/oxc
+oxc_diagnostics 0.164.0 (MIT) https://github.com/oxc-project/oxc
+oxc_ecmascript 0.164.0 (MIT) https://github.com/oxc-project/oxc
+oxc_estree 0.164.0 (MIT) https://github.com/oxc-project/oxc
+oxc_parser 0.164.0 (MIT) https://github.com/oxc-project/oxc
+oxc_regular_expression 0.164.0 (MIT) https://github.com/oxc-project/oxc
+oxc_semantic 0.164.0 (MIT) https://github.com/oxc-project/oxc
+oxc_span 0.164.0 (MIT) https://github.com/oxc-project/oxc
+oxc_str 0.164.0 (MIT) https://github.com/oxc-project/oxc
+oxc_syntax 0.164.0 (MIT) https://github.com/oxc-project/oxc
 ================================================================================
 
 MIT License
