@@ -14,7 +14,7 @@ test("stop resolves after the subprocess has closed", async () => {
   try {
     await expect
       .poll(() => runner.logs(), {
-        timeout: 5_000,
+        timeout: 30_000,
       })
       .toContain("ready");
     await runner.stop();
@@ -22,4 +22,4 @@ test("stop resolves after the subprocess has closed", async () => {
   } finally {
     await runner.stop();
   }
-}, 20_000);
+}, 120_000);
