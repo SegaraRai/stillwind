@@ -65,8 +65,7 @@ test("diagnostics, queries and builds share CSS across source edits and reload o
     expect((await workspace.compile(uri, workspace.revision)).css).toContain("color:red");
     await workspace.query(uri, { kind: "sort" });
     expect(loads).toBe(1);
-    expect(calls).toHaveLength(1);
-    expect(calls[0].toSorted()).toEqual(["demo-blue", "demo-red"]);
+    expect(calls).toStrictEqual([["demo-blue"], ["demo-red"]]);
     workspace.update(uri, code.replace("value", "updated"), 1);
     expect((await workspace.analyze(uri))[0].result.status).toBe("complete");
     expect((await workspace.compile(uri, workspace.revision)).css).toContain("color:red");
