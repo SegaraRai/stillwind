@@ -135,6 +135,15 @@ fn applied_marker_classes_are_reported_as_marker_uses() {
 }
 
 #[test]
+fn css_mixin_applications_are_not_candidates() {
+    assert_eq!(default_findings(".x { @apply --card; }"), []);
+    assert_eq!(
+        default_findings(".x { @apply --card flex; }"),
+        [finding(LintKind::UnknownUtility, "--card")]
+    );
+}
+
+#[test]
 fn utility_bodies_are_checked_and_other_definitions_are_not() {
     assert_eq!(
         default_findings(

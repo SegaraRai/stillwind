@@ -83,6 +83,10 @@ mod tests {
             ),
             []
         );
+        assert_eq!(
+            findings("@utility p-4 { padding: 3px !important; }", &tailwind),
+            []
+        );
     }
 
     #[test]

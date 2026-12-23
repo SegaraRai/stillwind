@@ -173,27 +173,63 @@ fn resolve_body(
     }
     ACTIVE.with_borrow_mut(|active| active.push(custom.name.clone()));
     let application = resolve_definition_body(body, custom.scope, &|prelude| {
-        split_top_level(prelude, |token| matches!(token, Token::Comma))
-            .into_iter()
-            .map(|sequence| {
-                // The candidate grammar requires a utility after the variants.
-                let candidate =
-                    parse_candidate(&format_args!("{}:utility", sequence.trim()).to_lean_string())?;
-                let mut applications = candidate
-                    .variants
-                    .iter()
-                    .map(|variant| resolve_variant(variant, theme).ok())
-                    .collect::<Option<Vec<_>>>()?;
-                match applications.len() {
-                    0 => None,
-                    1 => applications.pop(),
-                    _ => Some(VariantApplication::Sequence(applications)),
-                }
-            })
-            .collect()
+        let mut applications = Vec::new();
+        for sequence in split_top_level(prelude, |token| matches!(token, Token::Comma)) {
+            applications.extend(resolve_sequence(sequence.trim(), theme)?);
+        }
+        Some(applications)
     });
     ACTIVE.with_borrow_mut(Vec::pop);
     application
+}
+
+/// Resolves the variant sequence of a nested `@variant`, such as `md:hover`, to one
+/// application for each combination of the sequences in its alternatives variants, such
+/// as `or(hover,focus)`.
+///
+/// Returns `None` for malformed text, for a variant that does not resolve, and for more
+/// than 32 combinations, which is also the limit for candidates.
+fn resolve_sequence(sequence: &str, theme: &ThemeIndex) -> Option<Vec<VariantApplication>> {
+    const MAX_COMBINATIONS: usize = 32;
+
+    // The candidate grammar requires a utility after the variants.
+    let candidate = parse_candidate(&format_args!("{sequence}:utility").to_lean_string())?;
+    let mut paths = vec![Vec::new()];
+    for variant in &candidate.variants {
+        let alternatives = match variant_alternatives(&variant.raw, theme) {
+            Some(list) => {
+                let mut alternatives = Vec::new();
+                for sequence in split_top_level(list, |token| matches!(token, Token::Comma)) {
+                    let sequence = sequence.trim();
+                    let sequence = sequence.strip_suffix(':').unwrap_or(sequence);
+                    alternatives.extend(resolve_sequence(sequence, theme)?);
+                }
+                alternatives
+            }
+            None => vec![resolve_variant(variant, theme).ok()?],
+        };
+        if paths.len() * alternatives.len() > MAX_COMBINATIONS {
+            return None;
+        }
+        paths = paths
+            .iter()
+            .flat_map(|path: &Vec<VariantApplication>| {
+                alternatives.iter().map(move |application| {
+                    let mut path = path.clone();
+                    path.push(application.clone());
+                    path
+                })
+            })
+            .collect();
+    }
+    paths
+        .into_iter()
+        .map(|mut path| match path.len() {
+            0 => None,
+            1 => path.pop(),
+            _ => Some(VariantApplication::Sequence(path)),
+        })
+        .collect()
 }
 
 /// Explains why an untyped definition rejects its capture.

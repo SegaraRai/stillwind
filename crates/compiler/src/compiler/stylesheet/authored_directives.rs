@@ -218,7 +218,9 @@ fn expand_applications(
     Ok(output)
 }
 
-/// Returns candidate ranges for an apply statement, preserving the CSS source spelling.
+/// Returns the candidate ranges of an `@apply` statement that applies utilities. Returns
+/// `None` for another node and for a statement with one name that starts with `--`, such
+/// as `@apply --card;`, which applies a CSS mixin that browsers resolve.
 pub(crate) fn apply_candidates(css: &str, node: &CssNode) -> Option<Vec<Range<usize>>> {
     let CssNodeKind::AtRule {
         name,
@@ -231,18 +233,15 @@ pub(crate) fn apply_candidates(css: &str, node: &CssNode) -> Option<Vec<Range<us
     if name != "apply" {
         return None;
     }
-    Some(
-        whitespace_separated_ranges(&css[prelude.clone()])
-            .into_iter()
-            .map(|range| prelude.start + range.start..prelude.start + range.end)
-            .collect(),
-    )
-}
-
-/// Whether an `@apply` statement applies a CSS mixin such as `--card`, which browsers
-/// resolve. Such a statement has one name that starts with `--`.
-fn is_mixin_application(css: &str, candidates: &[Range<usize>]) -> bool {
-    matches!(candidates, [name] if css[name.clone()].starts_with("--"))
+    let candidates = whitespace_separated_ranges(&css[prelude.clone()])
+        .into_iter()
+        .map(|range| prelude.start + range.start..prelude.start + range.end)
+        .collect::<Vec<_>>();
+    let mixin = matches!(
+        candidates.as_slice(),
+        [name] if css[name.clone()].starts_with("--")
+    );
+    (!mixin).then_some(candidates)
 }
 
 /// Appends the range and candidate ranges of every `@apply` statement in `nodes` that
@@ -253,9 +252,7 @@ fn collect_applications(
     applications: &mut Vec<(Range<usize>, Vec<Range<usize>>)>,
 ) {
     for node in nodes {
-        if let Some(candidates) = apply_candidates(css, node)
-            && !is_mixin_application(css, &candidates)
-        {
+        if let Some(candidates) = apply_candidates(css, node) {
             applications.push((node.range.clone(), candidates));
         }
         collect_applications(css, node.children(), applications);

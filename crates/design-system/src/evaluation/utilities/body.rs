@@ -262,8 +262,8 @@ impl PreparedUtilityBody {
     /// tokens of `theme`.
     ///
     /// Returns `Ok(None)` for a body that defines no utility: a variant body with
-    /// `@slot`, a body with a malformed theme reference, or a body whose rules cannot be
-    /// split.
+    /// `@slot`, a body with a malformed theme reference, a body whose last `--value()`
+    /// stands in a declaration that has no value, or a body whose rules cannot be split.
     ///
     /// # Errors
     ///
@@ -277,6 +277,10 @@ impl PreparedUtilityBody {
         }
         let (text, required_properties) = take_property_requirements(text)?;
         let text = match theme.lower_css_functions(&text) {
+            // Without a `--value()`, the body would accept every value of a candidate.
+            Ok(Some(lowered)) if text.contains("--value(") && !lowered.contains("--value(") => {
+                return Ok(None);
+            }
             Ok(lowered) => lowered.unwrap_or(text),
             Err(_) => return Ok(None),
         };

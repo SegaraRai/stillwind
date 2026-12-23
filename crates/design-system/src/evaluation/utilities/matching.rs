@@ -19,7 +19,9 @@ use std::collections::HashSet;
 use cssparser::Token;
 use lean_string::{LeanStr, LeanString, ToLeanStr, ToLeanString};
 
-use stillwind_css::{ValueType, declaration_ranges, parse_structure, split_top_level};
+use stillwind_css::{
+    ValueType, declaration_ranges, is_important, parse_structure, split_top_level,
+};
 use stillwind_syntax::{
     Utility, Value, decode_arbitrary_value, parse_candidate, utility_registration_key,
 };
@@ -461,9 +463,9 @@ pub struct OverriddenUtility {
 /// definition overrides, in the cascade order of [`resolve_ordered_layers`].
 ///
 /// `name` is a decoded definition name without `*`. Only declarations for the utility's
-/// own selector are compared. Returns `None` when no definition resolves, when no
-/// functional definition comes after the last exact one, and when the definitions set
-/// different properties.
+/// own selector are compared, and an `!important` declaration is overridden only by
+/// another one. Returns `None` when no definition resolves, when no functional definition
+/// comes after the last exact one, and when the definitions set different properties.
 #[must_use]
 pub fn overridden_utility(name: &str, theme: &ThemeIndex) -> Option<OverriddenUtility> {
     let candidate = parse_candidate(name)?;
@@ -484,11 +486,19 @@ pub fn overridden_utility(name: &str, theme: &ThemeIndex) -> Option<OverriddenUt
     .ok()?;
     let last = layers.iter().rposition(|layer| layer.exact)?;
     let exact = &layers[last].resolution;
+    let written = declaration_property_names(&exact.declaration);
+    let important = important_property_names(&exact.declaration);
     let mut properties = layers[last + 1..]
         .iter()
         .filter(|layer| layer.resolution.selector == exact.selector)
-        .flat_map(|layer| declaration_property_names(&layer.resolution.declaration))
-        .filter(|property| declaration_property_names(&exact.declaration).contains(property))
+        .flat_map(|layer| {
+            let declaration = &layer.resolution.declaration;
+            let mut names = declaration_property_names(declaration);
+            let wins = important_property_names(declaration);
+            names.retain(|name| !important.contains(name) || wins.contains(name));
+            names
+        })
+        .filter(|property| written.contains(property))
         .map(LeanStr::from)
         .collect::<Vec<_>>();
     properties.sort();
@@ -666,10 +676,13 @@ fn resolve_fraction_token(
         return Ok(None);
     }
     let name = format_args!("{lookup}/{modifier}").to_lean_string();
+    // An undefinition can name the fraction, as `@stillwind-undef-utility w-1\/2;` does.
+    let excluded = name.to_lean_str();
     let mut definitions = theme.registry().matching_utilities(lookup);
     definitions.retain(|definition| {
-        named_capture_source(definition, &name, theme)
-            .is_some_and(|source| source.starts_with("--") && !source.ends_with(')'))
+        !definition.excluded.contains(&excluded)
+            && named_capture_source(definition, &name, theme)
+                .is_some_and(|source| source.starts_with("--") && !source.ends_with(')'))
     });
     resolve_css_utility_branches(definitions.into_iter(), &name, None, theme, arbitrary_check)
 }
@@ -1203,9 +1216,22 @@ fn merge_nested_rules(primary: &mut Vec<NestedUtilityRule>, secondary: Vec<Neste
 
 /// The property names declared by a declaration list.
 fn declaration_property_names(declaration: &str) -> HashSet<&str> {
+    property_names(declaration, |_| true)
+}
+
+/// Returns the names of the properties that `declaration`, a declaration list, sets with
+/// `!important`.
+fn important_property_names(declaration: &str) -> HashSet<&str> {
+    property_names(declaration, is_important)
+}
+
+/// Returns the property names of the declarations in the list `declaration` that
+/// `accepts` selects.
+fn property_names(declaration: &str, accepts: impl Fn(&str) -> bool) -> HashSet<&str> {
     declaration_ranges(declaration)
         .into_iter()
         .map(|range| &declaration[range])
+        .filter(|declaration| accepts(declaration))
         .filter_map(|declaration| declaration.split_once(':'))
         .map(|(property, _)| property.trim())
         .collect()

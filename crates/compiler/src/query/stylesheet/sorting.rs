@@ -321,7 +321,10 @@ impl Planner<'_> {
                 CssNodeKind::AtRule {
                     name, block: None, ..
                 } if name == "apply" => {
-                    let candidates = apply_candidates(self.css, node).unwrap_or_default();
+                    // The declarations of a CSS mixin are unknown.
+                    let Some(candidates) = apply_candidates(self.css, node) else {
+                        return Ok(None);
+                    };
                     for range in candidates {
                         let Some(css) = self.query.preview_candidate(
                             &self.css[range.clone()],

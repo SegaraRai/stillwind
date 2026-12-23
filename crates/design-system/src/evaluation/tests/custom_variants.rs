@@ -13,6 +13,25 @@ use crate::evaluation::stillwind::COMPAT_COLOR_SUPPORT;
 use crate::test_support::parse_fixture_theme;
 
 #[test]
+fn nested_variants_expand_alternatives() {
+    let source = SourceFile::new(
+        FileId(1),
+        None,
+        None,
+        "@import 'stillwind';\
+         @custom-variant a { @variant or(focus,active:disabled) { @slot; } }\
+         @custom-variant b { @variant focus, active:disabled { @slot; } }",
+    )
+    .unwrap();
+    let theme = parse_fixture_theme(&source).unwrap();
+    let resolve = |name: &str| {
+        let candidate = parse_candidate(&format!("{name}:flex")).unwrap();
+        resolve_variant(&candidate.variants[0], &theme).unwrap()
+    };
+    assert_eq!(resolve("a"), resolve("b"));
+}
+
+#[test]
 fn scoped_variants_retain_boundaries_and_reject_selector_only_composition() {
     let source = SourceFile::new(FileId(1), None, None,
         "@import 'stillwind';@custom-variant scoped{@scope (.card){@slot;}}@custom-variant bound{@scope (&){@slot;}}"

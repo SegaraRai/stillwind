@@ -78,6 +78,25 @@ fn an_exact_definition_adds_to_the_functional_definitions_of_its_candidate() {
 }
 
 #[test]
+fn a_default_value_keeps_the_position_of_its_definition() {
+    let theme = project("@utility tabs-* { tab-size: --value(integer, --default(4)); }");
+    let bare = resolve_utility("tabs", &theme).unwrap();
+    let valued = resolve_utility("tabs-4", &theme).unwrap();
+    assert_css_eq!(bare.declaration, "tab-size: 4;");
+    assert_eq!(bare.order, valued.order);
+}
+
+#[test]
+fn a_value_without_a_scale_token_does_not_accept_other_values() {
+    let css = "@utility foo-* { color: red; margin: --spacing(--value(integer)); }";
+    assert!(resolve_utility("foo-3", &project(css)).is_some());
+    let theme = project(&format!("@theme {{ --spacing: initial; }} {css}"));
+    for candidate in ["foo-3", "foo-nonsense"] {
+        assert!(resolve_utility(candidate, &theme).is_none(), "{candidate}");
+    }
+}
+
+#[test]
 fn an_escaped_definition_name_consumes_the_modifier() {
     let theme = project(r"@utility tab-1\/2 { tab-size: 2; }");
     assert_css_eq!(
@@ -105,6 +124,14 @@ fn an_undefinition_of_one_name_excludes_it_from_wildcard_definitions() {
     for kept in ["shadow-md/50", "w-1/3", "w-1", "tab-8"] {
         assert!(resolve_utility(kept, &theme).is_some(), "{kept}");
     }
+    let theme = project(
+        r"@theme { --spacing-1\/2: 9px; --spacing-1\/3: 6px; } @stillwind-undef-utility w-1\/2;",
+    );
+    assert!(resolve_utility("w-1/2", &theme).is_none());
+    assert_css_eq!(
+        resolve_utility("w-1/3", &theme).unwrap().declaration,
+        r"width: var(--spacing-1\/3);"
+    );
     let theme = project("@stillwind-undef-utility m-4;");
     assert!(resolve_utility("m-4", &theme).is_none());
     assert!(resolve_utility("-m-4", &theme).is_some());

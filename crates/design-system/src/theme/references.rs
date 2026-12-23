@@ -274,8 +274,16 @@ fn resolve_references<'a>(
                 {
                     // The value of the token is not part of the input, so an invalid
                     // reference in it has no offset to report.
-                    resolve_references(&token_value.value.value, context, token, depth + 1, 0)
-                        .unwrap_or_default()
+                    let value =
+                        resolve_references(&token_value.value.value, context, token, depth + 1, 0)
+                            .unwrap_or_default();
+                    if context == ReferenceContext::Condition {
+                        // The value of an alias such as `--theme(--breakpoint-md)` already
+                        // is a `var()` reference, which a condition cannot contain.
+                        value.map(|value| follow_token_references(&value, token))
+                    } else {
+                        value
+                    }
                 } else {
                     Some(token_value.reference_text().into())
                 };
@@ -304,6 +312,32 @@ fn resolve_references<'a>(
     }
     output.push_str(&value[cursor..]);
     Ok(Some(output))
+}
+
+/// Replaces each `var()` reference to a token in `value` with the value of that token.
+/// References to other custom properties remain. Returns `value` unchanged when more than
+/// 32 replacements are necessary, as for tokens that refer to themselves.
+pub(super) fn follow_token_references<'a>(
+    value: &str,
+    token: &impl Fn(&str) -> Option<&'a ThemeValue>,
+) -> LeanString {
+    let mut output = value.to_lean_string();
+    for _ in 0..32 {
+        let reference = find_css_functions(&output, &["var"], 0)
+            .into_iter()
+            .find_map(|call| {
+                let (name, _) = split_once_top_level(&output[call.arguments], |token| {
+                    matches!(token, Token::Comma)
+                });
+                let token = token(name.trim())?;
+                Some((call.start..call.end?, token.value.value.clone()))
+            });
+        let Some((range, replacement)) = reference else {
+            return output;
+        };
+        output.replace_range(range, &replacement);
+    }
+    value.to_lean_string()
 }
 
 /// Whether the arguments of `theme()` name a custom property, with or without quotes,

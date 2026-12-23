@@ -214,7 +214,9 @@ fn parse_theme_contents(
     skipped.dedup();
     theme.skipped = skipped;
     let mut plugin_positions = BTreeMap::<LeanStr, usize>::new();
+    let mut utility_names = BTreeSet::new();
     for (offset, utility) in parse_utility_definitions(source.text()) {
+        utility_names.insert(utility.name.clone());
         if in_plugin(offset) {
             plugin_positions
                 .entry(utility.name)
@@ -258,6 +260,18 @@ fn parse_theme_contents(
                 .get(name)
                 .copied()
                 .unwrap_or_else(|| position.saturating_add(theme.utility_position_base));
+        }
+    }
+    // A `--default()` value also defines the name without a value, such as `tabs` for
+    // `tabs-*`. No header contains that name, so it takes the position of the wildcard.
+    for name in utility_names {
+        if !theme.utility_positions.contains_key(&name)
+            && let Some(position) = theme
+                .utility_positions
+                .get(format_args!("{name}-*").to_lean_str().as_str())
+                .copied()
+        {
+            theme.utility_positions.insert(name, position);
         }
     }
 

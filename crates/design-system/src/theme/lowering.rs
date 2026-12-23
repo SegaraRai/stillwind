@@ -11,15 +11,14 @@ use std::sync::Arc;
 use cssparser::{ParseError, Parser, Token};
 use lean_string::{LeanStr, LeanString, ToLeanString};
 
-use stillwind_css::{
-    CssNode, CssNodeKind, find_css_functions, parse_structure, split_once_top_level,
-};
+use stillwind_css::{CssNode, CssNodeKind, parse_structure};
 use stillwind_source::AsciiCase;
 
 use super::declarations::{ThemeValue, ThemeValueRole};
 use super::index::ThemeIndex;
 use super::references::{
-    ReferenceContext, ThemeReferenceError, resolve_css_functions, resolve_theme_references,
+    ReferenceContext, ThemeReferenceError, follow_token_references, resolve_css_functions,
+    resolve_theme_references,
 };
 use super::tokens::TokenLookup;
 use crate::{ThemeNamespaces, ThemeValueMode};
@@ -445,23 +444,7 @@ impl ThemeIndex {
     /// themselves remain.
     #[must_use]
     pub fn condition_value(&self, token: &ThemeValue) -> LeanString {
-        let mut value = token.value.value.to_lean_string();
-        for _ in 0..32 {
-            let reference = find_css_functions(&value, &["var"], 0)
-                .into_iter()
-                .find_map(|call| {
-                    let (name, _) = split_once_top_level(&value[call.arguments], |token| {
-                        matches!(token, Token::Comma)
-                    });
-                    let token = self.token_property(name.trim())?;
-                    Some((call.start..call.end?, token.value.value.clone()))
-                });
-            let Some((range, replacement)) = reference else {
-                return value;
-            };
-            value.replace_range(range, &replacement);
-        }
-        token.value.value.to_lean_string()
+        follow_token_references(&token.value.value, &|name| self.token_property(name))
     }
 }
 
@@ -582,6 +565,13 @@ mod tests {
         assert_eq!(value("--breakpoint-a"), "var(--breakpoint-md)");
         assert_eq!(value("--gone"), "--theme(--nope, initial)");
         let condition = |name| theme.condition_value(theme.token_property(name).unwrap());
+        assert_eq!(
+            theme
+                .lower_css_functions("@media (width >= --theme(--breakpoint-a)) { .a{top:0} }")
+                .unwrap()
+                .as_deref(),
+            Some("@media (width >= 48rem) { .a{top:0} }")
+        );
         assert_eq!(condition("--breakpoint-b"), "calc(48rem + 1px)");
         assert_eq!(condition("--loop"), "var(--loop)");
     }

@@ -578,7 +578,8 @@ fn style_context(prelude: &str, context: &CascadeContext, index: usize) -> Casca
 }
 
 /// Whether a declaration, with or without its semicolon, ends with `!important`.
-fn is_important(declaration: &str) -> bool {
+#[must_use]
+pub fn is_important(declaration: &str) -> bool {
     let mut parser = Parser::new(declaration);
     let mut previous_bang = false;
     let mut important = false;

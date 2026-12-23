@@ -85,8 +85,8 @@ pub use declarations::{
     important_declarations, parse_declaration_list,
 };
 pub use emission::{
-    CascadeCopy, CascadeKey, CssRule, Declaration, StylesheetFragment, optimize_rules,
-    split_cascade, stylesheet_fragments, wrap_rule,
+    CascadeCopy, CascadeKey, CssRule, Declaration, StylesheetFragment, is_important,
+    optimize_rules, split_cascade, stylesheet_fragments, wrap_rule,
 };
 pub use format::{
     CssFormatError, PREVIEW_COMMENT_RULE, PREVIEW_SLOT, PREVIEW_SLOT_RULE, format_css,
