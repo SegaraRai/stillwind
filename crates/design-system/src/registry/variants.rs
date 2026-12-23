@@ -23,7 +23,7 @@ use lightningcss::traits::{Parse, ToCss};
 use lightningcss::values::ident::Ident;
 
 use stillwind_css::{
-    ValueType, extract_named_blocks, extract_named_statements, find_css_functions, split_top_level,
+    ValueType, extract_directives, extract_named_blocks, find_css_functions, split_top_level,
     strip_css_comments, whitespace_separated_ranges,
 };
 
@@ -87,6 +87,13 @@ pub struct CustomVariant {
     pub wildcard: Option<usize>,
     /// Selector shorthand from `@custom-variant name (selector)`.
     pub selector: LeanStr,
+    /// The rules with `@slot` that `selector` stands for: one rule with all selectors of
+    /// the list, and then one block for each at-rule prelude, as in Tailwind. Empty for
+    /// a definition with a body.
+    ///
+    /// The selectors are nested style rule selectors, so with [`VariantScope::Nested`] a
+    /// branch without `&` styles descendants: `(:hover)` applies `& :hover`.
+    pub shorthand_rules: LeanStr,
     /// Full `@variant` body. Empty for the `@custom-variant` selector shorthand.
     pub body: LeanStr,
     /// Byte offset of a `@stillwind-variant` directive in the parsed CSS. `None` for
@@ -306,6 +313,7 @@ pub fn parse_stillwind_variant_definitions(css: &str) -> Vec<CustomVariant> {
                 name: header.name,
                 wildcard: header.wildcard,
                 selector: (LeanString::new()).into(),
+                shorthand_rules: LeanStr::new(),
                 body: strip_css_comments(&body).trim().into(),
                 position: Some(offset),
                 sort: header.sort,
@@ -446,76 +454,113 @@ fn parse_stillwind_variant_header(header: &str) -> Option<ParsedStillwindVariant
 /// complete theme stylesheet, so tools can build a registry once and share it at
 /// runtime.
 ///
-/// Only blocks whose body contains `@slot` are treated as `@variant` definitions; a
-/// `@variant` block without a slot is ignored. Returns each definition with the byte
-/// offset of its directive in `css`, in offset order. Later definitions override
-/// earlier ones regardless of shorthand or block syntax, and repeated names are
-/// retained.
+/// A `@variant` block defines a variant when it contains `@slot` and stands outside
+/// every other variant definition. A `@variant` block inside a definition applies a
+/// variant to the slot, and a block without a slot applies one to its rules.
+///
+/// Returns each definition with the byte offset of its directive in `css`, in offset
+/// order. Later definitions override earlier ones regardless of shorthand or block
+/// syntax, and repeated names are retained.
 #[must_use]
 pub fn parse_variant_definitions(css: &str) -> Vec<(usize, CustomVariant)> {
-    let mut definitions = ["@custom-variant", "@variant"]
+    // A match hides the directives in its block, so `@stillwind-variant` is listed to
+    // skip the `@variant` blocks inside it.
+    const DIRECTIVES: [&str; 3] = ["@custom-variant", "@variant", "@stillwind-variant"];
+    extract_directives(css, &DIRECTIVES)
         .into_iter()
-        .flat_map(|directive| extract_named_statements(css, directive))
-        .filter_map(|(offset, header)| {
-            let split = header.find(char::is_whitespace)?;
-            let (name, wildcard) = parse_variant_name(&header[..split])?;
-            let (scope, selector) = split_custom_variant_scope(&header[split..])?;
-            let selector = selector.strip_prefix('(')?.strip_suffix(')')?;
-            Some((
-                offset,
-                name,
-                wildcard,
-                scope,
-                selector.to_lean_string(),
-                LeanString::new(),
-            ))
-        })
-        .collect::<Vec<_>>();
-    for directive in ["@custom-variant", "@variant"] {
-        definitions.extend(extract_named_blocks(css, directive).into_iter().filter_map(
-            |(offset, header, body)| {
-                if directive == "@variant" && !body.contains("@slot") {
+        .filter_map(|definition| {
+            let custom = match DIRECTIVES[definition.directive] {
+                "@custom-variant" => true,
+                "@variant" => false,
+                _ => return None,
+            };
+            let header = definition.header.as_str();
+            let split = header.find(char::is_whitespace);
+            let (name, rest) = header.split_at(split.unwrap_or(header.len()));
+            let (scope, selector, body) = if let Some(body) = definition.body {
+                let body = css[body].trim();
+                if !custom && !body.contains("@slot") {
                     return None;
                 }
-                let header = header.trim();
-                let split = header.find(char::is_whitespace).unwrap_or(header.len());
-                let (name, wildcard) = parse_variant_name(&header[..split])?;
-                let scope = if directive == "@custom-variant" {
-                    split_custom_variant_scope(&header[split..])?.0
+                let scope = if custom {
+                    split_custom_variant_scope(rest)?.0
                 } else {
                     VariantScope::Nested
                 };
-                Some((
-                    offset,
-                    name,
-                    wildcard,
-                    scope,
-                    LeanString::new(),
-                    body.into(),
-                ))
-            },
-        ));
-    }
-    definitions.sort_by_key(|definition| definition.0);
-    definitions
-        .into_iter()
-        .map(|(offset, name, wildcard, scope, selector, body)| {
-            (
-                offset,
+                (scope, "", body)
+            } else {
+                split?;
+                let (scope, selector) = split_custom_variant_scope(rest)?;
+                let selector = selector.strip_prefix('(')?.strip_suffix(')')?;
+                (scope, selector, "")
+            };
+            let (name, wildcard) = parse_variant_name(name)?;
+            Some((
+                definition.start,
                 CustomVariant {
                     name,
                     wildcard,
-                    selector: (selector).into(),
-                    body: (body).into(),
+                    selector: selector.into(),
+                    shorthand_rules: shorthand_rules(selector).into(),
+                    body: body.into(),
                     position: None,
                     sort: None,
                     value_type: None,
                     modifier_type: None,
                     scope,
                 },
-            )
+            ))
         })
         .collect()
+}
+
+/// Returns the [rules](CustomVariant::shorthand_rules) for the list of selectors and
+/// at-rule preludes in a `@custom-variant name (...)` shorthand.
+///
+/// A comma inside a media query list also separates parts, as in `@media print,
+/// screen`. A part after `@media` that is a media query continues the list.
+pub(crate) fn shorthand_rules(list: &str) -> LeanString {
+    if list.is_empty() {
+        return LeanString::new();
+    }
+    let mut selectors = Vec::new();
+    let mut at_rules = Vec::<LeanString>::new();
+    let mut in_media = false;
+    for part in split_top_level(list, |token| matches!(token, Token::Comma)) {
+        let part = part.trim();
+        if part.starts_with('@') {
+            in_media = part.starts_with("@media");
+            at_rules.push(part.into());
+        } else if in_media
+            && is_media_query(part)
+            && let Some(queries) = at_rules.last_mut()
+        {
+            queries.push_str(", ");
+            queries.push_str(part);
+        } else {
+            in_media = false;
+            selectors.push(part);
+        }
+    }
+    let selectors = (!selectors.is_empty()).then(|| selectors.join(", ").into());
+    let mut rules = LeanString::new();
+    for prelude in selectors.into_iter().chain(at_rules) {
+        rules.push_str(&prelude);
+        rules.push_str(" { @slot; }");
+    }
+    rules
+}
+
+/// Whether `text` is one media query, such as `screen` or `not (width > 1px)`.
+fn is_media_query(text: &str) -> bool {
+    // The rule completes the stylesheet that the CSS parser requires.
+    let stylesheet = format_args!("@media {text} {{}}").to_lean_string();
+    StyleSheet::parse(&stylesheet, ParserOptions::default()).is_ok_and(|stylesheet| {
+        matches!(
+            stylesheet.rules.0.as_slice(),
+            [CssRule::Media(rule)] if rule.query.media_queries.len() == 1
+        )
+    })
 }
 
 /// Splits the optional `scope(document)` marker from the text after a `@custom-variant`

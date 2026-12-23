@@ -97,6 +97,11 @@ pub enum VariantApplication {
     Scope(LeanStr),
     /// The starting-style at-rule, which the emitter applies around the rule.
     StartingStyle,
+    /// A cascade layer that wraps the utility without changing its selector.
+    Layer(
+        /// Layer name after `@layer`, or an empty string for an anonymous layer.
+        LeanStr,
+    ),
 }
 
 impl VariantApplication {
@@ -113,7 +118,11 @@ impl VariantApplication {
             | Self::SelectorRule { selector, .. }
             | Self::SelectorMedia { selector, .. }
             | Self::SelectorMediaRule { selector, .. } => selector_uses_subject(selector),
-            Self::Media(_) | Self::Container(_) | Self::Supports(_) | Self::StartingStyle => false,
+            Self::Media(_)
+            | Self::Container(_)
+            | Self::Supports(_)
+            | Self::StartingStyle
+            | Self::Layer(_) => false,
             Self::Scope(prelude) => {
                 parse_scope_prelude(prelude).is_some_and(stillwind_css::ScopePrelude::uses_subject)
             }
@@ -144,8 +153,8 @@ pub enum VariantObstacle {
     OtherElement,
     /// A selector does not refer to the styled element, such as `:root`.
     NoSubject,
-    /// A media, container, support, scope, or starting-style condition, which a selector
-    /// cannot contain.
+    /// A media, container, support, scope, or starting-style condition or a layer, which
+    /// a selector cannot contain.
     AtRule,
     /// The `@starting-style` rule, which has no negated form.
     StartingStyle,
@@ -228,7 +237,8 @@ pub fn document_scoped_selector(application: &VariantApplication) -> Option<&str
         | VariantApplication::Container(_)
         | VariantApplication::Supports(_)
         | VariantApplication::Scope(_)
-        | VariantApplication::StartingStyle => None,
+        | VariantApplication::StartingStyle
+        | VariantApplication::Layer(_) => None,
     }
 }
 
@@ -284,6 +294,7 @@ fn repeated_application_selector(application: &VariantApplication) -> Option<&st
         | VariantApplication::Media(_)
         | VariantApplication::Container(_)
         | VariantApplication::Supports(_)
-        | VariantApplication::StartingStyle => None,
+        | VariantApplication::StartingStyle
+        | VariantApplication::Layer(_) => None,
     }
 }

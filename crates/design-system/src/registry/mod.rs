@@ -46,6 +46,8 @@ pub use order::{ArbitraryPropertyOrder, parse_arbitrary_property_order};
 pub use utilities::{
     CustomUtility, DefinitionOrigin, UtilityRole, parse_stillwind_utility_definitions,
 };
+#[cfg(test)]
+pub(crate) use variants::shorthand_rules;
 pub use variants::{
     CustomVariant, StillwindVariantModifierType, StillwindVariantSort,
     StillwindVariantSortDirection, StillwindVariantValueType, VariantScope,

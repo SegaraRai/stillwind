@@ -46,8 +46,35 @@ export const link = style("theme-dark:text-white hocus:underline");
 
 </CompiledExample>
 
-The block form can also contain at-rules, such as `@media` or `@supports`,
-around `@slot`.
+The block form can also contain at-rules, such as `@media`, `@supports`, or
+`@layer`, around `@slot`. The short form accepts a list, such as
+`(&:hover, @media print)`, and the variant applies when one part matches.
+
+## Use breakpoints and other variants
+
+[`@variant`](/docs/at-rules/variant) inside the block form applies another variant
+to the slot. Use it to share a breakpoint of your theme:
+
+<CompiledExample>
+
+```css
+@custom-variant wide-hover {
+  @variant md:hover {
+    @slot;
+  }
+}
+```
+
+```tsx
+import { style } from "stillwind/react";
+
+export const link = style("wide-hover:underline");
+```
+
+</CompiledExample>
+
+A condition can also read the value of a token with `--theme()`:
+`@custom-variant wide (@media (width >= --theme(--breakpoint-md)));`.
 
 ## Selectors without &
 

@@ -501,6 +501,24 @@ test("dynamic variant ordering and explicit type hints follow v4 callback contra
   expect(query.previewVariant("2d:")).toContain("data-dimension");
 });
 
+test("variant conditions of a plugin read theme tokens", async () => {
+  const extension = plugin((api) => {
+    api.addVariant("wide", "@media (width >= theme(--breakpoint-md))");
+    api.addVariant("wide-hover", {
+      "@media (width >= --theme(--breakpoint-md))": {
+        "&:hover": "@slot",
+      },
+    });
+  });
+  const loaded = await graph(
+    `@theme { --breakpoint-md: 48rem; } @plugin "conditions"; @utility tone { color: red; } @stillwind-slot utilities;`,
+    extension,
+  );
+  const query = loaded.loader.editorQuery();
+  expect(query.previewCandidate("wide:tone")).toContain("@media (width >= 48rem)");
+  expect(query.previewCandidate("wide-hover:tone")).toMatch(/@media \(width >= 48rem\).*:hover/s);
+});
+
 test("Tailwind export forms and typed options preserve the native plugin contract", async () => {
   const options: unknown[] = [];
   const extension = plugin.withOptions((value) => {

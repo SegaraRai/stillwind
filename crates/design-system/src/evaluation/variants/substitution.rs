@@ -7,13 +7,16 @@
 //! definition's body, and conditions or declarations can only attach to applications
 //! that have a selector, because a bare condition has no place to carry them.
 
+use std::ops::Range;
 use std::sync::Arc;
 
-use cssparser::Token;
+use cssparser::{ParseError, Parser, Token};
 use lean_string::{LeanStr, LeanString, ToLeanStr, ToLeanString};
 
 use stillwind_css::{
-    find_css_functions, selector_is_element_condition, split_top_level, wrapped_subject_condition,
+    SelectorTarget, find_css_functions, instantiate_selector, selector_is_element_condition,
+    selector_list_branches, selector_repeats_subject, selector_target, split_top_level,
+    wrapped_subject_condition,
 };
 use stillwind_source::ReplaceText;
 
@@ -132,6 +135,7 @@ pub(in crate::evaluation) fn apply_nested_variant(
         | VariantApplication::Container(_)
         | VariantApplication::Supports(_)
         | VariantApplication::StartingStyle
+        | VariantApplication::Layer(_)
         | VariantApplication::Scope(_) => None,
     }
 }
@@ -178,6 +182,7 @@ pub(in crate::evaluation) fn nesting_obstacle(inner: &VariantApplication) -> Var
         | VariantApplication::Container(_)
         | VariantApplication::Supports(_)
         | VariantApplication::StartingStyle
+        | VariantApplication::Layer(_)
         | VariantApplication::Scope(_) => VariantObstacle::AtRule,
     }
 }
@@ -194,9 +199,10 @@ fn contains_scope(application: &VariantApplication) -> bool {
 
 /// Folds an inner selector into the definition body at its `:--value()` slot.
 ///
-/// Each selector of the list starts with `&`, or wraps a relationship ending in `&` in
-/// `:is()`. The leading `&` is removed; the wrapped subject becomes `*` so the fragment
-/// tests the element at the slot. The fragments of a list are joined in `:is()`, so that
+/// Each selector of the list starts with `&`, wraps a relationship ending in `&` in
+/// `:is()`, or has `&` at another position, as [`apply_enclosing_selector`] describes.
+/// The leading `&` is removed; the wrapped subject becomes `*` so the fragment tests the
+/// element at the slot. The fragments of a list are joined in `:is()`, so that
 /// every branch tests the element at the slot. A selector with a pseudo-element, such as
 /// `&::before`, returns `None` for every body, as in Tailwind. The package relationship
 /// variants place the slot inside `:is()`, `:where()`, or `:has()`, and those functions
@@ -214,7 +220,10 @@ fn apply_nested_selector(body: &str, selector: &str) -> Option<VariantApplicatio
                 None => wrapped_subject_condition(selector),
             }
         })
-        .collect::<Option<Vec<_>>>()?;
+        .collect::<Option<Vec<_>>>();
+    let Some(fragments) = fragments else {
+        return apply_enclosing_selector(body, selector);
+    };
     // `&:hover, &` matches the element itself, and `:is()` cannot take an empty branch.
     let fragment = match fragments.as_slice() {
         [fragment] => fragment.clone(),
@@ -222,6 +231,87 @@ fn apply_nested_selector(body: &str, selector: &str) -> Option<VariantApplicatio
         fragments => format_args!(":is({})", fragments.join(",")).to_lean_string(),
     };
     resolve_variant_body(&body.replace_text(":--value()", &fragment))
+}
+
+/// Folds an inner selector whose `&` does not come first, such as `.dark &`, into the
+/// definition body.
+///
+/// The compound before the `:--value()` slot, such as `:where(.group)`, takes the place
+/// of `&`, and the whole selector takes the place of the compound and the slot, as in
+/// Tailwind: `group-*` turns `.dark &` into `:is(.dark :where(.group) &)`. A slot without
+/// a compound, as in `:has()`, uses `*`. Returns `None` for a selector that does not
+/// select the styled element or that repeats `&`, and for a body without a slot.
+fn apply_enclosing_selector(body: &str, selector: &str) -> Option<VariantApplication> {
+    if selector_target(selector) != SelectorTarget::Attachment || selector_repeats_subject(selector)
+    {
+        return None;
+    }
+    let (element, slot) = slot_compound(&mut Parser::new(body))?;
+    let range = element.start..slot.end;
+    let element = match &body[element] {
+        "" => "*",
+        element => element,
+    };
+    let selector = instantiate_selector(selector, element);
+    let selector = if selector_list_branches(&selector).len() > 1 {
+        format_args!(":is({selector})").to_lean_string()
+    } else {
+        selector
+    };
+    let mut body = body.to_lean_string();
+    body.replace_range(range, &selector);
+    resolve_variant_body(&body)
+}
+
+/// Returns the range of the compound selector before the first `:--value()` slot that
+/// `parser` reads, and the range of the slot. The compound is empty when the slot stands
+/// at its start.
+fn slot_compound(parser: &mut Parser<'_>) -> Option<(Range<usize>, Range<usize>)> {
+    let mut compound = parser.position().byte_index();
+    let mut colon = None;
+    loop {
+        let start = parser.position().byte_index();
+        let token = parser
+            .next_including_whitespace_and_comments()
+            .ok()?
+            .clone();
+        let end = parser.position().byte_index();
+        match token {
+            Token::Function(name)
+                if name == "--value"
+                    && let Some(slot) = colon =>
+            {
+                parser
+                    .parse_nested_block(|inner| Ok::<_, ParseError<()>>(inner.is_exhausted()))
+                    .ok()?;
+                return Some((compound..slot, slot..parser.position().byte_index()));
+            }
+            Token::Function(_)
+            | Token::ParenthesisBlock
+            | Token::SquareBracketBlock
+            | Token::CurlyBracketBlock => {
+                let nested = parser
+                    .parse_nested_block(|inner| {
+                        let found = slot_compound(inner);
+                        while inner.next_including_whitespace_and_comments().is_ok() {}
+                        Ok::<_, ParseError<()>>(found)
+                    })
+                    .ok()?;
+                if nested.is_some() {
+                    return nested;
+                }
+                if matches!(token, Token::CurlyBracketBlock) {
+                    compound = parser.position().byte_index();
+                }
+            }
+            Token::WhiteSpace(_)
+            | Token::Comma
+            | Token::Semicolon
+            | Token::Delim('>' | '+' | '~') => compound = end,
+            _ => {}
+        }
+        colon = matches!(token, Token::Colon).then_some(start);
+    }
 }
 
 /// Folds a relative selector, such as `>img`, into the definition body.
@@ -436,7 +526,7 @@ pub(super) fn resolve_variant_value_with_source(
                     namespace.token(name, suffix, theme).map(|token| {
                         theme.record_token(&token.name.value);
                         (
-                            token.value.value.clone(),
+                            theme.condition_value(token).into(),
                             VariantValueSource::ThemeToken(token.name.value.clone()),
                         )
                     })
@@ -552,7 +642,11 @@ mod tests {
             ":is(.group &)::before",
             ":is(.other, .group &)",
         ] {
-            assert!(apply_nested_selector("&:has(:--value()) { @slot; }", selector).is_none());
+            assert_eq!(
+                apply_nested_selector("&:has(:--value()) { @slot; }", selector),
+                None,
+                "{selector}"
+            );
         }
     }
 

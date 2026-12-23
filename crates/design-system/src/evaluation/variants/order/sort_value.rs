@@ -12,6 +12,7 @@ use super::compare_variant_sequences;
 use super::position::{
     compound_inner_variant, stillwind_variant_for_order, variant_sort_namespace,
 };
+use crate::theme::ReferenceContext;
 use crate::{StillwindVariantSortDirection, ThemeIndex};
 
 /// Splits a numeric CSS value into its number and unit.
@@ -81,17 +82,21 @@ pub(super) fn variant_sort_value(variant: &Variant, theme: &ThemeIndex) -> Optio
         .strip_prefix('[')
         .and_then(|capture| capture.strip_suffix(']'))
     {
-        let arbitrary = decode_arbitrary_value(arbitrary);
+        let arbitrary = theme
+            .lower_value(
+                &decode_arbitrary_value(arbitrary),
+                ReferenceContext::Condition,
+            )
+            .ok()??;
         return namespace
             .types
             .iter()
             .any(|value_type| value_type.accepts(&arbitrary))
             .then_some(arbitrary);
     }
-    (theme
+    theme
         .token_in(&namespace.name, capture)
-        .map(|token| token.value.value.clone()))
-    .map(Into::into)
+        .map(|token| theme.condition_value(token))
 }
 
 /// Returns the text that breaks a tie between two variants of one ordering position.

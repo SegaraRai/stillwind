@@ -6,9 +6,9 @@ use stillwind_css::{selector_is_subject_condition, selector_is_valid, selector_u
 use stillwind_syntax::{Variant, VariantKind, decode_arbitrary_value};
 
 use super::super::application::VariantApplication;
-use super::super::body::{resolve_scoped_variant_body, resolve_variant_body};
+use super::super::body::resolve_variant_body;
 use super::{VariantFailure, VariantFailureReason, resolve_variant};
-use crate::{ThemeIndex, VariantScope};
+use crate::ThemeIndex;
 
 /// Resolves the decoded text of an arbitrary variant.
 ///
@@ -21,20 +21,24 @@ use crate::{ThemeIndex, VariantScope};
 /// selector as written selects it.
 ///
 /// Text that starts with `@` is an at-rule prelude and resolves like a body that wraps
-/// the slot in that at-rule; an at-rule that the body resolver does not accept fails
+/// the slot in that at-rule. Its theme functions become the values of the tokens of
+/// `theme`. An at-rule that the body resolver does not accept fails
 /// with [`VariantFailureReason::InvalidAtRule`]. A selector that contains `&` is kept
 /// as written. Text that is not a valid selector list, such as `color:` or `&:`, fails
 /// with [`VariantFailureReason::InvalidSelector`].
 ///
-/// A custom variant shorthand resolves differently, as a nested style rule; see
-/// [`shorthand_variant_application`].
+/// A custom variant shorthand resolves differently, as nested style rules; see
+/// [`CustomVariant::shorthand_rules`](crate::CustomVariant::shorthand_rules).
 ///
 /// [`document_scoped_selector`]: super::super::document_scoped_selector
 pub(super) fn arbitrary_variant_application(
     value: &str,
+    theme: &ThemeIndex,
 ) -> Result<VariantApplication, VariantFailureReason> {
     if value.starts_with('@') {
-        return resolve_variant_body(&format_args!("{value} {{ @slot; }}").to_lean_string())
+        let body = format_args!("{value} {{ @slot; }}").to_lean_string();
+        return lower_variant_body(body, theme)
+            .and_then(|body| resolve_variant_body(&body))
             .ok_or_else(|| VariantFailureReason::InvalidAtRule {
                 rule: value.to_lean_str(),
             });
@@ -58,21 +62,12 @@ pub(super) fn arbitrary_variant_application(
     })
 }
 
-/// Resolves the text of a `@custom-variant name (...)` shorthand of a definition with
-/// the declared `scope`.
-///
-/// The shorthand resolves like the body `<value> { @slot; }`. Text that starts with `@`
-/// is an at-rule prelude. Other text is a nested style rule selector, so with
-/// [`VariantScope::Nested`] a branch without `&` styles descendants, as in CSS Nesting
-/// and Tailwind: `(:hover)` applies `& :hover`.
-pub(super) fn shorthand_variant_application(
-    value: &str,
-    scope: VariantScope,
-) -> Option<VariantApplication> {
-    resolve_scoped_variant_body(
-        &format_args!("{value} {{ @slot; }}").to_lean_string(),
-        scope,
-    )
+/// Replaces the build-time functions of a variant body, as
+/// [`ThemeIndex::lower_css_functions`] does. Returns `None` for a malformed theme
+/// reference. A condition whose functions have no value is removed, so its body has no
+/// slot and the variant does not resolve.
+pub(super) fn lower_variant_body(body: LeanString, theme: &ThemeIndex) -> Option<LeanString> {
+    Some(theme.lower_css_functions(&body).ok()?.unwrap_or(body))
 }
 
 /// Decodes candidate whitespace while preserving CSS escapes used by selector parsing.
@@ -171,10 +166,14 @@ pub(in crate::evaluation) fn resolve_nested_variant(
 mod tests {
     use lean_string::ToLeanStr;
 
+    use super::super::super::body::resolve_definition_body;
     use super::*;
+    use crate::VariantScope;
+    use crate::registry::shorthand_rules;
 
     #[test]
     fn arbitrary_selectors_without_subject_keep_both_forms() {
+        let theme = ThemeIndex::default();
         for (value, expected) in [
             (":hover", "&:is(:hover)"),
             (":nth-child(3)", "&:is(:nth-child(3))"),
@@ -189,7 +188,7 @@ mod tests {
             (":hover, :root", ":hover, :root"),
         ] {
             assert_eq!(
-                arbitrary_variant_application(value).ok(),
+                arbitrary_variant_application(value, &theme).ok(),
                 Some(VariantApplication::BareSelector {
                     selector: expected.to_lean_str(),
                     top_level: value.to_lean_str(),
@@ -198,35 +197,40 @@ mod tests {
             );
         }
         assert_eq!(
-            arbitrary_variant_application("&:hover").ok(),
+            arbitrary_variant_application("&:hover", &theme).ok(),
             Some(VariantApplication::SelectorTemplate(
                 "&:hover".to_lean_str()
             ))
         );
         assert_eq!(
-            arbitrary_variant_application("@media print").ok(),
+            arbitrary_variant_application("@media print", &theme).ok(),
             Some(VariantApplication::Media("print".to_lean_str()))
         );
         for value in ["--x:", "color:", "color:red;", "&:", "&;", ":hover,"] {
-            assert_eq!(arbitrary_variant_application(value).ok(), None, "{value}");
             assert_eq!(
-                shorthand_variant_application(value, VariantScope::Nested),
+                arbitrary_variant_application(value, &theme).ok(),
                 None,
                 "{value}"
             );
+            assert_eq!(shorthand(value, VariantScope::Nested), None, "{value}");
         }
+    }
+
+    /// Resolves the text of a `@custom-variant` shorthand.
+    fn shorthand(value: &str, scope: VariantScope) -> Option<VariantApplication> {
+        resolve_definition_body(&shorthand_rules(value), scope, &|_| None)
     }
 
     #[test]
     fn shorthands_nest_selectors_unless_the_definition_has_document_scope() {
         assert_eq!(
-            shorthand_variant_application(":hover", VariantScope::Nested),
+            shorthand(":hover", VariantScope::Nested),
             Some(VariantApplication::SelectorTemplate(
                 "& :hover".to_lean_str()
             ))
         );
         assert_eq!(
-            shorthand_variant_application(":host", VariantScope::Document),
+            shorthand(":host", VariantScope::Document),
             Some(VariantApplication::BareSelector {
                 selector: ":host".to_lean_str(),
                 top_level: ":host".to_lean_str(),

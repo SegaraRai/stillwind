@@ -100,6 +100,9 @@ pub(super) enum VariantStep<'a> {
     Scope(&'a str),
     /// A CSS `@starting-style` wrapper with no prelude.
     StartingStyle,
+    /// The name of a cascade layer without `@layer`, which is empty for an anonymous
+    /// layer.
+    Layer(&'a str),
 }
 
 /// Expands alternatives and sequential compositions, preserving authored branch order.
@@ -166,6 +169,7 @@ pub(super) fn variant_paths(applications: &[VariantApplication]) -> Vec<Vec<Vari
                 VariantApplication::Scope(prelude) => VariantStep::Scope(prelude),
                 VariantApplication::Conditional(condition) => VariantStep::Conditional(condition),
                 VariantApplication::StartingStyle => VariantStep::StartingStyle,
+                VariantApplication::Layer(name) => VariantStep::Layer(name),
             };
             alternatives.push(vec![step]);
         }

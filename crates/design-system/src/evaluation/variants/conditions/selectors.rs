@@ -39,6 +39,7 @@ pub(super) fn is_filter(application: &VariantApplication) -> bool {
         VariantApplication::SelectorRule { .. }
         | VariantApplication::SelectorMediaRule { .. }
         | VariantApplication::StartingStyle
+        | VariantApplication::Layer(_)
         | VariantApplication::Scope(_) => false,
     }
 }
@@ -54,7 +55,8 @@ pub(super) fn moves_subject(application: &VariantApplication) -> bool {
         | VariantApplication::Container(_)
         | VariantApplication::Supports(_)
         | VariantApplication::Conditional(_)
-        | VariantApplication::StartingStyle => false,
+        | VariantApplication::StartingStyle
+        | VariantApplication::Layer(_) => false,
         VariantApplication::Scope(_) => true,
         VariantApplication::SelectorSuffix(suffix) => subject_compound_parts(suffix).is_none(),
         VariantApplication::SelectorTemplate(selector)

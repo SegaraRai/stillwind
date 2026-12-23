@@ -19,6 +19,10 @@ a style rule or the body of a [`@utility`](/docs/at-rules/utility). The variants
 apply to the element that the enclosing rule selects. Directly in a `@utility`
 body, that element is the one that uses the utility.
 
+Outside a style rule, `@variant` wraps the rules in its block:
+`@variant dark { :root { --surface: black; } }`. Use conditions such as `dark` or
+`md` there. A selector variant such as `hover` needs an enclosing rule.
+
 ## Example
 
 <CompiledExample>
@@ -55,7 +59,7 @@ in a style rule or a `@utility` body.
 
 ## Variant definitions
 
-At the top level of the stylesheet, a `@variant` block that contains
+Outside a style rule, a `@variant` block that contains
 [`@slot`](/docs/at-rules/slot) defines a variant, for compatibility with older
 Tailwind CSS stylesheets. Use [`@custom-variant`](/docs/at-rules/custom-variant)
 for new definitions.

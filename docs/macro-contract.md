@@ -471,6 +471,20 @@ do not produce `DocumentScopedSelector` findings. A definition with the
 `scope(document)` marker keeps its selectors as written; see
 [Variant targets](#variant-targets).
 
+The shorthand is a comma-separated list. An at-rule prelude in the list is a separate
+condition, and the selectors form one rule: `(&:hover, @media print)` applies in either
+case. A part after `@media` that is a media query continues the query list instead, so
+`(@media print, screen)` is one condition. Tailwind reads that `screen` as a selector.
+
+A block form can contain `@variant`, which wraps its slot in the variants of each listed
+sequence. It can name every variant, including one that a later statement defines. A
+definition whose nested variants lead back to itself does not resolve. A rule can contain
+a direct `@slot` beside nested rules with slots, and each slot adds an alternative.
+`@layer` can also wrap a slot.
+
+`group-*`, `peer-*`, `in-*`, and `has-*` accept a selector whose `&` does not come first.
+With `@custom-variant dark (.dark &)`, `group-dark` tests `.dark :where(.group)`.
+
 A custom variant can wrap its slot in `@scope`. A scope-start without `&` selects
 roots independently of the generated class, and the utility applies inside those
 roots up to the scope-end. When the start contains `&`, it binds to the current

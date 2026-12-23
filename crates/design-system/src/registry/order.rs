@@ -11,8 +11,7 @@ use std::collections::BTreeMap;
 use lean_string::LeanStr;
 
 use stillwind_css::{
-    decode_css_escapes, extract_named_blocks, extract_named_statements, extract_order_statements,
-    whitespace_separated_ranges,
+    decode_css_escapes, extract_directives, extract_order_statements, whitespace_separated_ranges,
 };
 
 use super::variants::parse_variant_name;
@@ -21,39 +20,34 @@ use super::variants::parse_variant_name;
 /// slot across redefinitions, including a redefinition after an undefinition of that
 /// name.
 ///
-/// Only definitions that can register a name reserve a slot: `@variant` blocks must
-/// carry an `@slot`, and `@custom-variant` also registers from its statement form. The
-/// name is the header's first CSS component, decoded as the definition parser of the
-/// directive decodes it.
+/// Only definitions that can register a name reserve a slot: a `@variant` block must
+/// contain `@slot` and stand outside every other variant definition, and a statement
+/// counts only for `@custom-variant`. The name is the header's first CSS component,
+/// decoded as the definition parser of the directive decodes it.
 pub(crate) fn registration_positions(css: &str, directives: &[&str]) -> BTreeMap<LeanStr, usize> {
     let mut positions = BTreeMap::<LeanStr, usize>::new();
-    for directive in directives {
-        let blocks = extract_named_blocks(css, directive)
-            .into_iter()
-            .filter(|(_, _, body)| *directive != "@variant" || body.contains("@slot"))
-            .map(|(offset, header, _)| (offset, header));
-        let statements = if *directive == "@custom-variant" {
-            extract_named_statements(css, directive)
-        } else {
-            Vec::new()
+    for definition in extract_directives(css, directives) {
+        let directive = directives[definition.directive];
+        let registers = match definition.body {
+            Some(body) => directive != "@variant" || css[body].contains("@slot"),
+            None => directive == "@custom-variant",
         };
-        for (offset, header) in blocks.chain(statements) {
-            let Some(range) = whitespace_separated_ranges(&header).into_iter().next() else {
-                continue;
-            };
-            let raw = &header[range];
-            let name = if directive.ends_with("utility") {
-                decode_css_escapes(raw)
-            } else {
-                parse_variant_name(raw).map(|(name, _)| name)
-            };
-            let Some(name) = name else {
-                continue;
-            };
-            positions
-                .entry(name)
-                .and_modify(|position| *position = (*position).min(offset))
-                .or_insert(offset);
+        if !registers {
+            continue;
+        }
+        let header = &definition.header;
+        let Some(range) = whitespace_separated_ranges(header).into_iter().next() else {
+            continue;
+        };
+        let raw = &header[range];
+        let name = if directive.ends_with("utility") {
+            decode_css_escapes(raw)
+        } else {
+            parse_variant_name(raw).map(|(name, _)| name)
+        };
+        if let Some(name) = name {
+            // The definitions are in source order, so the first one decides the position.
+            positions.entry(name).or_insert(definition.start);
         }
     }
     positions

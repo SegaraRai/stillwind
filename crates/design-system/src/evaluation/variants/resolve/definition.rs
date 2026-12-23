@@ -5,16 +5,19 @@
 //! support condition, or a runtime condition, and serializes its modifier through the
 //! declared modifier type.
 
-use cssparser::{Parser, Token};
-use lean_string::{LeanString, ToLeanStr, ToLeanString};
+use std::cell::RefCell;
 
+use cssparser::{Parser, Token};
+use lean_string::{LeanStr, LeanString, ToLeanStr, ToLeanString};
+
+use stillwind_css::split_top_level;
 use stillwind_source::ReplaceText;
-use stillwind_syntax::{CandidatePrefix, decode_arbitrary_value};
+use stillwind_syntax::{CandidatePrefix, decode_arbitrary_value, parse_candidate};
 
 use super::super::super::context::EvaluationContext;
 use super::super::super::stillwind::stillwind_variants;
 use super::super::application::VariantApplication;
-use super::super::body::{resolve_scoped_variant_body, resolve_variant_body};
+use super::super::body::{resolve_definition_body, resolve_variant_body};
 use super::super::negation::{negate, negation_obstacle};
 use super::super::order::variant_sort_namespace;
 use super::super::substitution::{
@@ -23,9 +26,9 @@ use super::super::substitution::{
     substitute_variant_capture,
 };
 use super::arbitrary::{
-    parse_nested_variant, relative_selector, resolve_nested_variant, shorthand_variant_application,
+    lower_variant_body, parse_nested_variant, relative_selector, resolve_nested_variant,
 };
-use super::{ConditionContext, VariantFailure, VariantFailureReason};
+use super::{ConditionContext, VariantFailure, VariantFailureReason, resolve_variant};
 use crate::{CustomVariant, RuntimeCondition, StillwindVariantValueType, ThemeIndex};
 
 /// Visits definitions in resolution order, including the registry's bare token form.
@@ -107,7 +110,7 @@ pub fn exact_variant_definition_resolves(custom: &CustomVariant, theme: &ThemeIn
 /// A typed definition delegates to [`resolve_typed_variant`]; otherwise the body is
 /// filled in and classified, falling back to the definition's shorthand when the body
 /// cannot produce an application. The shorthand resolves as
-/// [`shorthand_variant_application`] describes.
+/// [`CustomVariant::shorthand_rules`] describes.
 ///
 /// `value` is the concrete variant name, and `capture_offset` is the byte offset of
 /// `capture` in the variant text as written. Failure ranges are relative to that text.
@@ -135,17 +138,62 @@ pub(in crate::evaluation) fn resolve_registered_variant_candidate(
         &body,
         &custom.name,
         value,
-        &EvaluationContext::untracked(theme),
+        &EvaluationContext::condition(theme),
     )
+    .and_then(|body| lower_variant_body(body, theme))
     .ok_or_else(fail)?;
-    resolve_scoped_variant_body(&body, custom.scope)
+    resolve_body(custom, &body, theme)
         .or_else(|| {
-            shorthand_variant_application(
-                &substitute_variant_capture(&custom.selector, capture)?,
-                custom.scope,
-            )
+            let rules = substitute_variant_capture(&custom.shorthand_rules, capture)?;
+            resolve_definition_body(&lower_variant_body(rules, theme)?, custom.scope, &|_| None)
         })
         .ok_or_else(fail)
+}
+
+/// Classifies the expanded `body` of `custom` and resolves its nested `@variant` blocks
+/// against `theme`.
+///
+/// Returns `None` for a body that cannot be placed, for a nested variant that does not
+/// resolve, and for a definition whose nested variants lead back to itself.
+fn resolve_body(
+    custom: &CustomVariant,
+    body: &str,
+    theme: &ThemeIndex,
+) -> Option<VariantApplication> {
+    thread_local! {
+        /// Names of the definitions whose nested variants are being resolved.
+        static ACTIVE: RefCell<Vec<LeanStr>> = const { RefCell::new(Vec::new()) };
+    }
+
+    if !body.contains("@variant") {
+        return resolve_definition_body(body, custom.scope, &|_| None);
+    }
+    if ACTIVE.with_borrow(|active| active.contains(&custom.name)) {
+        return None;
+    }
+    ACTIVE.with_borrow_mut(|active| active.push(custom.name.clone()));
+    let application = resolve_definition_body(body, custom.scope, &|prelude| {
+        split_top_level(prelude, |token| matches!(token, Token::Comma))
+            .into_iter()
+            .map(|sequence| {
+                // The candidate grammar requires a utility after the variants.
+                let candidate =
+                    parse_candidate(&format_args!("{}:utility", sequence.trim()).to_lean_string())?;
+                let mut applications = candidate
+                    .variants
+                    .iter()
+                    .map(|variant| resolve_variant(variant, theme).ok())
+                    .collect::<Option<Vec<_>>>()?;
+                match applications.len() {
+                    0 => None,
+                    1 => applications.pop(),
+                    _ => Some(VariantApplication::Sequence(applications)),
+                }
+            })
+            .collect()
+    });
+    ACTIVE.with_borrow_mut(Vec::pop);
+    application
 }
 
 /// Explains why an untyped definition rejects its capture.
@@ -347,6 +395,15 @@ fn resolve_typed_variant(
         }
         StillwindVariantValueType::Nth | StillwindVariantValueType::SupportsCondition => {
             let decoded = decode_variant_capture(value);
+            let decoded = if value_type == StillwindVariantValueType::SupportsCondition {
+                theme
+                    .lower_condition("supports", &decoded)
+                    .ok()
+                    .flatten()
+                    .ok_or_else(|| invalid_value(&decoded))?
+            } else {
+                decoded
+            };
             let css = if value_type == StillwindVariantValueType::SupportsCondition {
                 supports_feature_test(decoded.clone())
             } else {

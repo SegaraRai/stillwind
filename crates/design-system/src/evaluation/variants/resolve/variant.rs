@@ -318,7 +318,7 @@ pub fn resolve_variant(
                     selector: value.trim().to_lean_str(),
                 }
             } else {
-                match arbitrary_variant_application(&value) {
+                match arbitrary_variant_application(&value, theme) {
                     Ok(application) => return Ok(application),
                     Err(reason) => reason,
                 }
