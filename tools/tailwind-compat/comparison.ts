@@ -239,7 +239,14 @@ export function comparisonCss(
 /** The `utilityOrder` setting of a compilation. */
 export type UtilityOrder = "authored" | "tailwind";
 
-const sessions = new Map<string, { session: NativeProjectSession; uses: number }>();
+const sessions = new Map<
+  string,
+  {
+    session: NativeProjectSession;
+    uses: number;
+  }
+>();
+
 /**
  * Compiles one fixture module against fully loaded CSS and returns its output and
  * stylesheet. Sessions are cached by setting and CSS text and replace only
