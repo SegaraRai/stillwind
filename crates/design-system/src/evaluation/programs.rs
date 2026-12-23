@@ -34,7 +34,7 @@ impl UtilityPrograms {
         );
         for utility in theme.utilities().iter().chain(theme.registry().utilities()) {
             bodies.entry(utility.body.clone()).or_insert_with(|| {
-                let body = PreparedUtilityBody::parse(&utility.body);
+                let body = PreparedUtilityBody::parse(&utility.body, theme);
                 if let Ok(Some(body)) = &body {
                     for text in body.declaration_groups() {
                         declarations
@@ -86,6 +86,7 @@ mod tests {
                     role: UtilityRole::default(),
                     plugin: false,
                     origin: DefinitionOrigin::default(),
+                    excluded: Vec::new(),
                     implementation: false,
                 })
                 .map(Arc::new)

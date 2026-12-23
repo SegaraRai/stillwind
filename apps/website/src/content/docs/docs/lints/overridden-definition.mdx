@@ -1,0 +1,63 @@
+---
+title: overridden-definition
+description: Reports a utility definition whose declarations another definition of the same utility overrides.
+slug: docs/lints/overridden-definition
+---
+
+This rule reports a [`@utility`](/docs/at-rules/utility) without `*` that sets a
+property which a definition with `*` sets again. Both definitions apply to the utility,
+and the one that comes last wins.
+
+## Reported
+
+<DiagnosticExample code="overridden-definition">
+
+```css
+@utility tile-4 {
+  width: 5rem;
+}
+
+@utility tile-* {
+  width: calc(--value(integer) * 1rem);
+}
+```
+
+</DiagnosticExample>
+
+`tile-4` has the width of the later `tile-*`.
+
+## Fixed
+
+```css
+@utility tile-* {
+  width: calc(--value(integer) * 1rem);
+}
+
+@utility tile-4 {
+  width: 5rem;
+}
+```
+
+## How to fix
+
+By default, your definitions come after the built-in ones and win. Write a definition
+without `*` after your own definition with `*`, as in the example.
+
+With [`utilityOrder: "tailwind"`](/docs/concepts/css-ordering), a definition with `*`
+wins wherever it is written, as in Tailwind CSS. The rule then also reports
+`@utility p-4 { padding: 3px; }`, because the built-in `p-*` sets the padding. Choose
+one of these changes:
+
+- To replace the utility, write
+  [`@stillwind-undef-utility p-4;`](/docs/at-rules/stillwind-undef-utility) before your
+  definition.
+- To change the value everywhere, define the token instead, such as `--spacing-4` in
+  [`@theme`](/docs/at-rules/theme).
+- To keep both utilities, give your definition another name.
+
+A definition that sets other properties than the definition with `*`, such as
+`@utility text-sm { color: red; }`, is not reported.
+
+## Rule settings
+
+<LintRuleSummary name="overridden-definition" />

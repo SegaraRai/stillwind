@@ -82,9 +82,13 @@ pub(in crate::compiler) struct CompiledUtilityDiagnosticData {
     pub(in crate::compiler) invalid_value: Option<InvalidPropertyValue>,
 }
 
-/// Resolves a candidate and returns the first target of each variant sequence that its
-/// `or(...)` variants expand to, in written order, for callers that render a single rule
-/// for each sequence. A candidate without `or(...)` returns one target.
+/// Resolves a candidate for callers that render a single rule for each variant sequence
+/// that its `or(...)` variants expand to.
+///
+/// Returns the first target of each sequence, in written order, followed by the targets
+/// of the sequence that have the same selector. Several definitions of the utility can
+/// produce these targets, and each keeps its own order. Only the first target of a
+/// sequence carries the diagnostic selections of the candidate.
 ///
 /// # Errors
 ///
@@ -101,7 +105,23 @@ pub(in crate::compiler) fn resolve_first_targets(
     let mut targets = Vec::with_capacity(alternatives.len());
     for alternative in &alternatives {
         match resolve_utility_targets(alternative, theme, VariantContext::Element)? {
-            Ok(mut resolved) => targets.push(resolved.swap_remove(0)),
+            Ok(resolved) => {
+                let mut resolved = resolved.into_iter();
+                let Some(first) = resolved.next() else {
+                    continue;
+                };
+                let selector = first.selector.clone();
+                targets.push(first);
+                targets.extend(resolved.filter(|target| target.selector == selector).map(
+                    |target| CompiledUtility {
+                        diagnostic_data: CompiledUtilityDiagnosticData {
+                            declarations: target.diagnostic_data.declarations,
+                            ..CompiledUtilityDiagnosticData::default()
+                        },
+                        ..target
+                    },
+                ));
+            }
             Err(failure) if expanded => {
                 return Ok(Err(UtilityFailure {
                     range: 0..utility.len(),
@@ -178,6 +198,7 @@ pub(crate) fn resolve_utility_targets(
         declaration: resolved.declaration,
         selector: resolved.selector,
         nested: resolved.nested,
+        order: None,
     }];
     targets.extend(resolved.additional);
     Ok(Ok(targets
@@ -200,7 +221,7 @@ pub(crate) fn resolve_utility_targets(
             selector: target.selector,
             container: None,
             nested: target.nested,
-            order: resolved.order.clone(),
+            order: target.order.unwrap_or_else(|| resolved.order.clone()),
             candidate: utility.to_lean_str(),
         })
         .collect()))

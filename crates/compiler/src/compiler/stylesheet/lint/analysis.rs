@@ -18,6 +18,7 @@ use super::application::check_application;
 use super::bypassed::check_bypassed_undefinitions;
 use super::definitions::definitions;
 use super::nesting::check_nesting;
+use super::overridden::check_overridden_definition;
 use super::runtime_conditionals::check_runtime_conditionals;
 use super::shadowing::{addresses, shadowed_definitions};
 use super::skipped::check_skipped_statements;
@@ -117,6 +118,7 @@ fn analyze(snapshot: &DesignSystemSnapshot, options: CompilerOptions) -> Stylesh
             for definition in &source_definitions {
                 check_nesting(&mut checker, definition);
                 check_utility_namespaces(&mut checker, definition);
+                check_overridden_definition(&mut checker, definition);
             }
             check_bypassed_undefinitions(&mut checker, snapshot.sources(), &source_definitions);
             check_skipped_statements(&mut checker, snapshot.sources());
@@ -228,9 +230,12 @@ impl Checker<'_> {
                     name,
                     prelude,
                     block: Some(block),
-                } if in_rule && name == "variant" => {
+                } if name == "variant"
+                    && (in_rule
+                        || !self.source.text()[block.contents.clone()].contains("@slot")) =>
+                {
                     let inner = check_variant_block(self, prelude.clone(), prefixes);
-                    self.visit(&block.children, &inner, true);
+                    self.visit(&block.children, &inner, in_rule);
                 }
                 CssNodeKind::AtRule {
                     name,

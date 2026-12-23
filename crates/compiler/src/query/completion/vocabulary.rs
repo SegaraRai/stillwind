@@ -9,8 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use lean_string::{LeanStr, LeanString, ToLeanStr, ToLeanString};
 
 use stillwind_design_system::{
-    StillwindVariantValueType, functional_domain_shapes, named_domain_values,
-    placeholder_namespaces, stillwind_utility_token_prefixes,
+    StillwindVariantValueType, functional_domain_shapes, placeholder_namespaces,
+    stillwind_utility_token_prefixes,
 };
 
 use crate::query::{CandidateContext, DesignSystemQuery};
@@ -57,7 +57,7 @@ impl DesignSystemQuery {
                     continue;
                 }
                 for definition in definitions {
-                    for value in named_domain_values(&definition.body, theme) {
+                    for value in definition.named_values(theme) {
                         vocabulary.insert(format_args!("{root}{value}").to_lean_str());
                     }
                 }

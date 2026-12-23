@@ -1749,6 +1749,8 @@ export interface NativeLintOptions {
   duplicateDefinition?: string
   /** Settings for `bypassed-undefinition`. */
   bypassedUndefinition?: string
+  /** Settings for `overridden-definition`. */
+  overriddenDefinition?: string
   /** Settings for `ignored-definition-condition`. */
   ignoredDefinitionCondition?: string
   /** Settings for `incompatible-theme-value`. */

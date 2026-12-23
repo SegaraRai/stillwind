@@ -76,6 +76,12 @@ Rule:
   the position of `t-*`. The stylesheets in `stillwind/logical/`
   therefore replace definitions under their own names, which keeps every relationship
   between them and the other built-in utilities.
+- A `@utility` definition with the complete name of a utility, such as `p-4`, adds to the
+  definitions that already accept it, such as `p-*`. The two definitions have different
+  names, so each contribution keeps the position of its own definition. `@utility p-4 {
+  padding: 3px; }` therefore overrides the padding of the package, and the padding of the
+  package still comes before `px-2`. With `utilityOrder: "tailwind"`, each contribution
+  is sorted by its own properties instead.
 - Utilities that `@plugin` statements define come before every `@stillwind-utility` and
   stylesheet utility, in their source order, wherever the statements appear. A plugin
   supplies defaults, so `size-full` overrides the size of an icon utility from an

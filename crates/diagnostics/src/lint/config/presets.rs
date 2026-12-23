@@ -69,6 +69,7 @@ const RECOMMENDED: &[(LintKind, LintSeverity)] = &[
     (LintKind::InvalidRuntimeCondition, LintSeverity::Deny),
     (LintKind::DuplicateDefinition, LintSeverity::Warn),
     (LintKind::BypassedUndefinition, LintSeverity::Warn),
+    (LintKind::OverriddenDefinition, LintSeverity::Warn),
     (LintKind::IgnoredDefinitionCondition, LintSeverity::Deny),
     (LintKind::IncompatibleThemeValue, LintSeverity::Deny),
     (LintKind::IgnoredTailwindFeature, LintSeverity::Warn),

@@ -49,6 +49,28 @@ matches the definition `duration-*` and the exact names that start with
 `duration-`, such as `duration-initial`. It does not match `-duration-*`: a
 pattern for negative names starts with `-`.
 
+An exact name also removes one name from a definition such as `shadow-*`. After
+`@stillwind-undef-utility shadow-lg;`, `shadow-lg` and `shadow-lg/50` are unknown,
+and `shadow-md` still works. Use this form to replace one built-in utility:
+
+<CompiledExample>
+
+```css
+@stillwind-undef-utility shadow-lg;
+
+@utility shadow-lg {
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.2);
+}
+```
+
+```tsx
+import { style } from "stillwind/react";
+
+export const card = style("shadow-lg");
+```
+
+</CompiledExample>
+
 ## Order
 
 The statements that [`@plugin`](/docs/at-rules/plugin) generates register first.

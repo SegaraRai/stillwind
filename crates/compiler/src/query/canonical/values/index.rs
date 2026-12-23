@@ -482,6 +482,7 @@ impl CssTemplate {
                 .all(|(actual, expected)| {
                     actual.declaration == expected.declaration
                         && actual.selector == expected.selector
+                        && actual.order == expected.order
                         && same_nested_css(&actual.nested, &expected.nested)
                 })
     }

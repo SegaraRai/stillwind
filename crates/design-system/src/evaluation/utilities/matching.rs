@@ -13,6 +13,7 @@
 //! definition exists, wildcard overloads are alternative grammar branches rather than
 //! extra declarations for the same spelling.
 
+use std::cmp::Ordering;
 use std::collections::HashSet;
 
 use cssparser::Token;
@@ -30,12 +31,13 @@ use super::body::{
     resolve_css_utility_body,
 };
 use super::nested::{NestedUtilityRule, contains_selector};
+use super::order::{UtilityOrder, UtilityPropertySort};
 use super::resolve::{
     ResolvedUtilityTarget, UtilityArbitraryUse, UtilityDeclaration, declared_value,
     diagnostic_property, property_accepts,
 };
 use super::variables::{single_variable, variable_mismatch};
-use crate::{CustomUtility, ThemeIndex};
+use crate::{CustomUtility, ThemeIndex, UtilityOrderMode};
 
 /// Returns the family of the utility that the candidate `raw` names: the name of the
 /// longest utility definition whose name matches the utility, without a trailing `-*`
@@ -272,27 +274,12 @@ fn check_variable(
 }
 
 /// Resolves a named candidate with every definition of its name and combines the ones
-/// that resolve, in Tailwind's registration order.
+/// that resolve.
 ///
-/// The `@stillwind-utility` definitions form one group of typed branches, the other
-/// definitions from `@plugin` statements form a second group, and the stylesheet's
-/// `@utility` definitions form a third, as [`resolve_css_utility_branches`] describes.
-/// The `(functional)` definitions of the complete candidate also stand for plugin
-/// registrations. They are evaluated after the `@stillwind-utility` definitions and
-/// before the other plugin definitions. Tailwind registers every plugin before the
-/// stylesheet's `@utility` rules, regardless of where `@plugin` appears, and the later
-/// definition wins in the cascade.
-///
-/// A candidate is static when an exact definition in either registry has its complete
-/// name, including a leading `-` and the modifier, because Tailwind parses a candidate
-/// with a static utility only as that utility. Then only the exact definitions apply,
-/// and a name such as `@utility foo-1/2` consumes the modifier. Otherwise the candidate
-/// is functional, and an exact definition of the name without the modifier remains one
-/// branch of its registry: the package defines `bg-linear-to-r` exactly but accept
-/// `bg-linear-to-r/oklch` through `bg-linear-to-*`.
-///
-/// A `(stop)` definition ends the evaluation and keeps what earlier definitions
-/// produced. `(fallback)` definitions apply only when nothing else resolves.
+/// The first contribution of [`resolve_ordered_layers`] is the primary one. A later
+/// contribution with another [`UtilityOrder`] becomes additional targets with that order,
+/// as Tailwind emits one rule for each definition. With `@utility p-4 { color: red; }`,
+/// the package's `padding` therefore keeps its place before the declarations of `px-2`.
 fn resolve_registry_layers(
     name: &str,
     modifier: Option<&Value>,
@@ -300,33 +287,302 @@ fn resolve_registry_layers(
     theme: &ThemeIndex,
     arbitrary_check: ArbitraryValueCheck,
 ) -> Result<Option<UtilityResolution>, UtilityResolutionError> {
+    let mut layers =
+        resolve_ordered_layers(name, modifier, negative, theme, arbitrary_check)?.into_iter();
+    let Some(first) = layers.next() else {
+        return Ok(None);
+    };
+    let mut resolution = Some(first.resolution);
+    let mut separate = false;
+    for UtilityLayer {
+        resolution: mut next,
+        order,
+        ..
+    } in layers
+    {
+        let order = order.unwrap_or_else(|| utility_order(&next, theme));
+        separate |= first.order.as_ref() != Some(&order);
+        if !separate {
+            append_resolution(&mut resolution, next);
+        } else if let Some(resolution) = &mut resolution {
+            append_records(resolution, &mut next);
+            resolution.additional.extend(
+                std::iter::once(ResolvedUtilityTarget {
+                    policy_declarations: next.policy_declarations,
+                    declaration: next.declaration,
+                    selector: next.selector,
+                    nested: next.nested,
+                    order: None,
+                })
+                .chain(next.additional)
+                .map(|target| ResolvedUtilityTarget {
+                    order: Some(order.clone()),
+                    ..target
+                }),
+            );
+        }
+    }
+    Ok(resolution)
+}
+
+/// The declarations that one group of definitions contributes to a candidate.
+struct UtilityLayer {
+    /// Whether the definitions have the complete name of the candidate.
+    exact: bool,
+    resolution: UtilityResolution,
+    /// The order of the contribution, when sorting the contributions computed it.
+    order: Option<UtilityOrder>,
+}
+
+/// Combines `resolutions`, given in cascade order, into one resolution.
+fn combine(resolutions: impl IntoIterator<Item = UtilityResolution>) -> Option<UtilityResolution> {
+    let mut combined = None;
+    for resolution in resolutions {
+        append_resolution(&mut combined, resolution);
+    }
+    combined
+}
+
+/// Resolves the definitions of a named candidate and returns the contributions in
+/// cascade order, so a later declaration of one property wins.
+///
+/// A candidate is static when an exact definition in either registry has its complete
+/// name, including a leading `-` and the modifier, so a name such as `@utility foo-1/2`
+/// consumes the modifier. As in Tailwind, the candidate is then also functional: with
+/// `@utility shadow-lg { ... }`, the package's `shadow-*` still contributes to
+/// `shadow-lg`. [`UtilityOrderMode`] decides the order:
+///
+/// - `Authored` compares the positions of the definition names in the stylesheet, so a
+///   `@utility p-4` after `@import "stillwind"` wins over the package's `p-*`. The exact
+///   definitions share one position and form one contribution in the order of
+///   [`resolve_exact_layers`]. The others form one contribution in the order of
+///   [`resolve_functional_layers`].
+/// - `Tailwind` sorts every contribution like a rule of Tailwind's output: by the
+///   properties that it sets, and then the exact ones first, so `p-*` wins.
+///
+/// An exact definition of the package replaces the package's own wildcard definitions,
+/// because the package writes its definitions for this rule.
+fn resolve_ordered_layers(
+    name: &str,
+    modifier: Option<&Value>,
+    negative: bool,
+    theme: &ThemeIndex,
+    arbitrary_check: ArbitraryValueCheck,
+) -> Result<Vec<UtilityLayer>, UtilityResolutionError> {
+    let key = utility_registration_key(name, modifier, negative);
+    let package_exact = theme.registry().has_exact_utility(&key);
+    let exact = if package_exact || theme.has_exact_utility(&key) {
+        resolve_exact_layers(&key, theme, arbitrary_check)?
+    } else {
+        Vec::new()
+    };
+    let functional = resolve_functional_layers(
+        name,
+        modifier,
+        negative,
+        &key,
+        !package_exact,
+        theme,
+        arbitrary_check,
+    )?;
+    let layers = |exact, resolutions: Vec<UtilityResolution>| {
+        resolutions.into_iter().map(move |resolution| UtilityLayer {
+            exact,
+            resolution,
+            order: None,
+        })
+    };
+    Ok(match theme.utility_order() {
+        UtilityOrderMode::Authored => {
+            let mut layers = layers(false, combine(functional).into_iter().collect())
+                .chain(layers(true, combine(exact).into_iter().collect()))
+                .collect::<Vec<_>>();
+            layers.sort_by_key(|layer| layer.resolution.position);
+            layers
+        }
+        UtilityOrderMode::Tailwind => {
+            let mut layers = layers(true, exact)
+                .chain(layers(false, functional))
+                .collect::<Vec<_>>();
+            if layers.len() > 1 {
+                for layer in &mut layers {
+                    layer.order = Some(utility_order(&layer.resolution, theme));
+                }
+                layers.sort_by(|left, right| match (&left.order, &right.order) {
+                    (Some(left), Some(right)) => left.compare(name, right, name),
+                    _ => Ordering::Equal,
+                });
+            }
+            layers
+        }
+    })
+}
+
+/// Resolves the exact definitions of `key`: those of the package, of plugins, and of the
+/// stylesheet, in this order.
+fn resolve_exact_layers(
+    key: &str,
+    theme: &ThemeIndex,
+    arbitrary_check: ArbitraryValueCheck,
+) -> Result<Vec<UtilityResolution>, UtilityResolutionError> {
+    let (plugins, stylesheet): (Vec<_>, Vec<_>) = theme
+        .matching_utilities(key)
+        .into_iter()
+        .partition(|definition| definition.plugin);
+    let mut layers = Vec::new();
+    for mut definitions in [
+        theme.registry().matching_utilities(key),
+        plugins,
+        stylesheet,
+    ] {
+        definitions.retain(|definition| definition.name == key);
+        layers.extend(resolve_css_utility_branches(
+            definitions.into_iter(),
+            key,
+            None,
+            theme,
+            arbitrary_check,
+        )?);
+    }
+    Ok(layers)
+}
+
+/// Properties of a stylesheet's exact utility definition that a functional definition of
+/// the same utility sets again.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OverriddenUtility {
+    /// Name of the functional definition, such as `p-*` for the utility `p-4`.
+    pub definition: LeanStr,
+    /// Overridden properties of the exact definition, in ascending order.
+    pub properties: Vec<LeanStr>,
+}
+
+/// Returns the declarations of the exact definitions of `name` that a functional
+/// definition overrides, in the cascade order of [`resolve_ordered_layers`].
+///
+/// `name` is a decoded definition name without `*`. Only declarations for the utility's
+/// own selector are compared. Returns `None` when no definition resolves, when no
+/// functional definition comes after the last exact one, and when the definitions set
+/// different properties.
+#[must_use]
+pub fn overridden_utility(name: &str, theme: &ThemeIndex) -> Option<OverriddenUtility> {
+    let candidate = parse_candidate(name)?;
+    let Utility::Named {
+        name: base,
+        modifier,
+    } = &candidate.utility
+    else {
+        return None;
+    };
+    let layers = resolve_ordered_layers(
+        base,
+        modifier.as_ref(),
+        candidate.negative,
+        theme,
+        ArbitraryValueCheck::Grammar,
+    )
+    .ok()?;
+    let last = layers.iter().rposition(|layer| layer.exact)?;
+    let exact = &layers[last].resolution;
+    let mut properties = layers[last + 1..]
+        .iter()
+        .filter(|layer| layer.resolution.selector == exact.selector)
+        .flat_map(|layer| declaration_property_names(&layer.resolution.declaration))
+        .filter(|property| declaration_property_names(&exact.declaration).contains(property))
+        .map(LeanStr::from)
+        .collect::<Vec<_>>();
+    properties.sort();
+    properties.dedup();
+    if properties.is_empty() {
+        return None;
+    }
+    let lookup = if candidate.negative {
+        format_args!("-{base}").to_lean_string()
+    } else {
+        base.to_lean_string()
+    };
+    // The longest matching definition names the utility best, as in `utility_family`.
+    let definition = theme
+        .registry()
+        .matching_utilities(&lookup)
+        .into_iter()
+        .chain(theme.matching_utilities(&lookup))
+        .filter(|definition| definition.name.ends_with('*'))
+        .map(|definition| &definition.name)
+        .max_by_key(|name| name.len())?
+        .clone();
+    Some(OverriddenUtility {
+        definition,
+        properties,
+    })
+}
+
+/// Returns the key that orders the CSS of `resolution` in the snapshot's configured mode.
+/// Targets that have their own order do not contribute to it.
+pub(super) fn utility_order(resolution: &UtilityResolution, theme: &ThemeIndex) -> UtilityOrder {
+    fn declarations<'a>(
+        declaration: &'a str,
+        nested: &'a [NestedUtilityRule],
+    ) -> impl Iterator<Item = &'a str> {
+        std::iter::once(declaration).chain(
+            nested
+                .iter()
+                .filter(|rule| !rule.compatibility)
+                .map(|rule| rule.declaration.as_str()),
+        )
+    }
+    let groups = declarations(&resolution.declaration, &resolution.nested).chain(
+        resolution
+            .additional
+            .iter()
+            .filter(|target| target.order.is_none())
+            .flat_map(|target| declarations(&target.declaration, &target.nested)),
+    );
+    let properties = UtilityPropertySort::from_groups(groups, resolution.tw_sort.as_deref());
+    match theme.utility_order() {
+        UtilityOrderMode::Authored => UtilityOrder::Authored {
+            position: resolution.position,
+            properties,
+        },
+        UtilityOrderMode::Tailwind => UtilityOrder::Tailwind(properties),
+    }
+}
+
+/// Resolves the definitions of a named candidate other than the exact definitions of its
+/// complete name `key`, and returns the ones that resolve in Tailwind's registration order.
+///
+/// The `@stillwind-utility` definitions form one group of typed branches, the other
+/// definitions from `@plugin` statements form a second group, and the stylesheet's
+/// `@utility` definitions form a third, as [`resolve_css_utility_branches`] describes.
+/// `package` tells whether the first group contributes.
+/// The `(functional)` definitions of the complete candidate also stand for plugin
+/// registrations. They are evaluated after the `@stillwind-utility` definitions and
+/// before the other plugin definitions. Tailwind registers every plugin before the
+/// stylesheet's `@utility` rules, regardless of where `@plugin` appears, and the later
+/// definition wins in the cascade.
+///
+/// An exact definition of the name without the modifier remains one branch of its
+/// registry: the package defines `bg-linear-to-r` exactly but accepts
+/// `bg-linear-to-r/oklch` through `bg-linear-to-*`.
+///
+/// A `(stop)` definition ends the evaluation and keeps what earlier definitions
+/// produced. `(fallback)` definitions apply only when nothing else resolves.
+fn resolve_functional_layers(
+    name: &str,
+    modifier: Option<&Value>,
+    negative: bool,
+    key: &str,
+    package: bool,
+    theme: &ThemeIndex,
+    arbitrary_check: ArbitraryValueCheck,
+) -> Result<Vec<UtilityResolution>, UtilityResolutionError> {
     let lookup = negative.then(|| format_args!("-{name}").to_lean_string());
     let lookup = lookup.as_deref().unwrap_or(name);
-    let key = utility_registration_key(name, modifier, negative);
-    if theme.has_exact_utility(&key) || theme.registry().has_exact_utility(&key) {
-        let resolve_exact = |mut definitions: Vec<&CustomUtility>| {
-            definitions.retain(|definition| definition.name == key);
-            resolve_css_utility_branches(
-                definitions.into_iter(),
-                &key,
-                None,
-                theme,
-                arbitrary_check,
-            )
-        };
-        let mut resolution = resolve_exact(theme.registry().matching_utilities(&key))?;
-        let (plugins, stylesheet): (Vec<_>, Vec<_>) = theme
-            .matching_utilities(&key)
-            .into_iter()
-            .partition(|definition| definition.plugin);
-        for group in [plugins, stylesheet] {
-            if let Some(next) = resolve_exact(group)? {
-                append_resolution(&mut resolution, next);
-            }
-        }
-        return Ok(resolution);
-    }
-    let resolve_group = |definitions: Vec<&CustomUtility>| {
+    let resolve_group = |mut definitions: Vec<&CustomUtility>| {
+        // An undefinition can name a modifier, as `@stillwind-undef-utility w-1\/2;` does.
+        definitions.retain(|definition| {
+            definition.name != key && !definition.excluded.iter().any(|name| name == key)
+        });
         resolve_css_utility_branches(
             definitions.into_iter(),
             lookup,
@@ -335,45 +591,87 @@ fn resolve_registry_layers(
             arbitrary_check,
         )
     };
-    let mut resolution = resolve_group(theme.registry().matching_utilities(lookup))?;
+    let mut layers = Vec::new();
+    if package {
+        match resolve_fraction_token(lookup, modifier, theme, arbitrary_check)? {
+            Some(resolution) => layers.push(resolution),
+            None => layers.extend(resolve_group(theme.registry().matching_utilities(lookup))?),
+        }
+    }
+    // An exact definition hides the `(functional)` definitions of the same candidate.
+    let functional = if theme.has_exact_utility(key) || !package {
+        Vec::new()
+    } else {
+        theme.functional_utilities(key)
+    };
     let mut fallbacks = Vec::new();
-    for definition in theme.functional_utilities(&key) {
+    for definition in functional {
         if definition.role.fallback {
             fallbacks.push(definition);
             continue;
         }
         if definition.role.stop {
-            return Ok(resolution);
+            return Ok(layers);
         }
-        if let Some(plugin) =
-            resolve_css_utility_body(definition, &key, None, theme, arbitrary_check)?
-        {
-            append_resolution(&mut resolution, plugin);
-        }
+        layers.extend(resolve_css_utility_body(
+            definition,
+            key,
+            None,
+            theme,
+            arbitrary_check,
+        )?);
     }
     let (plugins, stylesheet): (Vec<_>, Vec<_>) = theme
         .matching_utilities(lookup)
         .into_iter()
         .partition(|definition| definition.plugin);
     for group in [plugins, stylesheet] {
-        if let Some(next) = resolve_group(group)? {
-            append_resolution(&mut resolution, next);
-        }
+        layers.extend(resolve_group(group)?);
     }
-    if resolution.is_some() {
-        return Ok(resolution);
+    if !layers.is_empty() {
+        return Ok(layers);
     }
     for definition in fallbacks {
         if definition.role.stop {
             break;
         }
-        if let Some(plugin) =
-            resolve_css_utility_body(definition, &key, None, theme, arbitrary_check)?
-        {
-            append_resolution(&mut resolution, plugin);
-        }
+        layers.extend(resolve_css_utility_body(
+            definition,
+            key,
+            None,
+            theme,
+            arbitrary_check,
+        )?);
     }
-    Ok(resolution)
+    Ok(layers)
+}
+
+/// Resolves a candidate whose value and modifier together name a theme token, such as
+/// `p-1/2` with `--spacing-1\/2`.
+///
+/// Only the wildcard `@stillwind-utility` definitions that read the token apply, because
+/// Tailwind looks up a fraction in its own utilities and not in those of a stylesheet. The
+/// token takes precedence over the fraction, so `w-1/2` then uses the token instead of
+/// 50%.
+fn resolve_fraction_token(
+    lookup: &str,
+    modifier: Option<&Value>,
+    theme: &ThemeIndex,
+    arbitrary_check: ArbitraryValueCheck,
+) -> Result<Option<UtilityResolution>, UtilityResolutionError> {
+    let Some(Value::Named(modifier)) = modifier else {
+        return Ok(None);
+    };
+    if !theme.has_fraction_tokens() {
+        return Ok(None);
+    }
+    let name = format_args!("{lookup}/{modifier}").to_lean_string();
+    let mut definitions = theme.registry().matching_utilities(lookup);
+    definitions.retain(|definition| {
+        named_capture_source(definition, &name, theme)
+            .is_some_and(|source| source.starts_with("--") && !source.ends_with(')'))
+    });
+    resolve_css_utility_branches(definitions.into_iter(), &name, None, theme, arbitrary_check)
 }
 
 /// Adds the CSS of a later definition to the resolution of earlier ones.
@@ -384,11 +682,12 @@ fn resolve_registry_layers(
 /// `next` are appended to the retained resolution. Declaration classifications stay
 /// with the primary, nested, or additional target that receives their CSS. `next`
 /// must follow the definitions already represented by `resolution` in registry order.
-fn append_resolution(resolution: &mut Option<UtilityResolution>, next: UtilityResolution) {
+fn append_resolution(resolution: &mut Option<UtilityResolution>, mut next: UtilityResolution) {
     let Some(base) = resolution else {
         *resolution = Some(next);
         return;
     };
+    append_records(base, &mut next);
     base.position = base.position.max(next.position);
     if base.tw_sort.is_none() {
         base.tw_sort = next.tw_sort;
@@ -403,17 +702,24 @@ fn append_resolution(resolution: &mut Option<UtilityResolution>, next: UtilityRe
             declaration: next.declaration,
             selector: next.selector,
             nested: next.nested,
+            order: None,
         });
     }
     base.additional.extend(next.additional);
-    base.required_properties.extend(next.required_properties);
-    base.banners.extend(next.banners);
+}
+
+/// Moves the requirements, notices, and diagnostic uses of `next` to the end of those of
+/// `base`.
+fn append_records(base: &mut UtilityResolution, next: &mut UtilityResolution) {
+    base.required_properties
+        .append(&mut next.required_properties);
+    base.banners.append(&mut next.banners);
     base.diagnostic_data
         .token_uses
-        .extend(next.diagnostic_data.token_uses);
+        .append(&mut next.diagnostic_data.token_uses);
     base.diagnostic_data
         .arbitrary_uses
-        .extend(next.diagnostic_data.arbitrary_uses);
+        .append(&mut next.diagnostic_data.arbitrary_uses);
 }
 
 /// Every matching `@utility` block is a typed declaration branch. A candidate such as
@@ -442,6 +748,7 @@ fn append_resolution(resolution: &mut Option<UtilityResolution>, next: UtilityRe
 /// infer, so one branch is kept as well: the earliest registered branch whose
 /// properties accept the declarations that it emits, else the earliest one that no
 /// property grammar decides, else the earliest one.
+#[allow(clippy::too_many_lines)] // One loop merges the records of every retained branch.
 pub(in crate::evaluation) fn resolve_css_utility_branches<'a>(
     utilities: impl Iterator<Item = &'a CustomUtility>,
     name: &str,
@@ -558,6 +865,7 @@ pub(in crate::evaluation) fn resolve_css_utility_branches<'a>(
                 declaration: branch.declaration,
                 selector: branch.selector,
                 nested: branch.nested,
+                order: None,
             });
         }
         registrations.extend(std::iter::repeat_n(registration, branch.additional.len()));
@@ -666,6 +974,7 @@ fn order_targets_by_registration(
         declaration: std::mem::take(&mut resolution.declaration),
         selector: std::mem::take(&mut resolution.selector),
         nested: std::mem::take(&mut resolution.nested),
+        order: None,
     };
     let mut targets: Vec<_> = std::iter::once((base_registration, primary))
         .chain(
@@ -991,6 +1300,7 @@ mod tests {
             role: UtilityRole::default(),
             plugin: false,
             origin: DefinitionOrigin::default(),
+            excluded: Vec::new(),
             implementation: false,
         };
         let wildcard = CustomUtility {
@@ -1000,6 +1310,7 @@ mod tests {
             role: UtilityRole::default(),
             plugin: false,
             origin: DefinitionOrigin::default(),
+            excluded: Vec::new(),
             implementation: false,
             ..exact.clone()
         };

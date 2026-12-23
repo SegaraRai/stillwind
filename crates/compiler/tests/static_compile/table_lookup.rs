@@ -29,8 +29,9 @@ fn compile(body: &str) -> CompileResult {
     .unwrap();
     let theme = css_source(
         FileId(2),
-        "@theme {} @utility p-4 { padding: 1rem; } @utility p-2 { padding: 0.5rem; } \
-         @utility m-2 { margin: 0.5rem; } @utility m-4 { margin: 1rem; }",
+        "@stillwind-undef-utility *; @theme {} @utility p-4 { padding: 1rem; } \
+         @utility p-2 { padding: 0.5rem; } @utility m-2 { margin: 0.5rem; } \
+         @utility m-4 { margin: 1rem; }",
     )
     .unwrap();
     let result = Compiler::compile_source(

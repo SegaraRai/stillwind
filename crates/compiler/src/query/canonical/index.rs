@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use lean_string::{LeanStr, ToLeanStr};
 
-use stillwind_design_system::{UtilityResolutionError, named_domain_values};
+use stillwind_design_system::UtilityResolutionError;
 use stillwind_diagnostics::CanonicalUtilitiesConfig;
 
 use super::preview::{CanonicalPreview, Normalization, SpacingUnit, dimension, spacing_properties};
@@ -41,8 +41,7 @@ impl CanonicalIndex {
         for (name, definitions) in query.design_system.utilities().iter() {
             if let Some(root) = name.strip_suffix('*') {
                 for definition in definitions {
-                    for value in named_domain_values(&definition.body, query.design_system.theme())
-                    {
+                    for value in definition.named_values(query.design_system.theme()) {
                         labels.insert(format_args!("{root}{value}").to_lean_str());
                     }
                 }

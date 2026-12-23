@@ -210,20 +210,34 @@ pub(crate) fn resolve_frame(
     for utility in lex_utilities(input, diagnostics) {
         let raw = &utility.value.raw;
         match resolve_first_targets(raw, theme) {
-            Ok(Ok(mut resolved)) if resolved.len() == 1 && resolved[0].variants.is_empty() => {
-                let resolved = resolved.swap_remove(0);
-                if let Some(value) = &resolved.diagnostic_data.invalid_value {
-                    lint_findings.push(invalid_property_value_finding(
-                        raw,
-                        raw.len(),
-                        value,
+            Ok(Ok(targets)) if targets.iter().all(|target| target.variants.is_empty()) => {
+                for resolved in targets {
+                    if let Some(value) = &resolved.diagnostic_data.invalid_value {
+                        lint_findings.push(invalid_property_value_finding(
+                            raw,
+                            raw.len(),
+                            value,
+                            utility.span,
+                        ));
+                    }
+                    let mut supplies = Vec::new();
+                    collect_declarations(
+                        &resolved.declaration,
+                        "&",
+                        &[],
+                        false,
+                        None,
+                        &mut supplies,
+                    );
+                    lint_findings.extend(check(
+                        &resolved,
+                        &supplies,
+                        theme,
+                        settings,
                         utility.span,
                     ));
+                    utilities.push(resolved);
                 }
-                let mut supplies = Vec::new();
-                collect_declarations(&resolved.declaration, "&", &[], false, None, &mut supplies);
-                lint_findings.extend(check(&resolved, &supplies, theme, settings, utility.span));
-                utilities.push(resolved);
             }
             Ok(Ok(_)) => {
                 lint_findings.push(LintFinding::new(

@@ -826,6 +826,28 @@ pub enum LintDiagnostic {
         /// Pattern of the undefinition as written.
         pattern: LeanStr,
     },
+    /// A `@utility` definition sets a property that a functional definition of the same
+    /// utility sets again after it (`overridden-definition`).
+    #[error(
+        "`{definition}` sets `{properties}` after `@utility {name}`, so this definition has no effect on it; {}",
+        if *source_order {
+            format!("move the definition after `{definition}`")
+        } else {
+            format!("add `@stillwind-undef-utility {name};` before the definition to replace the utility")
+        }
+    )]
+    OverriddenDefinition {
+        /// Name of the reported definition, as written.
+        name: LeanStr,
+        /// Name of the functional definition that wins, such as `p-*`.
+        definition: LeanStr,
+        /// Overridden properties, separated by `, `.
+        properties: LeanStr,
+        /// Whether the functional definition wins because it is written later. Otherwise
+        /// it wins by Tailwind's property order.
+        source_order: bool,
+    },
+
     /// A theme token value matches no value type of its namespace
     /// (`incompatible-theme-value`).
     #[error(
@@ -1033,6 +1055,7 @@ impl LintDiagnostic {
             Self::InvalidCssDirective { .. } => LintKind::InvalidCssDirective,
             Self::IgnoredDefinitionCondition { .. } => LintKind::IgnoredDefinitionCondition,
             Self::BypassedUndefinition { .. } => LintKind::BypassedUndefinition,
+            Self::OverriddenDefinition { .. } => LintKind::OverriddenDefinition,
             Self::IncompatibleThemeValue { .. } => LintKind::IncompatibleThemeValue,
             Self::IgnoredTailwindFeature { .. } => LintKind::IgnoredTailwindFeature,
             Self::UnresolvedThemeReference { .. } | Self::EmptyThemeNamespace { .. } => {

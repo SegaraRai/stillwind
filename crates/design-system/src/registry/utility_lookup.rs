@@ -70,7 +70,8 @@ impl UtilityLookup {
 
     /// Returns the definitions that the utility name `name` matches: the exact
     /// definitions of `name` and the wildcard definitions whose prefix `name` starts
-    /// with. `(functional)` definitions are not included.
+    /// with. `(functional)` definitions are not included, and neither are wildcard
+    /// definitions from which an undefinition removed `name`.
     ///
     /// The result lists the newest definition first. With `wildcards_first`, the
     /// wildcard definitions come first, newest first, and the exact definitions follow,
@@ -99,6 +100,7 @@ impl UtilityLookup {
         let mut result: Vec<_> = indices
             .into_iter()
             .map(|index| utilities[index].as_ref())
+            .filter(|utility| !utility.excluded.iter().any(|excluded| excluded == name))
             .collect();
         if wildcards_first {
             result.extend(exact.iter().rev().map(|index| utilities[*index].as_ref()));

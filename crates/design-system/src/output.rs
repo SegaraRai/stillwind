@@ -309,10 +309,15 @@ fn parse_nodes(
             .rfind('@')
             .map_or(start, |position| start + position);
         let keyword = base + token_start..base + header_end;
+        let block = consume_block(&mut parser, base)?;
+        // A `@variant` block without a slot applies the variant to its rules.
+        let applied_variant = name.as_deref() == Some("variant")
+            && block.is_some_and(|(open, close)| !css[open + 1..close].contains("@slot"));
         if context.conditional
             && let Some(name) = name.as_deref()
             && is_definition(name)
             && name != "stillwind-slot"
+            && !applied_variant
         {
             skipped.push((
                 keyword.clone(),
@@ -321,7 +326,6 @@ fn parse_nodes(
                 },
             ));
         }
-        let block = consume_block(&mut parser, base)?;
         let end = parser.position().byte_index();
         let origin = Some(Span::new(
             FileId(0),
@@ -480,7 +484,7 @@ fn parse_nodes(
                     });
                 }
             }
-            (Some(name), _) if is_definition(name) => {}
+            (Some(name), _) if is_definition(name) && !applied_variant => {}
             _ => {
                 nodes.push(CssOutputNode::Authored {
                     css: css[start..end].into(),

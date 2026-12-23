@@ -116,7 +116,14 @@ impl PreparedDeclarations {
         let declarations: Vec<_> = parse_structure(body)
             .into_iter()
             .map(|node| {
-                let declaration = LeanString::from(&body[start..node.range.end]);
+                let mut declaration = LeanString::from(&body[start..node.range.end]);
+                // Declarations of several definitions join one list, so the last
+                // declaration of a body also needs its semicolon.
+                if matches!(node.kind, CssNodeKind::Declaration { .. })
+                    && !declaration.ends_with(';')
+                {
+                    declaration.push(';');
+                }
                 let nested = match &node.kind {
                     CssNodeKind::StyleRule { selector, block } => {
                         let prelude = if keyframes {
@@ -285,8 +292,8 @@ struct PreparedNestedDeclarations {
 /// fixed declarations and their token uses. Declarations with executable placeholders
 /// retain ordinary classifications.
 ///
-/// Returns resolved CSS and diagnostic selections, or [`None`] when theme functions
-/// cannot resolve or a required placeholder remains unresolved. An empty static body
+/// Returns resolved CSS and diagnostic selections, or [`None`] when a required
+/// placeholder remains unresolved. An empty static body
 /// can return an empty result. The inputs are not modified.
 #[allow(clippy::too_many_arguments)] // One flag per evaluation policy of the caller.
 pub(in crate::evaluation) fn resolve_css_declarations(
@@ -300,18 +307,6 @@ pub(in crate::evaluation) fn resolve_css_declarations(
     arbitrary_check: ArbitraryValueCheck,
     implementation: bool,
 ) -> Option<ResolvedCssDeclarations> {
-    let dashed = ThemeIndex::dashed_theme_calls(body);
-    let body = dashed.as_deref().unwrap_or(body);
-    let lowered;
-    let body = if body.contains("--alpha(")
-        || theme.namespaces().scales().any(|namespace| {
-            body.contains(format_args!("--{}(", namespace.name).to_lean_str().as_str())
-        }) {
-        lowered = theme.resolve_css_functions(body)?;
-        lowered.as_str()
-    } else {
-        body
-    };
     let expanded;
     let prepared = if let Some(prepared) = theme.programs().declarations(body) {
         prepared
@@ -528,7 +523,10 @@ fn resolve_prepared_declarations(
         // value branch valid. This is what prevents a color token from being
         // misinterpreted as a spacing value merely because both spellings use a slash.
         .filter(|()| !*uses_value || resolved_value)
-        .filter(|()| !*requires_modifier || resolved_modifier)
+        // In a stylesheet's definition, a candidate without a modifier leaves out the
+        // declarations that read it, as in Tailwind. The package definitions of a name
+        // divide their candidates by the presence of the modifier.
+        .filter(|()| !*requires_modifier || resolved_modifier || (!stillwind && modifier.is_none()))
         .filter(|()| resolved_required_declarations == *required_declarations)
         .map(|()| output)
 }

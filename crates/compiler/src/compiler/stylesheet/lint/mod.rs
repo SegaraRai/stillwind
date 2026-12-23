@@ -16,6 +16,7 @@
 //!   `@custom-variant`.
 //! - [`headers`] builds comparable forms of rule and at-rule headers.
 //! - [`nesting`] checks variant selectors that omit `&`.
+//! - [`overridden`] finds utility definitions that a functional definition overrides.
 //! - [`runtime_conditionals`] reports the declarations that rendering leaves out
 //!   because their `--if()` cannot be lowered.
 //! - [`shadowing`] finds definitions that later definitions hide.
@@ -36,6 +37,7 @@ mod bypassed;
 mod definitions;
 mod headers;
 mod nesting;
+mod overridden;
 mod runtime_conditionals;
 mod shadowing;
 mod skipped;

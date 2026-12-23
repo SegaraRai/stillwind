@@ -21,6 +21,7 @@ use stillwind_syntax::Value;
 
 use super::super::context::ArbitraryValueCheck;
 use super::super::stillwind::COMPAT_COLOR_SUPPORT;
+use super::super::values::reads_fraction;
 use super::declarations::resolve_css_declarations;
 use super::nested::{
     NestedUtilityAtRule, NestedUtilityRule, ParsedNestedUtilityRule, split_nested_conditions,
@@ -257,24 +258,37 @@ pub(in crate::evaluation) struct PreparedUtilityBody {
 }
 
 impl PreparedUtilityBody {
+    /// Parses the definition body `text` and replaces its build-time functions with the
+    /// tokens of `theme`.
+    ///
+    /// Returns `Ok(None)` for a body that defines no utility: a variant body with
+    /// `@slot`, a body with a malformed theme reference, or a body whose rules cannot be
+    /// split.
+    ///
+    /// # Errors
+    ///
+    /// Returns a malformed property requirement with its byte offset in `text`.
     pub(in crate::evaluation) fn parse(
         text: &str,
+        theme: &ThemeIndex,
     ) -> Result<Option<Self>, PropertyRequirementError> {
         if text.contains("@slot") {
             return Ok(None);
         }
         let (text, required_properties) = take_property_requirements(text)?;
+        let text = match theme.lower_css_functions(&text) {
+            Ok(lowered) => lowered.unwrap_or(text),
+            Err(_) => return Ok(None),
+        };
         let Some((selector, direct, parent_body)) = split_utility_selector(&text) else {
             return Ok(None);
         };
         let Some((body, nested)) = split_nested_conditions(direct) else {
             return Ok(None);
         };
-        let consumes_modifier = body.contains("--modifier")
-            || body.contains("--fraction()")
-            || nested
-                .iter()
-                .any(|rule| rule.body.contains("--modifier") || rule.body.contains("--fraction()"));
+        let consumes_modifier = std::iter::once(body.as_str())
+            .chain(nested.iter().map(|rule| rule.body.as_str()))
+            .any(|body| body.contains("--modifier") || reads_fraction(body));
         Ok(Some(Self {
             body: (body).into(),
             selector: selector.map(Into::into),
@@ -341,9 +355,8 @@ fn resolve_valid_utility_body(
     let mut token_uses = declarations.diagnostic_data.token_uses;
     let mut arbitrary_uses = declarations.diagnostic_data.arbitrary_uses;
     let declaration = declarations.base;
-    let mut modifier_resolved = body.contains("--modifier(")
-        || body.contains("--modifier-map(")
-        || body.contains("--fraction()");
+    let mut modifier_resolved =
+        body.contains("--modifier(") || body.contains("--modifier-map(") || reads_fraction(body);
     let mut resolved_nested = Vec::new();
     for modern in declarations.compat_modern {
         resolved_nested.push(NestedUtilityRule {
@@ -365,7 +378,7 @@ fn resolve_valid_utility_body(
         for (condition, body) in expand_theme_wildcard_nested(condition, body, theme) {
             let uses_modifier = body.contains("--modifier(")
                 || body.contains("--modifier-map(")
-                || body.contains("--fraction()");
+                || reads_fraction(&body);
             let color_compatibility =
                 *at_rule != NestedUtilityAtRule::Supports || !condition.contains("color-mix(");
             let Some(declarations) = resolve(&body, color_compatibility) else {
@@ -459,6 +472,7 @@ fn resolve_valid_utility_body(
                 declaration: (declaration).into(),
                 selector,
                 nested: resolved_nested,
+                order: None,
             }]
         })?;
         (!parent_declaration.is_empty() || !additional.is_empty()).then_some(UtilityResolution {
@@ -544,14 +558,14 @@ fn expand_theme_wildcard_nested(
         .map(|(_, token)| token)
         .collect::<Vec<_>>();
     tokens.sort_by(|left, right| {
-        css_length_sort_key(&left.value.value)
-            .partial_cmp(&css_length_sort_key(&right.value.value))
+        css_length_sort_key(&theme.condition_value(left))
+            .partial_cmp(&css_length_sort_key(&theme.condition_value(right)))
             .unwrap_or(std::cmp::Ordering::Equal)
     });
     tokens
         .into_iter()
         .map(|token| {
-            let value = token.value.value.clone();
+            let value = theme.condition_value(token);
             (
                 condition.replace_text(marker, &value),
                 body.replace_text(marker, &value),

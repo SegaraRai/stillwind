@@ -16,7 +16,6 @@ use stillwind_diagnostics::MarkerUseErrorKind;
 use stillwind_syntax::{Candidate, Utility, Value, decode_arbitrary_value, parse_candidate};
 
 use super::super::suggestions::closest_spelling;
-use super::super::values::named_domain_values;
 use super::super::variants::{
     DocumentTargetFailure, MarkerUse, VariantContext, VariantFailureReason, document_target,
     marker_use, resolve_variant,
@@ -69,7 +68,7 @@ impl UtilityFailure {
                     matching_definitions(&format_args!("{root}{value}").to_lean_string(), theme)
                         .into_iter()
                         .filter(|definition| definition.name.strip_suffix('*') == Some(root))
-                        .flat_map(|definition| named_domain_values(&definition.body, theme))
+                        .flat_map(|definition| definition.named_values(theme))
                         .collect::<Vec<_>>();
                 closest_spelling(value, names, |value| {
                     resolves(

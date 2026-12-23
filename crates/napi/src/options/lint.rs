@@ -123,6 +123,8 @@ pub struct NativeLintOptions {
     pub duplicate_definition: Option<String>,
     /// Settings for `bypassed-undefinition`.
     pub bypassed_undefinition: Option<String>,
+    /// Settings for `overridden-definition`.
+    pub overridden_definition: Option<String>,
     /// Settings for `ignored-definition-condition`.
     pub ignored_definition_condition: Option<String>,
     /// Settings for `incompatible-theme-value`.
@@ -402,6 +404,10 @@ impl TryFrom<NativeLintOptions> for LintOverrides {
                 .transpose()?,
             bypassed_undefinition: input
                 .bypassed_undefinition
+                .map(|value| lint_severity(&value))
+                .transpose()?,
+            overridden_definition: input
+                .overridden_definition
                 .map(|value| lint_severity(&value))
                 .transpose()?,
             ignored_definition_condition: input

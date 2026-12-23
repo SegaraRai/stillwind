@@ -6,9 +6,7 @@ use std::collections::BTreeSet;
 use lean_string::{LeanStr, ToLeanStr};
 
 use stillwind_css::{CssRule, Declaration, fold_calc_expressions, properties_interfere};
-use stillwind_design_system::{
-    UtilityResolutionError, declared_properties, named_domain_values, resolve_utility,
-};
+use stillwind_design_system::{UtilityResolutionError, declared_properties, resolve_utility};
 use stillwind_syntax::{CandidatePrefix, Utility, parse_candidate};
 
 use super::super::index::rank;
@@ -598,7 +596,8 @@ fn eligible_label<'a>(
                 .get(&family)
                 .is_some_and(|definitions| {
                     definitions.iter().any(|definition| {
-                        named_domain_values(&definition.body, query.design_system.theme())
+                        definition
+                            .named_values(query.design_system.theme())
                             .iter()
                             .any(|name| name == capture)
                     })

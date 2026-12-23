@@ -36,6 +36,30 @@ fn snapshot_reports_unresolved_requests_and_invalid_options_without_flattening()
 }
 
 #[test]
+fn ignored_function_modifiers_do_not_fail_the_import() {
+    let mut loader =
+        DesignSystemLoader::new(DesignSystemOptions::default(), SourceRegistry::default());
+    let step = loader.provide(
+        0,
+        CssSourceName::from("root.css"),
+        None,
+        None,
+        "@import 'child.css' layer(a) theme(static) source(none) prefix(tw);".into(),
+    );
+    assert!(matches!(step, DesignSystemLoadStep::NeedFile(_)));
+    let DesignSystemLoadStep::Complete(Ok(snapshot)) = loader.provide(
+        1,
+        CssSourceName::from("child.css"),
+        None,
+        None,
+        ".a { color: red; }".into(),
+    ) else {
+        panic!("expected loaded snapshot");
+    };
+    assert!(snapshot.theme().custom_css().contains(".a { color: red; }"));
+}
+
+#[test]
 fn imported_variant_blocks_obey_later_shorthand_overrides() {
     let mut loader =
         DesignSystemLoader::new(DesignSystemOptions::default(), SourceRegistry::default());

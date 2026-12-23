@@ -2,6 +2,7 @@
 
 use lean_string::{ToLeanStr, ToLeanString};
 
+use stillwind_design_system::UtilityOrderMode;
 use stillwind_ir::{ScriptLanguage, ScriptModuleKind};
 use stillwind_js_oxc::OxcSourceAnalyzer;
 use stillwind_source::{CssSourceName, FileId, ModuleId, SourceFile};
@@ -206,6 +207,51 @@ fn makes_margin_utility_order_independent() {
     let inline = result.css.find("margin-inline:").expect("margin axis");
     let left = result.css.find("margin-left:").expect("margin side");
     assert!(margin < inline && inline < left, "{0}", result.css);
+}
+
+#[test]
+fn exact_and_functional_definitions_of_one_utility_keep_their_own_positions() {
+    let source = SourceFile::new(
+        FileId(1),
+        None,
+        None,
+        r#"import { style } from "stillwind/react"; export const props = style("px-2 p-4");"#,
+    )
+    .unwrap();
+    let theme = css_source(
+        FileId(2),
+        "@import \"stillwind\"; @utility p-4 { padding: 3px; color: red; }",
+    )
+    .unwrap();
+    // The axis padding of `px-2` stays after the padding of the package's `p-*`.
+    for (utility_order, expected) in [
+        (
+            UtilityOrderMode::Authored,
+            ["padding:calc(", "padding-inline:", "padding: 3px"],
+        ),
+        (
+            UtilityOrderMode::Tailwind,
+            ["padding: 3px", "padding:calc(", "padding-inline:"],
+        ),
+    ] {
+        let result = Compiler::compile_source(
+            &OxcSourceAnalyzer,
+            &source,
+            &ModuleId::from("test.tsx"),
+            ScriptLanguage::Tsx,
+            ScriptModuleKind::Unambiguous,
+            &theme,
+            &CssSourceName::from("stillwind.css"),
+            &CompilerOptions {
+                utility_order,
+                ..CompilerOptions::default()
+            },
+        );
+        assert!(result.diagnostics.is_empty(), "{result:?}");
+        let rule = &result.css[result.css.find("padding").unwrap()..];
+        let positions = expected.map(|text| rule.find(text).expect(text));
+        assert!(positions.is_sorted(), "{utility_order:?}: {rule}");
+    }
 }
 
 #[test]

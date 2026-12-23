@@ -54,6 +54,7 @@ decides. `--modifier()` reads the part after `/` in the same way.
 | `--tab-size-*` | A token of the namespace       | `tab-width-wide`  |
 | `integer`      | A bare value of the type       | `tab-width-2`     |
 | `[integer]`    | An arbitrary value of the type | `tab-width-[3]`   |
+| `--default(4)` | A candidate without a value    | `tab-width`       |
 
 <CompiledExample>
 
@@ -80,15 +81,16 @@ export const code = style("tab-width-wide text-fluid-lg/tight");
 
 </CompiledExample>
 
-A declaration whose `--value()` matches no form is left out. A candidate that
-matches no declaration produces no CSS, and
-[unknown-utility](/docs/lints/unknown-utility) reports it.
+A declaration whose `--value()` matches no form is left out. A declaration that
+reads `--modifier()` is left out when the candidate has no modifier, so
+`text-fluid-lg` sets only the font size. A candidate that matches no declaration
+produces no CSS, and [unknown-utility](/docs/lints/unknown-utility) reports it.
 
 ## Definitions with the same name
 
 A definition with an existing name adds its declarations to the existing
 utility. It does not replace it. Every definition that accepts the candidate
-contributes, and a later definition wins in the cascade.
+contributes, and a later definition of the same kind wins in the cascade.
 
 <CompiledExample>
 
@@ -106,10 +108,34 @@ export const page = style("container");
 
 </CompiledExample>
 
-A static definition replaces a functional one for its exact name:
-`@utility shadow-lg { ... }` replaces the built-in `shadow-*` for `shadow-lg`
-only. To remove built-in definitions, use
-[`@stillwind-undef-utility`](/docs/at-rules/stillwind-undef-utility).
+A static definition also adds to a functional one. `@utility text-sm { color: red; }`
+keeps the font size of the built-in `text-*`. When both set the same property, the
+definition that comes later in the stylesheet wins, so `@utility p-4 { padding: 3px; }`
+changes the padding of `p-4`. With
+[`utilityOrder: "tailwind"`](/docs/concepts/css-ordering), the built-in definition wins
+instead, as in Tailwind CSS, and
+[overridden-definition](/docs/lints/overridden-definition) reports your definition.
+
+To replace a built-in utility with all its declarations, remove its name first with
+[`@stillwind-undef-utility`](/docs/at-rules/stillwind-undef-utility):
+
+<CompiledExample>
+
+```css
+@stillwind-undef-utility text-sm;
+
+@utility text-sm {
+  font-size: 13px;
+}
+```
+
+```tsx
+import { style } from "stillwind/react";
+
+export const note = style("text-sm");
+```
+
+</CompiledExample>
 
 ### Read a value from one source
 

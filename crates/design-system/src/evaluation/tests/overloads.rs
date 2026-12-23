@@ -3,10 +3,10 @@
 //! Pins that `@utility` definitions use the same value domains as `@stillwind-utility`,
 //! that overloads are tried in reverse source order, that CSS fallbacks and extra
 //! selector targets survive merging in registration order, that definitions of one name
-//! add to each other as in Tailwind, and that color alpha emits both the sRGB fallback
-//! and the oklab upgrade.
+//! add to each other in the configured order, and that color alpha emits both the sRGB
+//! fallback and the oklab upgrade.
 
-use stillwind_test_support::{CssAssertions as _, assert_css_eq};
+use stillwind_test_support::{CssAssertions as _, assert_css_eq, css_source};
 
 use super::*;
 use crate::test_support::parse_fixture_theme;
@@ -33,23 +33,81 @@ fn definitions_of_one_name_add_to_each_other_in_registration_order() {
     );
 }
 
+/// Parses project CSS on top of the package CSS with the given ordering mode.
+fn project_ordered_by(order: crate::UtilityOrderMode, css: &str) -> crate::DesignSystemSnapshot {
+    crate::DesignSystemSnapshot::from_source(
+        &css_source(FileId(1), css).unwrap(),
+        "test.css".into(),
+        crate::DesignSystemOptions {
+            utility_order: order,
+            ..Default::default()
+        },
+    )
+    .unwrap()
+}
+
 #[test]
-fn an_exact_definition_makes_its_complete_candidate_static() {
-    // As in Tailwind, a static utility hides the functional ones of its root, so the
-    // `@stillwind-utility shadow-*` does not apply to `shadow-lg`.
+fn an_exact_definition_adds_to_the_functional_definitions_of_its_candidate() {
+    // The definitions of one utility are ordered like separate rules. For one property,
+    // the authored mode keeps the source order and the Tailwind mode puts the exact
+    // definition first, as Tailwind does.
+    use crate::UtilityOrderMode::{Authored, Tailwind};
+    let text_sm = "font-size: var(--text-sm); \
+                   line-height: var(--tw-leading, var(--text-sm--line-height));";
+    let package = "padding: calc(var(--spacing) * 4);";
+    for (order, candidate, expected) in [
+        (Authored, "text-sm", [text_sm, "color: red;"]),
+        (Tailwind, "text-sm", [text_sm, "color: red;"]),
+        (Authored, "p-4", [package, "padding: 3px;"]),
+        (Tailwind, "p-4", ["padding: 3px;", package]),
+    ] {
+        let snapshot = project_ordered_by(
+            order,
+            "@utility text-sm { color: red; } @utility p-4 { padding: 3px; }",
+        );
+        let resolved = resolve_utility(candidate, snapshot.theme()).unwrap();
+        assert_css_eq!(
+            resolved
+                .plain_declarations()
+                .unwrap()
+                .collect::<Vec<_>>()
+                .join(" "),
+            expected.join(" ")
+        );
+    }
+}
+
+#[test]
+fn an_escaped_definition_name_consumes_the_modifier() {
+    let theme = project(r"@utility tab-1\/2 { tab-size: 2; }");
+    assert_css_eq!(
+        resolve_utility("tab-1/2", &theme).unwrap().declaration,
+        "tab-size: 2;"
+    );
+}
+
+#[test]
+fn an_undefinition_of_one_name_excludes_it_from_wildcard_definitions() {
     let theme = project(
-        r"@utility shadow-lg { box-shadow: none; }
-@utility tab-1\/2 { tab-size: 2; }",
+        r"@stillwind-undef-utility shadow-lg;
+@stillwind-undef-utility w-1\/2;
+@utility shadow-lg { box-shadow: none; }
+@utility tab-* { tab-size: --value(integer); }
+@stillwind-undef-utility tab-4;",
     );
     assert_css_eq!(
         resolve_utility("shadow-lg", &theme).unwrap().declaration,
         "box-shadow: none;"
     );
-    // An escaped name includes the modifier, which it then consumes.
-    assert_css_eq!(
-        resolve_utility("tab-1/2", &theme).unwrap().declaration,
-        "tab-size: 2;"
-    );
+    for removed in ["shadow-lg/50", "w-1/2", "tab-4"] {
+        assert!(resolve_utility(removed, &theme).is_none(), "{removed}");
+    }
+    for kept in ["shadow-md/50", "w-1/3", "w-1", "tab-8"] {
+        assert!(resolve_utility(kept, &theme).is_some(), "{kept}");
+    }
+    let theme = project("@stillwind-undef-utility m-4;");
+    assert!(resolve_utility("m-4", &theme).is_none());
+    assert!(resolve_utility("-m-4", &theme).is_some());
 }
 
 #[test]

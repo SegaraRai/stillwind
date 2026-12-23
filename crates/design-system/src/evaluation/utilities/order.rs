@@ -113,7 +113,9 @@ impl UtilityPropertySort {
         }
     }
 
-    fn compare(&self, other: &Self) -> Ordering {
+    /// Compares two rules as Tailwind sorts them: by their first different property, and
+    /// then the rule with more declarations first.
+    pub(super) fn compare(&self, other: &Self) -> Ordering {
         for index in 0..self.properties.len().max(other.properties.len()) {
             let comparison = self
                 .properties

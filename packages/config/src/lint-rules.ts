@@ -334,6 +334,12 @@ export const lintRules = {
     defaults: null,
     options: null,
   },
+  "overridden-definition": {
+    category: "hazard",
+    nativeName: "overriddenDefinition",
+    defaults: null,
+    options: null,
+  },
   "ignored-definition-condition": {
     category: "hazard",
     nativeName: "ignoredDefinitionCondition",

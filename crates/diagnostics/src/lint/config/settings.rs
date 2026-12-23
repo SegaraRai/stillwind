@@ -210,7 +210,7 @@ mod tests {
                 assert_eq!(config.severity(), severity);
             }
         }
-        assert_eq!(names.len(), 76);
+        assert_eq!(names.len(), 77);
         for name in [
             "custom",
             "",
@@ -286,6 +286,7 @@ mod tests {
                 "invalid-runtime-condition": "deny",
                 "duplicate-definition": "warn",
                 "bypassed-undefinition": "warn",
+                "overridden-definition": "warn",
                 "ignored-definition-condition": "deny",
                 "incompatible-theme-value": "deny",
                 "ignored-tailwind-feature": "warn",

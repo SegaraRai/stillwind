@@ -163,6 +163,8 @@ pub struct LintOverrides {
     pub ignored_definition_condition: Option<LintSeverity>,
     /// Reporting level for `bypassed-undefinition`.
     pub bypassed_undefinition: Option<LintSeverity>,
+    /// Reporting level for `overridden-definition`.
+    pub overridden_definition: Option<LintSeverity>,
     /// Reporting level for `incompatible-theme-value`.
     pub incompatible_theme_value: Option<LintSeverity>,
     /// Reporting level for `ignored-tailwind-feature`.
@@ -466,6 +468,7 @@ impl LintOverrides {
             ),
             (LintKind::DuplicateDefinition, self.duplicate_definition),
             (LintKind::BypassedUndefinition, self.bypassed_undefinition),
+            (LintKind::OverriddenDefinition, self.overridden_definition),
             (
                 LintKind::IgnoredDefinitionCondition,
                 self.ignored_definition_condition,

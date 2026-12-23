@@ -188,7 +188,7 @@ export function registerCanonicalEditorContract(specifier: string): void {
     expect(query.canonicalCandidate("tone-[#00f]")).toBeNull();
     expect(query.canonicalCandidate("text-[1rem]/tight")).toBe("text-body/tight");
     expect(query.canonicalCandidate("[margin:-1rem]")).toBe("-m-gap");
-    expect(query.canonicalCandidate("[color:red]")).toBeNull();
+    expect(query.canonicalCandidate("[color:red]")).toBe("overlap-special-a");
     expect(query.canonicalCandidate("overlap-[rgb(255_0_0)]/50")).toBe("overlap-special-a/50");
   });
 

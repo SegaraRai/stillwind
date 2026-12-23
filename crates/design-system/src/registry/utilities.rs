@@ -14,13 +14,19 @@
 //! resolved. Duplicate names are preserved in source order because they are separate
 //! declaration branches, not a replacement.
 
+use std::ops::Range;
+
 use cssparser::Parser;
-use lean_string::{LeanStr, ToLeanStr};
+use lean_string::{LeanStr, LeanString, ToLeanStr, ToLeanString};
 
 use stillwind_css::{
-    CssBanner, banner_blocks, decode_css_escapes, extract_named_blocks, strip_css_comments,
-    whitespace_separated_ranges, without_banner_blocks,
+    CssBanner, CssNode, CssNodeKind, banner_blocks, decode_css_escapes, extract_named_blocks,
+    find_css_functions, parse_structure, strip_css_comments, whitespace_separated_ranges,
+    without_banner_blocks,
 };
+
+use crate::ThemeIndex;
+use crate::evaluation::{default_domain_value, named_domain_values};
 
 /// Where a definition comes from. Lint checks the declarations that a definition
 /// emits when the definition is the user's own, or when the lint settings select its
@@ -85,6 +91,30 @@ pub struct CustomUtility {
     /// Source of the definition, which decides whether lint checks the declarations
     /// that it emits.
     pub origin: DefinitionOrigin,
+    /// Names that an undefinition removed from a wildcard definition, such as `shadow-lg`
+    /// for `shadow-*` after `@stillwind-undef-utility shadow-lg;`. A name includes a
+    /// leading `-` and no modifier, unless the undefinition names one.
+    pub excluded: Vec<LeanStr>,
+}
+
+impl CustomUtility {
+    /// Returns the captures that the `--value()` placeholders of a wildcard definition
+    /// accept by name, as [`named_domain_values`] lists them, without the captures of
+    /// excluded names. Returns no captures for an exact definition.
+    #[must_use]
+    pub fn named_values(&self, theme: &ThemeIndex) -> Vec<LeanString> {
+        let Some(prefix) = self.name.strip_suffix('*') else {
+            return Vec::new();
+        };
+        let mut values = named_domain_values(&self.body, theme);
+        values.retain(|value| {
+            !self
+                .excluded
+                .iter()
+                .any(|name| name.strip_prefix(prefix) == Some(value.as_str()))
+        });
+        values
+    }
 }
 
 /// Header flags that decide how a definition combines with the other definitions of
@@ -210,6 +240,7 @@ pub fn parse_stillwind_utility_definitions(css: &str) -> Vec<CustomUtility> {
                 implementation,
                 plugin: false,
                 origin: DefinitionOrigin::default(),
+                excluded: Vec::new(),
             })
         })
         .collect()
@@ -218,7 +249,8 @@ pub fn parse_stillwind_utility_definitions(css: &str) -> Vec<CustomUtility> {
 /// Parses user-authored `@utility` definitions without requiring a complete theme
 /// stylesheet. Returns each definition with the byte offset of its directive in `css`.
 /// Commented example CSS cannot register a definition, and comments inside a header or
-/// body are removed.
+/// body are removed. A definition with a `--default()` value also returns the definition
+/// of its name without a value, as [`bare_definition`] describes.
 ///
 /// Returned definitions carry no `position`: authored ordering reads a definition's
 /// position from [`crate::ThemeIndex::utility_positions`], and Tailwind ordering
@@ -226,35 +258,105 @@ pub fn parse_stillwind_utility_definitions(css: &str) -> Vec<CustomUtility> {
 pub(crate) fn parse_utility_definitions(css: &str) -> Vec<(usize, CustomUtility)> {
     extract_named_blocks(css, "@utility")
         .into_iter()
-        .filter_map(|(offset, header, body)| {
-            let UtilityHeader {
-                name,
-                tw_sort,
-                role,
-                implementation,
-            } = parse_utility_header(strip_css_comments(&header).trim())?;
-            let banners = banner_blocks(&body)
-                .ok()?
+        .flat_map(|(offset, header, body)| {
+            let definition = parse_utility_definition(&header, &body);
+            let bare = definition.as_ref().and_then(bare_definition);
+            definition
                 .into_iter()
-                .map(|block| block.banner)
-                .collect();
-            let body = without_banner_blocks(&body).ok()?;
-            Some((
-                offset,
-                CustomUtility {
-                    banners,
-                    name,
-                    body: strip_css_comments(&body).trim().into(),
-                    position: None,
-                    tw_sort,
-                    role,
-                    implementation,
-                    plugin: false,
-                    origin: DefinitionOrigin::default(),
-                },
-            ))
+                .chain(bare)
+                .map(move |definition| (offset, definition))
         })
         .collect()
+}
+
+/// Returns the definition of the name without a value, such as `tabs` for
+/// `@utility tabs-* { tab-size: --value(integer, --default(4)); }`, or `None` when no
+/// `--value()` of `utility` has a `--default()` domain.
+///
+/// The body has the default values in place of their `--value()` calls. A declaration or
+/// rule header whose `--value()` has no default does not apply without a value, so it is
+/// left out.
+fn bare_definition(utility: &CustomUtility) -> Option<CustomUtility> {
+    /// Appends the edits for `nodes` and returns whether one inserts a default value.
+    fn collect(css: &str, nodes: &[CssNode], edits: &mut Vec<(Range<usize>, LeanString)>) -> bool {
+        let mut found = false;
+        for node in nodes {
+            let (part, block) = match &node.kind {
+                CssNodeKind::Declaration { value, .. } => (value, None),
+                CssNodeKind::StyleRule { selector, block } => (selector, Some(block)),
+                CssNodeKind::AtRule { prelude, block, .. } => (prelude, block.as_ref()),
+            };
+            let calls = find_css_functions(&css[part.clone()], &["--value"], 0)
+                .into_iter()
+                .map(|call| {
+                    let arguments =
+                        part.start + call.arguments.start..part.start + call.arguments.end;
+                    let value = default_domain_value(&css[arguments])?;
+                    Some((
+                        part.start + call.start..part.start + call.end?,
+                        value.into(),
+                    ))
+                })
+                .collect::<Option<Vec<_>>>();
+            let Some(calls) = calls else {
+                edits.push((node.range.clone(), LeanString::new()));
+                continue;
+            };
+            found |= !calls.is_empty();
+            edits.extend(calls);
+            if let Some(block) = block {
+                found |= collect(css, &block.children, edits);
+            }
+        }
+        found
+    }
+
+    if !utility.body.contains("--default(") || utility.role != UtilityRole::default() {
+        return None;
+    }
+    let name = utility.name.strip_suffix("-*")?;
+    let mut edits = Vec::new();
+    if !collect(&utility.body, &parse_structure(&utility.body), &mut edits) {
+        return None;
+    }
+    let mut body = utility.body.to_lean_string();
+    for (range, replacement) in edits.into_iter().rev() {
+        body.replace_range(range, &replacement);
+    }
+    Some(CustomUtility {
+        name: name.into(),
+        body: body.trim().into(),
+        ..utility.clone()
+    })
+}
+
+/// Parses the header and body of one `@utility` block, or returns `None` for an invalid
+/// header or body.
+fn parse_utility_definition(header: &str, body: &str) -> Option<CustomUtility> {
+    let UtilityHeader {
+        name,
+        tw_sort,
+        role,
+        implementation,
+    } = parse_utility_header(strip_css_comments(header).trim())?;
+    let banners = banner_blocks(body)
+        .ok()?
+        .into_iter()
+        .map(|block| block.banner)
+        .collect();
+    let body = without_banner_blocks(body).ok()?;
+    Some(CustomUtility {
+        banners,
+        name,
+        body: strip_css_comments(&body).trim().into(),
+        position: None,
+        tw_sort,
+        role,
+        implementation,
+        plugin: false,
+        origin: DefinitionOrigin::default(),
+        excluded: Vec::new(),
+    })
 }
 
 #[cfg(test)]
@@ -321,6 +423,31 @@ mod tests {
         assert_eq!(
             stillwind_utilities[0].position,
             css.find("@stillwind-utility")
+        );
+    }
+
+    #[test]
+    fn default_values_define_the_name_without_a_value() {
+        let utilities = utility_definitions(
+            "@utility tabs-* { tab-size: --value(integer, --default(4)); top: --value(integer);\
+             left: --modifier(integer); &:hover { width: --value([length], --default(calc(1px + 2px))); } }\
+             @utility plain-* { top: --value(integer); left: --modifier(integer, --default(1)); }",
+        );
+        assert_eq!(
+            utilities
+                .iter()
+                .map(|utility| utility.name.as_str())
+                .collect::<Vec<_>>(),
+            ["tabs-*", "tabs", "plain-*"]
+        );
+        let body = utilities[1]
+            .body
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert_eq!(
+            body,
+            "tab-size: 4; left: --modifier(integer); &:hover { width: calc(1px + 2px); }"
         );
     }
 

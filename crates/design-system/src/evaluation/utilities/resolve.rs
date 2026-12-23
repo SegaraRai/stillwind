@@ -25,12 +25,13 @@ use super::super::values::color_fallback;
 use super::body::{UtilityResolution, UtilityResolutionError};
 use super::diagnosis::{UtilityFailure, diagnose_utility};
 use super::formatting::finalize_declaration;
-use super::matching::resolve_named_utility;
+use super::matching::{resolve_named_utility, utility_order};
 use super::nested::{NestedUtilityAtRule, NestedUtilityRule};
-use super::order::{UtilityOrder, UtilityPropertySort};
+use super::order::UtilityOrder;
 use super::ranges::{arbitrary_value_range, modifier_value_range};
 use super::variables::VariableMismatch;
 use crate::conditionals::runtime_value_branches;
+use crate::theme::ReferenceContext;
 use crate::{DefinitionOrigin, ThemeIndex, UtilityOrderMode};
 
 /// One candidate resolved to the declarations and selectors it emits.
@@ -42,7 +43,7 @@ pub struct ResolvedUtility {
     /// Source selections and value checks retained for diagnostics and fixes.
     pub diagnostic_data: UtilityDiagnosticData,
     /// Ordering key of this resolution in the snapshot's configured mode, computed
-    /// before variant application.
+    /// before variant application. Additional targets can have their own key.
     pub order: UtilityOrder,
     /// The parsed candidate, including its variants, flags, and modifier.
     pub candidate: Candidate,
@@ -64,6 +65,29 @@ pub struct ResolvedUtility {
     /// fallbacks and selector-bearing branches must never be discarded merely because
     /// they share one candidate spelling.
     pub additional: Vec<ResolvedUtilityTarget>,
+}
+
+impl ResolvedUtility {
+    /// Returns the declaration list of every target in output order, or `None` when the
+    /// utility writes anything other than base declarations on its own class.
+    #[must_use]
+    pub fn plain_declarations(&self) -> Option<impl Iterator<Item = &str>> {
+        let plain = |selector: &Option<LeanStr>, nested: &[NestedUtilityRule]| {
+            selector.is_none() && nested.is_empty()
+        };
+        (plain(&self.selector, &self.nested)
+            && self
+                .additional
+                .iter()
+                .all(|target| plain(&target.selector, &target.nested)))
+        .then(|| {
+            std::iter::once(self.declaration.as_str()).chain(
+                self.additional
+                    .iter()
+                    .map(|target| target.declaration.as_str()),
+            )
+        })
+    }
 }
 
 /// Source selections and value checks used to diagnose a resolved utility.
@@ -201,6 +225,9 @@ pub struct ResolvedUtilityTarget {
     pub selector: Option<LeanStr>,
     /// Nested rules emitted inside this target, in authored order.
     pub nested: Vec<NestedUtilityRule>,
+    /// Ordering key of a target from a definition that has its own place in the output.
+    /// `None` when the target shares the order of the utility.
+    pub order: Option<UtilityOrder>,
 }
 
 /// Resolves the utility part of a candidate, or returns `None` when no definition
@@ -234,13 +261,11 @@ fn resolve_candidate(
             {
                 return Ok(None);
             }
-            let Some(value) = theme.inline_theme_functions(value) else {
-                return Ok(None);
-            };
-            let Some(value) = theme.resolve_theme_references(&value).ok().flatten() else {
-                return Ok(None);
-            };
-            let Some(value) = theme.resolve_css_functions(&value) else {
+            let Some(value) = theme
+                .lower_value(value, ReferenceContext::ArbitraryValue)
+                .ok()
+                .flatten()
+            else {
                 return Ok(None);
             };
             let value = if let Some(modifier) = modifier {
@@ -312,31 +337,7 @@ fn resolve_candidate(
             resolution
         }
     };
-    let groups = std::iter::once(resolution.declaration.as_str())
-        .chain(
-            resolution
-                .nested
-                .iter()
-                .filter(|rule| !rule.compatibility)
-                .map(|rule| rule.declaration.as_str()),
-        )
-        .chain(resolution.additional.iter().flat_map(|target| {
-            std::iter::once(target.declaration.as_str()).chain(
-                target
-                    .nested
-                    .iter()
-                    .filter(|rule| !rule.compatibility)
-                    .map(|rule| rule.declaration.as_str()),
-            )
-        }));
-    let properties = UtilityPropertySort::from_groups(groups, resolution.tw_sort.as_deref());
-    let order = match theme.utility_order() {
-        UtilityOrderMode::Authored => UtilityOrder::Authored {
-            position: resolution.position,
-            properties,
-        },
-        UtilityOrderMode::Tailwind => UtilityOrder::Tailwind(properties),
-    };
+    let order = utility_order(&resolution, theme);
     let mut banners = resolution.banners;
     for group in &resolution.diagnostic_data.token_uses {
         for name in &group.tokens {

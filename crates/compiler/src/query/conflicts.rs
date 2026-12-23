@@ -167,24 +167,23 @@ impl DesignSystemQuery {
         let Ok(resolved) = resolve_utility(utility, self.context.design_system.theme())? else {
             return Ok(None);
         };
-        if resolved.candidate.important
-            || resolved.selector.is_some()
-            || !resolved.nested.is_empty()
-            || !resolved.additional.is_empty()
-        {
+        if resolved.candidate.important {
             return Ok(None);
         }
-        let css = &resolved.declaration;
-        Ok(Some(
-            declaration_ranges(css)
-                .into_iter()
-                .filter_map(|range| {
-                    let (property, value) = css[range].split_once(':')?;
+        Ok(resolved.plain_declarations().map(|declarations| {
+            declarations
+                .flat_map(|css| {
+                    declaration_ranges(css)
+                        .into_iter()
+                        .map(move |range| &css[range])
+                })
+                .filter_map(|declaration| {
+                    let (property, value) = declaration.split_once(':')?;
                     let property = property.trim();
                     (!property.starts_with("--"))
                         .then(|| (property.to_ascii_lowercase().into(), value.trim().into()))
                 })
-                .collect(),
-        ))
+                .collect()
+        }))
     }
 }

@@ -27,7 +27,8 @@ use std::sync::Arc;
 use lean_string::{LeanStr, ToLeanStr};
 
 use stillwind_css::{
-    CssNode, CssNodeKind, extract_directive_blocks, extract_order_statements, parse_structure,
+    CssNode, CssNodeKind, decode_css_escapes, extract_directive_blocks, extract_order_statements,
+    parse_structure,
 };
 
 use super::utilities::{DefinitionOrigin, parse_utility_definitions};
@@ -125,7 +126,8 @@ impl Contexts {
 /// One statement that changes registries.
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum RegistryOperation {
-    /// `@stillwind-undef-utility <pattern>;`
+    /// `@stillwind-undef-utility <pattern>;`. A pattern without `*` also removes its name
+    /// from the wildcard definitions that match it.
     UndefUtility(LeanStr),
     /// `@stillwind-undef-variant <pattern>;`
     UndefVariant(LeanStr),
@@ -224,9 +226,23 @@ impl ContextDefinitions {
     fn apply(&mut self, operation: &RegistryOperation) {
         match operation {
             RegistryOperation::UndefUtility(pattern) => {
-                let keep = |utility: &Arc<CustomUtility>| !matches_pattern(pattern, &utility.name);
-                self.stillwind_utilities.retain(keep);
-                self.utilities.retain(keep);
+                let name = decode_css_escapes(pattern).unwrap_or_else(|| pattern.clone());
+                for utilities in [&mut self.stillwind_utilities, &mut self.utilities] {
+                    utilities.retain(|utility| !matches_pattern(&name, &utility.name));
+                    if name.ends_with('*') {
+                        continue;
+                    }
+                    // One name of a wildcard definition is excluded from it.
+                    for utility in utilities {
+                        if utility
+                            .name
+                            .strip_suffix('*')
+                            .is_some_and(|prefix| name.starts_with(prefix))
+                        {
+                            Arc::make_mut(utility).excluded.push(name.clone());
+                        }
+                    }
+                }
             }
             RegistryOperation::UndefVariant(pattern) => {
                 let keep = |variant: &Arc<CustomVariant>| !matches_pattern(pattern, &variant.name);

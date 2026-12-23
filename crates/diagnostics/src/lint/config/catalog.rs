@@ -355,6 +355,7 @@ define_lint_rules! {
         ClampedValue => "clamped-value",
         DuplicateDefinition => "duplicate-definition",
         BypassedUndefinition => "bypassed-undefinition",
+        OverriddenDefinition => "overridden-definition",
         IgnoredDefinitionCondition => "ignored-definition-condition",
         IncompatibleThemeValue => "incompatible-theme-value",
         IgnoredTailwindFeature => "ignored-tailwind-feature",
@@ -410,6 +411,7 @@ impl LintKind {
                     | Self::InvalidCssDirective
                     | Self::DuplicateDefinition
                     | Self::BypassedUndefinition
+                    | Self::OverriddenDefinition
                     | Self::IgnoredDefinitionCondition
                     | Self::IncompatibleThemeValue
                     | Self::IgnoredTailwindFeature
@@ -441,6 +443,7 @@ impl LintKind {
                     | Self::InvalidRuntimeCondition
                     | Self::DuplicateDefinition
                     | Self::BypassedUndefinition
+                    | Self::OverriddenDefinition
                     | Self::IgnoredDefinitionCondition
                     | Self::IncompatibleThemeValue
                     | Self::IgnoredTailwindFeature

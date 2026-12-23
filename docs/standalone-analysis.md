@@ -306,6 +306,15 @@ Other rules check only stylesheets. They check definitions and theme references:
   undefinition removed the earlier definitions of its name. A later undefinition of the
   registry, or an undefinition that also changes `default`, is not bypassed. The
   finding covers the definition name.
+- `overridden-definition` (hazard, default `warn`) reports a `@utility` definition
+  without a capture that sets a property which a functional definition of the same
+  utility sets again after it. With `utilityOrder: "tailwind"`, `@utility p-4 { padding:
+  3px; }` loses to the package's `p-*` in this way. In the default order, only a
+  functional definition that is written later wins.
+  [Utility definitions with the same name](css-emission.md#utility-definitions-with-the-same-name)
+  describes the order. The message names `@stillwind-undef-utility` or the source order as
+  the way to replace the utility. No fix changes the stylesheet, because the generated
+  CSS would change. The finding covers the definition name.
 - `duplicate-definition` (hazard, default `warn`) reports an earlier `@custom-variant`
   or `@utility` that later definitions with the same name hide completely, so it is
   never used. A later variant definition hides an earlier one when it resolves.

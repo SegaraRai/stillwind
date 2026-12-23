@@ -139,11 +139,18 @@ fn utility_bodies_are_checked_and_other_definitions_are_not() {
     assert_eq!(
         default_findings(
             "@utility thing { @apply unknown-x; &:hover { @apply unknown-y; } }
-             @variant nope { .x { } }"
+             @custom-variant nope { &.x { } }"
         ),
         [
             finding(LintKind::UnknownUtility, "unknown-x"),
             finding(LintKind::UnknownUtility, "unknown-y"),
+        ]
+    );
+    assert_eq!(
+        default_findings("@variant nope { .x { @apply unknown-x; } }"),
+        [
+            finding(LintKind::UnknownVariant, "nope"),
+            finding(LintKind::UnknownUtility, "unknown-x"),
         ]
     );
     assert_eq!(

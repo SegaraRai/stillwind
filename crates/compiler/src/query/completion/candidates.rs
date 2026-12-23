@@ -9,8 +9,7 @@ use std::sync::Arc;
 use lean_string::{LeanStr, ToLeanStr};
 
 use stillwind_design_system::{
-    CustomUtility, DesignSystemRevision, MarkerForm, UtilityResolutionError, named_domain_values,
-    placeholder_namespaces,
+    CustomUtility, DesignSystemRevision, MarkerForm, UtilityResolutionError, placeholder_namespaces,
 };
 use stillwind_syntax::{CandidatePrefix, parse_candidate};
 
@@ -105,7 +104,7 @@ impl DesignSystemQuery {
         let theme = self.context.design_system.theme();
         for definition in self.context_definitions(context) {
             if let Some(root) = definition.name.strip_suffix('*') {
-                for value in named_domain_values(&definition.body, theme) {
+                for value in definition.named_values(theme) {
                     vocabulary.insert(format_args!("{root}{value}").to_lean_str());
                 }
             } else {

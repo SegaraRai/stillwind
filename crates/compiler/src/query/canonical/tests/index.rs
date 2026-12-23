@@ -241,7 +241,7 @@ fn canonical_modifiers_keep_branches_that_do_not_have_base_output() {
 #[test]
 fn canonical_indexes_keep_shadowing_families_and_exact_overrides() {
     let query = make_query(
-        "@theme { --*:initial; --color-special-a:blue; --color-a:red; --color-b:blue; --color-empty:transparent; } @utility tone-* { color:--value(--color-*, [color]); } @utility tone-special-* { color:--value(--color-*, [color]); } @utility tone-a { color:blue; }",
+        "@theme { --*:initial; --color-special-a:blue; --color-a:red; --color-b:blue; --color-empty:transparent; } @utility tone-* { color:--value(--color-*, [color]); } @utility tone-special-* { color:--value(--color-*, [color]); } @stillwind-undef-utility tone-a; @utility tone-a { color:blue; }",
         CompilerOptions::default(),
     );
     assert_eq!(

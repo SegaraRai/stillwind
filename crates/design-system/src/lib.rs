@@ -66,8 +66,8 @@ mod theme;
 pub use conditionals::{RuntimeCondition, runtime_if_arguments};
 pub use evaluation::{
     ConditionContext, DocumentTargetFailure, InvalidPropertyValue, InvalidValueReason, MarkerUse,
-    NestedUtilityAtRule, NestedUtilityRule, NumericDomain, NumericKind, RedundantVariant,
-    ResolvedUtility, ResolvedUtilityTarget, ResolvedVariant, ThemeValueMismatch,
+    NestedUtilityAtRule, NestedUtilityRule, NumericDomain, NumericKind, OverriddenUtility,
+    RedundantVariant, ResolvedUtility, ResolvedUtilityTarget, ResolvedVariant, ThemeValueMismatch,
     UnsatisfiableVariants, UntypedVariable, UtilityArbitraryUse, UtilityDeclaration,
     UtilityDiagnosticData, UtilityFailure, UtilityFailureReason, UtilityOrder, UtilityPropertySort,
     UtilityResolutionError, UtilityTokenUse, VariableMismatch, VariableTypeSource,
@@ -76,13 +76,13 @@ pub use evaluation::{
     VariantSequenceOrder, VariantValueSource, check_candidate_variants, compare_variant_sequences,
     compound_variant_inner, document_scoped_selector, document_target, dynamic_named_spelling,
     exact_variant_definition_resolves, functional_domain_shapes,
-    is_tailwind_relationship_candidate, marker_use, named_domain_values, placeholder_namespaces,
-    redundant_variants, repeated_subject_selector, resolve_utility, resolve_variant,
-    resolve_variant_with_usage, stillwind_declaration_formats, stillwind_definitions,
-    stillwind_omit_token_prefixes, stillwind_property_definitions, stillwind_theme_order,
-    stillwind_utility_token_prefixes, suggested_theme_token, theme_value_mismatch,
-    unresolvable_value_namespaces, unsatisfiable_variants, utility_family, utility_value_range,
-    variant_alternatives,
+    is_tailwind_relationship_candidate, marker_use, named_domain_values, overridden_utility,
+    placeholder_namespaces, redundant_variants, repeated_subject_selector, resolve_utility,
+    resolve_variant, resolve_variant_with_usage, stillwind_declaration_formats,
+    stillwind_definitions, stillwind_omit_token_prefixes, stillwind_property_definitions,
+    stillwind_theme_order, stillwind_utility_token_prefixes, suggested_theme_token,
+    theme_value_mismatch, unresolvable_value_namespaces, unsatisfiable_variants, utility_family,
+    utility_value_range, variant_alternatives,
 };
 pub use loading::{
     CssDependencyKind, CssFileInput, CssFileRequest, CssResourceReference, CssSource,
@@ -111,7 +111,7 @@ pub use target::{BrowserTargetError, BrowserTargets};
 pub use theme::{
     DynamicFamily, DynamicFamilyKind, ThemeIndex, ThemeNamespace, ThemeNamespaces,
     ThemeReferenceError, ThemeScale, ThemeValue, ThemeValueMode, ThemeValuePrecedence,
-    ThemeValueRole, UtilityImportance, parse_theme,
+    ThemeValueRole, UtilityImportance, parse_theme, theme_reference_name,
 };
 
 #[cfg(test)]

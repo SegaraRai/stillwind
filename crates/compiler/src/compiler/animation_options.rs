@@ -51,12 +51,8 @@ pub(crate) fn resolve_options(
             continue;
         }
         match resolve_utility(&raw, theme) {
-            Ok(Ok(resolved))
-                if resolved.selector.is_none()
-                    && resolved.nested.is_empty()
-                    && resolved.additional.is_empty() =>
-            {
-                declaration.push_str(&resolved.declaration);
+            Ok(Ok(resolved)) if resolved.plain_declarations().is_some() => {
+                declaration.extend(resolved.plain_declarations().into_iter().flatten());
                 banners.extend(resolved.banners);
             }
             Ok(_) => {
