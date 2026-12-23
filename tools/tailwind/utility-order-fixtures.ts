@@ -31,9 +31,9 @@ const css = `
 @utility order-invalid-sort { --tw-sort:invalid; color:red; }
 @utility order-sort-important { --tw-sort:margin!important; color:red; }
 @utility order-nested { color:red; @media (width > 1px) { display:block; --extra:; } }
-@utility order-2 { color:red; }
-@utility order-02 { color:red; }
-@utility order-10 { color:red; }
+@utility rank-2 { color:red; }
+@utility rank-02 { color:red; }
+@utility rank-10 { color:red; }
 `;
 const system = await load(readFileSync(require.resolve("tailwindcss/theme.css"), "utf8") + css);
 const candidates = [
@@ -42,8 +42,8 @@ const candidates = [
   "[color:red]",
   "[--x:1]",
   "[margin:1px]",
-  "order-2!",
-  "order-10!",
+  "rank-2!",
+  "rank-10!",
   "w-2.5",
   "w-10",
 ];
@@ -62,7 +62,7 @@ for (const candidate of candidates) {
     ),
     propertySort,
   ]);
-  if (signatures.has(signature) && !candidate.startsWith("order-")) {
+  if (signatures.has(signature) && !/^(?:order|rank)-/.test(candidate)) {
     continue;
   }
   signatures.add(signature);

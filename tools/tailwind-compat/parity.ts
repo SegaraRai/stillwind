@@ -11,7 +11,9 @@ import {
   compileParity,
   parityFixture,
   fixtureThemeKeyframes,
+  type UtilityOrder,
 } from "./comparison.ts";
+import { intendedDifferences } from "./intended-differences.ts";
 import { generatesInvalidCss } from "./invalid-upstream.ts";
 import { stillwindFixtureCss } from "./stillwind-css.ts";
 
@@ -244,8 +246,6 @@ function printCounter(label: string, counter: Map<string, number>, limit = 20): 
   }
 }
 
-const minify = comparisonCss;
-
 function selector(candidate: string): string {
   const escaped = candidate.replaceAll(/[^a-zA-Z0-9_-]/g, (value) =>
     value.codePointAt(0)! >= 0x80 ? value : `\\${value}`,
@@ -253,10 +253,113 @@ function selector(candidate: string): string {
   return /^\d/.test(candidate) ? `\\3${candidate[0]} ${escaped.slice(1)}` : escaped;
 }
 
+/** The result of comparing one candidate, or the authored CSS of a case without one. */
+interface Comparison {
+  /** Comparison text of the Stillwind output. Empty when Stillwind threw an error. */
+  received: string;
+  /** Describes a difference from Tailwind. Absent when the results are equivalent. */
+  failure?: string;
+  /** Whether Tailwind generates invalid CSS, so there is no output to compare. */
+  excluded?: boolean;
+}
+
+let printed = 0;
+
+/** Prints the difference of one candidate, up to 20 differences in each run. */
+function printDifference(label: string, expected: string, detail: string): void {
+  if (!quiet && printed < 20) {
+    printed += 1;
+    console.error(`\n--- ${label} ---\nTailwind: ${expected}\n${detail}`);
+  }
+}
+
+/** Names one comparison, with the ordering mode when it is not the default. */
+function comparisonLabel(name: string, candidate: string, utilityOrder: UtilityOrder): string {
+  const label = `${name} ${candidate}`.trimEnd();
+  return utilityOrder === "authored" ? label : `${label} (utilityOrder: ${utilityOrder})`;
+}
+
+/** Compiles one candidate of a fixture with both compilers and compares the CSS. */
+async function compare(
+  file: string,
+  name: string,
+  input: string,
+  frames: ReadonlySet<string>,
+  candidate: string,
+  utility: string,
+  utilityOrder: UtilityOrder,
+): Promise<Comparison> {
+  const label = comparisonLabel(name, candidate, utilityOrder);
+  const source = `import { style } from "stillwind/react"; const props = style(${JSON.stringify(utility)});`;
+  const tailwind = await compileTailwindCss({
+    css: input,
+    candidates: [utility],
+    base: fixtureRoot,
+    from: join(fixtureRoot, "parity-theme.css"),
+  });
+  const expected = comparisonCss(tailwind, frames);
+  let native: {
+    css: string;
+    classes: {
+      className: string;
+    }[];
+    diagnostics: unknown[];
+  };
+  let received = "";
+  try {
+    native = compileParity(source, stillwindFixtureCss(input), utilityOrder) as typeof native;
+    received = comparisonCss(
+      native.classes.length === 0
+        ? native.css
+        : native.css.replaceAll(native.classes[0].className, selector(utility)),
+    );
+  } catch (error) {
+    recordDifference(file, candidate, expected, "", "native-exception");
+    printDifference(label, expected, String(error));
+    return { received: "", failure: `${label}: native exception ${String(error)}` };
+  }
+  const rejected = native.diagnostics.length !== 0 || native.classes.length === 0;
+  if (generatesInvalidCss(candidate)) {
+    return rejected
+      ? { received, excluded: true }
+      : { received, failure: `${label}: accepted CSS that Tailwind generates as invalid` };
+  }
+  // Lowering nested rules can produce rules that only a second pass merges.
+  const equivalent =
+    expected === received ||
+    hasEquivalentDeclarationOrder(expected, received) ||
+    comparisonCss(expected) === comparisonCss(received);
+  if (rejected) {
+    // A rejected/empty candidate must not hide extra generated CSS. A fixture
+    // with no style call still compares its authored @apply output directly.
+    if (equivalent && (expected === "" || native.diagnostics.length === 0)) {
+      return { received };
+    }
+    recordDifference(file, candidate, expected, "", "unresolved");
+    printDifference(
+      `${label} (unresolved)`,
+      expected,
+      `Stillwind: ${received}${debugRaw ? `\nNative diagnostics: ${JSON.stringify(native.diagnostics)}\nRaw: ${native.css}` : ""}`,
+    );
+    return { received, failure: `${label}: unresolved by Stillwind` };
+  }
+  if (equivalent || (expected === "@layer utilities;" && received === "")) {
+    return { received };
+  }
+  recordDifference(file, candidate, expected, received);
+  printDifference(
+    label,
+    expected,
+    `Stillwind: ${received}${debugRaw ? `\nRaw: ${native.css}` : ""}`,
+  );
+  return { received, failure: label };
+}
+
 const failures: string[] = [];
+const unusedDifferences = new Set(intendedDifferences);
 let checked = 0;
+let compared = 0;
 let skipped = 0;
-let unresolvedShown = 0;
 for (const file of readdirSync(caseRoot)
   .filter((name) => name.endsWith(".fixture.md"))
   .filter((name) => !fileFilter || name === fileFilter)
@@ -270,6 +373,11 @@ for (const file of readdirSync(caseRoot)
     const adapted = parityFixture(fixtureCase.input);
     const input = adapted.css;
     const frames = fixtureThemeKeyframes(input);
+    // The order of the package's utilities matches Tailwind in both modes, so only the
+    // cases that define utilities depend on the mode.
+    const utilityOrders: UtilityOrder[] = /@utility\b/.test(input)
+      ? ["authored", "tailwind"]
+      : ["authored"];
     const candidates = fixtureCase.candidates.split(/\s+/).filter(Boolean);
     if (candidates.length === 0) {
       candidates.push("");
@@ -288,74 +396,37 @@ for (const file of readdirSync(caseRoot)
       if (checked % 250 === 0) {
         await setImmediate();
       }
-      const utility = adapted.candidate(candidate);
-      const themePath = join(fixtureRoot, "parity-theme.css");
-      const source = `import { style } from "stillwind/react"; const props = style(${JSON.stringify(utility)});`;
-      const tailwind = await compileTailwindCss({
-        css: input,
-        candidates: [utility],
-        base: fixtureRoot,
-        from: themePath,
-      });
-      const expected = comparisonCss(tailwind, frames);
-      let native: {
-        css: string;
-        classes: {
-          className: string;
-        }[];
-        diagnostics: unknown[];
-      };
-      try {
-        native = compileParity(source, stillwindFixtureCss(input)) as typeof native;
-      } catch (error) {
-        failures.push(`${file} ${candidate}: native exception ${String(error)}`);
-        recordDifference(file, candidate, expected, "", "native-exception");
-        continue;
-      }
-      const rejected = native.diagnostics.length !== 0 || native.classes.length === 0;
-      if (generatesInvalidCss(candidate)) {
-        if (rejected) {
-          skipped += 1;
-        } else {
-          failures.push(`${file} ${candidate}: accepted CSS that Tailwind generates as invalid`);
-        }
-        continue;
-      }
-      if (rejected) {
-        const received = minify(native.css);
-        // A rejected/empty candidate must not hide extra generated CSS. A fixture
-        // with no style call still compares its authored @apply output directly.
-        if (
-          (expected === received || hasEquivalentDeclarationOrder(expected, received)) &&
-          (expected === "" || native.diagnostics.length === 0)
-        ) {
-          continue;
-        }
-        failures.push(`${file} ${candidate}: unresolved by Stillwind`);
-        recordDifference(file, candidate, expected, "", "unresolved");
-        if (!quiet && unresolvedShown < 20) {
-          unresolvedShown += 1;
-          console.error(`\n--- ${file} ${candidate} (unresolved) ---\nTailwind: ${expected}`);
-          if (debugRaw) {
-            console.error(
-              `Native diagnostics: ${JSON.stringify(native.diagnostics)}\nRaw: ${native.css}`,
+      for (const utilityOrder of utilityOrders) {
+        const result = await compare(
+          file,
+          fixtureCase.name,
+          input,
+          frames,
+          candidate,
+          adapted.candidate(candidate),
+          utilityOrder,
+        );
+        compared += 1;
+        const label = comparisonLabel(fixtureCase.name, candidate, utilityOrder);
+        const intended = intendedDifferences.find(
+          (entry) =>
+            entry.name === fixtureCase.name &&
+            entry.candidate === candidate &&
+            (entry.utilityOrder ?? utilityOrder) === utilityOrder,
+        );
+        if (intended) {
+          unusedDifferences.delete(intended);
+          if (!result.failure) {
+            failures.push(`${label}: matches Tailwind; remove its intended difference`);
+          } else if (result.received !== intended.css) {
+            failures.push(
+              `${label}: differs from the intended CSS\n  expected ${intended.css}\n  received ${result.received}`,
             );
           }
-        }
-        continue;
-      }
-      const actual = native.css.replaceAll(native.classes[0].className, selector(utility));
-      const received = minify(actual);
-      if (expected === "@layer utilities;" && received === "") {
-        continue;
-      }
-      if (expected !== received && !hasEquivalentDeclarationOrder(expected, received)) {
-        failures.push(`${file} ${candidate}`);
-        recordDifference(file, candidate, expected, received);
-        if (!quiet && failures.length <= 20) {
-          console.error(
-            `\n--- ${file} ${candidate} ---\nTailwind: ${expected}\nStillwind: ${received}${debugRaw ? `\nRaw: ${actual}` : ""}`,
-          );
+        } else if (result.failure) {
+          failures.push(result.failure);
+        } else if (result.excluded) {
+          skipped += 1;
         }
       }
     }
@@ -367,9 +438,14 @@ for (const file of readdirSync(caseRoot)
     break;
   }
 }
+if (!limit && !offset && !fileFilter && !candidateFilter) {
+  for (const { name, candidate } of unusedDifferences) {
+    failures.push(`${name} ${candidate}: the intended difference names no fixture candidate`);
+  }
+}
 
 console.log(
-  `Tailwind minified parity: ${checked - failures.length}/${checked} passed (${skipped} excluded by scope or invalid upstream CSS)`,
+  `Tailwind minified parity: ${compared - failures.length}/${compared} passed (${skipped} excluded by scope or invalid upstream CSS, ${intendedDifferences.length} intended differences)`,
 );
 if (analyze) {
   printCounter("Difference categories", categories);

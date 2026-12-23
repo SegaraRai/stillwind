@@ -236,20 +236,29 @@ export function comparisonCss(
   return generate(normalized);
 }
 
+/** The `utilityOrder` setting of a compilation. */
+export type UtilityOrder = "authored" | "tailwind";
+
 const sessions = new Map<string, { session: NativeProjectSession; uses: number }>();
 /**
  * Compiles one fixture module against fully loaded CSS and returns its output and
- * stylesheet. Sessions are cached by CSS text and replace only src/Parity.tsx.
+ * stylesheet. Sessions are cached by setting and CSS text and replace only
+ * src/Parity.tsx.
  * First use and periodic direct compilation assert cache parity. Unresolved loader
  * requests or parity failures throw; compiler diagnostics remain in the output.
  */
-export function compileParity(source: string, css: string) {
-  let entry = sessions.get(css);
+export function compileParity(
+  source: string,
+  css: string,
+  utilityOrder: UtilityOrder = "authored",
+) {
+  const key = `${utilityOrder}\n${css}`;
+  let entry = sessions.get(key);
   if (!entry) {
-    const loader = new NativeDesignSystemLoader();
+    const loader = new NativeDesignSystemLoader({ utilityOrder });
     assert.equal(loader.provide(0, "stillwind.css", css).kind, "complete");
     entry = { session: new NativeProjectSession(loader, false), uses: 0 };
-    sessions.set(css, entry);
+    sessions.set(key, entry);
   }
   const module = entry.session.compile([fixturePreparedSource(source, "src/Parity.tsx")])
     .modules[0];
@@ -258,7 +267,7 @@ export function compileParity(source: string, css: string) {
     css: entry.session.css().css,
   };
   if (entry.uses++ % 250 === 0) {
-    const direct = compileFixtureSource(source, "src/Parity.tsx", css);
+    const direct = compileFixtureSource(source, "src/Parity.tsx", css, { utilityOrder });
     assert.equal(output.css, direct.css);
     assert.deepEqual(
       comparableFixtureClasses(output.classes),

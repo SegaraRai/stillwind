@@ -13,9 +13,13 @@ export function stillwindFixtureCss(css: string): string {
     (_, keyword: string, quote: string, name: string) =>
       `${keyword}${quote}${entries[name]}${quote}`,
   );
-  return resolveFixtureCss(
-    /@import\s+["']stillwind(?:\/builtins\.css)?["']/.test(selected)
-      ? selected
-      : selected + '\n@import "stillwind/builtins.css";',
-  );
+  if (/@import\s+["']stillwind(?:\/builtins\.css)?["']/.test(selected)) {
+    return resolveFixtureCss(selected);
+  }
+  // A stylesheet imports the package before its own definitions, and
+  // `utilityOrder: "authored"` depends on that position.
+  const builtins = '@import "stillwind/builtins.css";\n';
+  const imports = [...selected.matchAll(/@import\s[^;]*;[^\n]*\n?/g)].at(-1);
+  const end = imports ? imports.index + imports[0].length : 0;
+  return resolveFixtureCss(`${selected.slice(0, end)}\n${builtins}${selected.slice(end)}`);
 }

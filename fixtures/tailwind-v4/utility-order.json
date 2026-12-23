@@ -1,7 +1,7 @@
 {
   "version": "4.3.5",
-  "css": "\n@utility order-many { color:red; color:blue; --extra:; }\n@utility order-one { color:red; }\n@utility order-second { color:red; background-color:blue; }\n@utility order-unknown { unknown:1; }\n@utility order-empty { --empty:; }\n@utility order-sort { --tw-sort:margin; color:red; display:block; }\n@utility order-invalid-sort { --tw-sort:invalid; color:red; }\n@utility order-sort-important { --tw-sort:margin!important; color:red; }\n@utility order-nested { color:red; @media (width > 1px) { display:block; --extra:; } }\n@utility order-2 { color:red; }\n@utility order-02 { color:red; }\n@utility order-10 { color:red; }\n",
-  "stillwindCss": "\n@utility order-many { color:red; color:blue; --extra:; }\n@utility order-one { color:red; }\n@utility order-second { color:red; background-color:blue; }\n@utility order-unknown { unknown:1; }\n@utility order-empty { --empty:; }\n@utility order-sort (tw-sort: margin) { color:red; display:block; }\n@utility order-invalid-sort (tw-sort: invalid) { color:red; }\n@utility order-sort-important (tw-sort: margin) { color:red; }\n@utility order-nested { color:red; @media (width > 1px) { display:block; --extra:; } }\n@utility order-2 { color:red; }\n@utility order-02 { color:red; }\n@utility order-10 { color:red; }\n",
+  "css": "\n@utility order-many { color:red; color:blue; --extra:; }\n@utility order-one { color:red; }\n@utility order-second { color:red; background-color:blue; }\n@utility order-unknown { unknown:1; }\n@utility order-empty { --empty:; }\n@utility order-sort { --tw-sort:margin; color:red; display:block; }\n@utility order-invalid-sort { --tw-sort:invalid; color:red; }\n@utility order-sort-important { --tw-sort:margin!important; color:red; }\n@utility order-nested { color:red; @media (width > 1px) { display:block; --extra:; } }\n@utility rank-2 { color:red; }\n@utility rank-02 { color:red; }\n@utility rank-10 { color:red; }\n",
+  "stillwindCss": "\n@utility order-many { color:red; color:blue; --extra:; }\n@utility order-one { color:red; }\n@utility order-second { color:red; background-color:blue; }\n@utility order-unknown { unknown:1; }\n@utility order-empty { --empty:; }\n@utility order-sort (tw-sort: margin) { color:red; display:block; }\n@utility order-invalid-sort (tw-sort: invalid) { color:red; }\n@utility order-sort-important (tw-sort: margin) { color:red; }\n@utility order-nested { color:red; @media (width > 1px) { display:block; --extra:; } }\n@utility rank-2 { color:red; }\n@utility rank-02 { color:red; }\n@utility rank-10 { color:red; }\n",
   "keys": [
     {
       "candidate": "-bg-conic-0",
@@ -6784,8 +6784,8 @@
       "count": 1
     },
     {
-      "candidate": "order-02",
-      "order": [297],
+      "candidate": "order-2",
+      "order": [17],
       "count": 1
     },
     {
@@ -6820,6 +6820,11 @@
     },
     {
       "candidate": "order-9",
+      "order": [17],
+      "count": 1
+    },
+    {
+      "candidate": "order-10",
       "order": [17],
       "count": 1
     },
@@ -7536,6 +7541,21 @@
     {
       "candidate": "py-px",
       "order": [272],
+      "count": 1
+    },
+    {
+      "candidate": "rank-02",
+      "order": [297],
+      "count": 1
+    },
+    {
+      "candidate": "rank-2",
+      "order": [297],
+      "count": 1
+    },
+    {
+      "candidate": "rank-10",
+      "order": [297],
       "count": 1
     },
     {
@@ -10147,6 +10167,16 @@
       "candidate": "[margin:1px]",
       "order": [27],
       "count": 1
+    },
+    {
+      "candidate": "rank-2!",
+      "order": [297],
+      "count": 1
+    },
+    {
+      "candidate": "rank-10!",
+      "order": [297],
+      "count": 1
     }
   ],
   "ordered": [
@@ -10258,6 +10288,7 @@
     "z-auto",
     "-order-1",
     "order-1",
+    "order-2",
     "order-3",
     "order-4",
     "order-5",
@@ -10265,6 +10296,7 @@
     "order-7",
     "order-8",
     "order-9",
+    "order-10",
     "order-11",
     "order-12",
     "order-first",
@@ -11724,8 +11756,12 @@
     "order-many",
     "order-invalid-sort",
     "[color:red]",
-    "order-02",
     "order-one",
+    "rank-02",
+    "rank-2",
+    "rank-2!",
+    "rank-10",
+    "rank-10!",
     "text-amber-50",
     "text-black",
     "text-current",
