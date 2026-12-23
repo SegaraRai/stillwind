@@ -19,9 +19,9 @@ use lightningcss::stylesheet::{ParserOptions, StyleSheet};
 
 use stillwind_css::{
     CssNodeKind, CssOutputTemplate, CssSyntaxErrorKind, MAX_VALUE_NESTING,
-    extract_authored_property_names, extract_authored_property_syntaxes, extract_named_blocks,
-    extract_named_statements, parenthesis_nesting_overflow, parse_property_definitions,
-    parse_structure, unterminated_block, validate_css_syntax_recovering,
+    extract_authored_properties, extract_named_blocks, extract_named_statements,
+    parenthesis_nesting_overflow, parse_property_definitions, parse_structure, unterminated_block,
+    validate_css_syntax_recovering,
 };
 use stillwind_diagnostics::{CompileDiagnostic, CompileError};
 use stillwind_source::{CssSourceName, FileId, SourceFile, Span};
@@ -30,8 +30,10 @@ use super::banners::extract_stylesheet_banners;
 use super::builder::ThemeBuilder;
 use super::declarations::{
     ThemeValueMode, ThemeValueRole, extract_theme_declarations, has_reference_modifier,
+    has_static_modifier,
 };
 use super::index::ThemeIndex;
+use super::lowering::mask_build_time_syntax;
 use crate::output::{parse_css_templates, parse_output_template, theme_blocks};
 use crate::registry::{
     RegistryContext, RegistryStatements, mask_registry_blocks, parse_declaration_formats,
@@ -139,6 +141,24 @@ fn validate_structure(source: &SourceFile) -> Result<(), CompileError> {
     })
 }
 
+/// Checks that a CSS parser accepts the authored `css`, in which build-time syntax may
+/// stand where CSS does not allow it.
+///
+/// # Errors
+///
+/// Returns the first CSS syntax error outside the build-time syntax.
+fn validate_authored_css(css: &str) -> Result<(), CompileDiagnostic> {
+    let parse = |css: &str| {
+        StyleSheet::parse(css, ParserOptions::default())
+            .map(|_| ())
+            .map_err(|error| CompileDiagnostic::CssParse {
+                detail: error.to_lean_str(),
+            })
+    };
+    // Most stylesheets are valid as written, so only a failure looks for the syntax.
+    parse(css).or_else(|error| mask_build_time_syntax(css).map_or(Err(error), |css| parse(&css)))
+}
+
 /// Parses definitions and output positions from `source` without a reporting wrapper.
 ///
 /// # Errors
@@ -159,11 +179,6 @@ fn parse_theme_contents(
     template.map_origins(|span| Some(Span::new(source.id(), span.start.0, span.end.0)));
     template.source_identity = source_identity.clone();
     theme.custom_css = (template.authored_css()).into();
-    StyleSheet::parse(&theme.custom_css, ParserOptions::default()).map_err(|error| {
-        CompileDiagnostic::CssParse {
-            detail: error.to_lean_str(),
-        }
-    })?;
     theme.output_template = template;
     theme.css_templates = parse_css_templates(&banner_css, &mut skipped)?;
     theme.dynamic_utilities = extract_dynamic_utilities(source.text(), &mut skipped);
@@ -192,6 +207,7 @@ fn parse_theme_contents(
         defaults.stillwind_variants,
     ));
     theme.registry_statements = statements;
+    validate_authored_css(&theme.custom_css)?;
     // The output template and the theme blocks read the same text, so a statement can
     // be recorded twice.
     skipped.sort_by_key(|(range, _)| (range.start, range.end));
@@ -221,8 +237,11 @@ fn parse_theme_contents(
     );
     theme.declaration_formats = parse_declaration_formats(source.text());
     theme.relationship_patterns = parse_relationship_patterns(source.text());
-    theme.authored_properties = extract_authored_property_names(source.text());
-    theme.authored_property_syntaxes = extract_authored_property_syntaxes(source.text());
+    theme.authored_properties = extract_authored_properties(source.text());
+    if !theme.authored_properties.is_empty() {
+        // Rules inside definitions are not part of the document.
+        theme.document_properties = extract_authored_properties(&theme.custom_css);
+    }
     theme.variant_positions = registration_positions(
         source.text(),
         &["@stillwind-variant", "@custom-variant", "@variant"],
@@ -443,6 +462,7 @@ fn extract_theme_tokens(file: FileId, css: &str) -> Result<ThemeBuilder, Compile
             token.precedence = precedence;
             token.role = ThemeValueRole::parse(&modifier);
             token.reference = has_reference_modifier(&modifier);
+            token.always_declared = has_static_modifier(&modifier);
         }
         tokens.extend(declarations);
     }
@@ -467,8 +487,8 @@ fn extract_theme_tokens(file: FileId, css: &str) -> Result<ThemeBuilder, Compile
         markers: MarkerClasses::default(),
         declaration_formats: BTreeMap::new(),
         relationship_patterns: BTreeSet::new(),
-        authored_properties: BTreeSet::new(),
-        authored_property_syntaxes: BTreeMap::new(),
+        authored_properties: Vec::new(),
+        document_properties: Vec::new(),
         utility_order: UtilityOrderMode::default(),
         target: BrowserTargets::default(),
     })

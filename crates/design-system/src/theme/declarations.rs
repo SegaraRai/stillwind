@@ -71,6 +71,11 @@ pub(crate) fn has_reference_modifier(modifier: &str) -> bool {
     modifier.split_whitespace().any(|word| word == "reference")
 }
 
+/// Returns whether a `@theme` block modifier contains the `static` word.
+pub(crate) fn has_static_modifier(modifier: &str) -> bool {
+    modifier.split_whitespace().any(|word| word == "static")
+}
+
 /// Which definition of a value wins, independent of source order. A definition replaces
 /// an earlier one of the same or lower precedence. Resets remove values of their own
 /// role when those values have the same or lower precedence.
@@ -106,7 +111,9 @@ pub struct ThemeValue {
     pub banners: Vec<CssBanner>,
     /// Authored custom-property name with its span in the parsed buffer.
     pub name: Spanned<LeanStr>,
-    /// Authored value with its span in the parsed buffer.
+    /// Value with the span of the authored text in the parsed buffer. In an index, the
+    /// value of an active token contains the CSS that replaced its build-time functions,
+    /// such as `calc(var(--spacing) * 4)` for `--spacing(4)`.
     pub value: Spanned<LeanStr>,
     /// Whether the definition participates in theme-token selection or stores an asset.
     pub role: ThemeValueRole,
@@ -115,8 +122,26 @@ pub struct ThemeValue {
     /// Whether the generated CSS never declares the value, as with Tailwind's
     /// `reference` modifier. Utilities still use it as [`mode`](Self::mode) describes.
     pub reference: bool,
+    /// Whether the generated CSS declares the value without a reference to it, as with
+    /// Tailwind's `static` modifier. `static inline` also declares it, although
+    /// [`mode`](Self::mode) inlines the value into utilities. A later reset and registry
+    /// pruning can still remove the declaration.
+    pub always_declared: bool,
     /// Which definition wins, independent of source order.
     pub precedence: ThemeValuePrecedence,
+}
+
+impl ThemeValue {
+    /// Returns the `var()` reference to the value. A value from a `reference` block is
+    /// not declared by the generated CSS, so the reference has the value as fallback.
+    #[must_use]
+    pub fn reference_text(&self) -> LeanStr {
+        if self.reference {
+            format_args!("var({}, {})", self.name.value, self.value.value).to_lean_str()
+        } else {
+            format_args!("var({})", self.name.value).to_lean_str()
+        }
+    }
 }
 
 /// Reads the declarations of one `@theme` body.
@@ -180,6 +205,7 @@ pub(crate) fn extract_theme_declarations(
             ),
             mode,
             reference: false,
+            always_declared: mode == ThemeValueMode::Static,
             role: ThemeValueRole::Token,
             precedence: ThemeValuePrecedence::Ordinary,
         });

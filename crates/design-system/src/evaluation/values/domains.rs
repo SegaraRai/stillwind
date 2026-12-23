@@ -3,7 +3,7 @@
 //! A domain list is tried in authored order and the first matching domain wins, so a
 //! definition controls precedence by ordering its alternatives. Domains come in four
 //! shapes: literal keywords; CSS grammar hints such as `[length]`; special forms, which
-//! are `integer`, `number`, `percentage`, `--fraction()`, the axis-size built-ins, and
+//! are `integer`, `number`, `percentage`, `ratio`, `--fraction()`, the axis-size built-ins, and
 //! the domain of each declared scale, such as `--spacing()`; and theme namespace
 //! patterns such as `--color-*`. A numeric domain can limit its values with an
 //! inclusive range, such as `percentage [50,200]`.
@@ -34,6 +34,8 @@ use crate::conditionals::accepts_runtime_value;
 /// parenthesized variable (whose optional hint must fit) or an arbitrary value (whose
 /// value and hint must fit). When `theme` checks [`ArbitraryValueCheck::WellFormed`]
 /// values, every well-formed arbitrary value without a hint fits a CSS grammar domain.
+/// A named token of a later namespace takes precedence over a multiple of a scale, as in
+/// Tailwind: with `--container-4`, `max-w-4` uses the token instead of `--spacing`.
 /// Whole `--if` values must have two branches accepted by the same domain; nested
 /// expressions use deferred-variable validation after their conditional syntax is
 /// checked. [`None`] means no domain matched, including malformed conditional captures.
@@ -42,74 +44,136 @@ pub(in crate::evaluation) fn resolve_value_domains(
     capture: Option<&str>,
     theme: &EvaluationContext<'_>,
 ) -> Option<LeanStr> {
+    let domains = split_top_level(domains, |token| matches!(token, Token::Comma));
+    domains.iter().enumerate().find_map(|(index, domain)| {
+        let domain = domain.trim();
+        if let Some(capture) = capture
+            && multiplies_scale(domain, capture, theme)
+            && domains[index + 1..]
+                .iter()
+                .any(|later| names_token(later.trim(), capture, theme))
+        {
+            return None;
+        }
+        if let Some(numeric) = NumericDomain::parse(domain) {
+            return capture.and_then(|capture| numeric.resolve(capture));
+        }
+        if let Some(namespace) = theme.namespaces().scale_domain(domain) {
+            return capture.and_then(|capture| theme_value(namespace, capture, theme));
+        }
+        if domain == "--fraction()" {
+            return capture.and_then(fraction_value);
+        }
+        if domain == RATIO_DOMAIN {
+            return capture
+                .filter(|capture| fraction_value(capture).is_some())
+                .map(ToLeanStr::to_lean_str);
+        }
+        if domain == "--stillwind-builtin-width()" {
+            return capture.and_then(|capture| axis_size_value(capture, ViewportAxis::Width));
+        }
+        if domain == "--stillwind-builtin-height()" {
+            return capture.and_then(|capture| axis_size_value(capture, ViewportAxis::Height));
+        }
+        if let Some((namespace, suffix)) = theme_domain_pattern(domain, theme) {
+            return match capture {
+                Some(capture) => namespace.resolve(capture, suffix, theme),
+                None => suffix
+                    .is_empty()
+                    .then(|| bare_token_value(namespace.name(), theme))
+                    .flatten(),
+            };
+        }
+        if !domain.starts_with('[') && !domain.starts_with("--") {
+            let keyword = quoted_keyword(domain).unwrap_or(domain);
+            return capture.filter(|value| *value == keyword).map(|value| {
+                if value == "current" {
+                    "currentcolor".to_lean_str()
+                } else {
+                    value.to_lean_str()
+                }
+            });
+        }
+        let expected = ValueDomain::from_hint(domain.strip_prefix('[')?.strip_suffix(']')?.trim())?;
+        if let Some(variable) = parse_css_variable(capture?) {
+            let hint_is_compatible = variable.hint.is_none_or(|hint| expected.accepts_hint(hint));
+            return hint_is_compatible.then(|| {
+                theme.record_variable_token(variable.name);
+                format_args!("var({})", variable.name).to_lean_str()
+            });
+        }
+        let arbitrary = capture?.strip_prefix('[')?.strip_suffix(']')?;
+        let (head, tail) = split_once_top_level(arbitrary, |token| matches!(token, Token::Colon));
+        let (hint, value) = tail.map_or(("", head), |value| (head, value));
+        let value = theme
+            .lower_value(&decode_arbitrary_value(value), theme.reference_context())
+            .ok()??;
+        let hint_is_compatible = hint.is_empty() || expected.accepts_hint(hint);
+        let accepted = accepts_runtime_value(expected, &value)
+            || (hint.is_empty()
+                && theme.arbitrary_check() == ArbitraryValueCheck::WellFormed
+                && value_is_well_formed(&value));
+        (hint_is_compatible && accepted).then(|| {
+            theme.record_value_tokens(&value);
+            theme.record_arbitrary_value(&value, Some(expected) == ValueDomain::from_hint("color"));
+            value.into()
+        })
+    })
+}
+
+/// Whether `domain` accepts the number `capture` only as a multiple of its scale, and not
+/// as the name of a token.
+fn multiplies_scale(domain: &str, capture: &str, theme: &ThemeIndex) -> bool {
+    let namespace = theme
+        .namespaces()
+        .scale_domain(domain)
+        .or_else(|| match theme_domain_pattern(domain, theme)? {
+            (PatternNamespace::Declared(namespace), "") => Some(namespace),
+            _ => None,
+        });
+    namespace.is_some_and(|namespace| {
+        namespace.scale.is_some()
+            && capture.parse::<f64>().is_ok()
+            && theme.token_in(&namespace.name, capture).is_none()
+    })
+}
+
+/// Whether `domain` is a theme namespace pattern with a token that `capture` names.
+fn names_token(domain: &str, capture: &str, theme: &ThemeIndex) -> bool {
+    theme_domain_pattern(domain, theme)
+        .is_some_and(|(namespace, suffix)| namespace.token(capture, suffix, theme).is_some())
+}
+
+/// The `--value(...)` domain of a bare ratio such as `4/3`, which a candidate writes as
+/// a value and a modifier.
+const RATIO_DOMAIN: &str = "ratio";
+
+/// Whether the `--value(...)` placeholders of `body` read a value and its slash modifier
+/// as one fraction, through `--fraction()` or `ratio`.
+pub(in crate::evaluation) fn reads_fraction(body: &str) -> bool {
+    body.contains("--fraction()")
+        || (body.contains(RATIO_DOMAIN)
+            && find_css_functions(body, &["--value"], 0)
+                .into_iter()
+                .any(|call| lists_ratio(&body[call.arguments])))
+}
+
+/// Whether the domain list `domains` contains `ratio`.
+pub(super) fn lists_ratio(domains: &str) -> bool {
+    domains.contains(RATIO_DOMAIN)
+        && split_top_level(domains, |token| matches!(token, Token::Comma))
+            .into_iter()
+            .any(|domain| domain.trim() == RATIO_DOMAIN)
+}
+
+/// Returns the value of the `--default(...)` domain in the domain list `domains`, which
+/// applies when a candidate has no value or no modifier. Returns `None` without one.
+pub(crate) fn default_domain_value(domains: &str) -> Option<&str> {
     split_top_level(domains, |token| matches!(token, Token::Comma))
         .into_iter()
-        .find_map(|domain| {
-            let domain = domain.trim();
-            if let Some(numeric) = NumericDomain::parse(domain) {
-                return capture.and_then(|capture| numeric.resolve(capture));
-            }
-            if let Some(namespace) = theme.namespaces().scale_domain(domain) {
-                return capture.and_then(|capture| theme_value(namespace, capture, theme));
-            }
-            if domain == "--fraction()" {
-                return capture.and_then(fraction_value);
-            }
-            if domain == "--stillwind-builtin-width()" {
-                return capture.and_then(|capture| axis_size_value(capture, ViewportAxis::Width));
-            }
-            if domain == "--stillwind-builtin-height()" {
-                return capture.and_then(|capture| axis_size_value(capture, ViewportAxis::Height));
-            }
-            if let Some((namespace, suffix)) = theme_domain_pattern(domain, theme) {
-                return match capture {
-                    Some(capture) => namespace.resolve(capture, suffix, theme),
-                    None => suffix
-                        .is_empty()
-                        .then(|| bare_token_value(namespace.name(), theme))
-                        .flatten(),
-                };
-            }
-            if !domain.starts_with('[') && !domain.starts_with("--") {
-                let keyword = quoted_keyword(domain).unwrap_or(domain);
-                return capture.filter(|value| *value == keyword).map(|value| {
-                    if value == "current" {
-                        "currentcolor".to_lean_str()
-                    } else {
-                        value.to_lean_str()
-                    }
-                });
-            }
-            let expected = ValueDomain::from_hint(domain.strip_prefix('[')?.strip_suffix(']')?)?;
-            if let Some(variable) = parse_css_variable(capture?) {
-                let hint_is_compatible =
-                    variable.hint.is_none_or(|hint| expected.accepts_hint(hint));
-                return hint_is_compatible.then(|| {
-                    theme.record_variable_token(variable.name);
-                    format_args!("var({})", variable.name).to_lean_str()
-                });
-            }
-            let arbitrary = capture?.strip_prefix('[')?.strip_suffix(']')?;
-            let (head, tail) =
-                split_once_top_level(arbitrary, |token| matches!(token, Token::Colon));
-            let (hint, value) = tail.map_or(("", head), |value| (head, value));
-            let value = theme.inline_theme_functions(&decode_arbitrary_value(value))?;
-            let value = theme.resolve_theme_references(&value).ok()??;
-            let value = theme.resolve_css_functions(&value)?;
-            let hint_is_compatible = hint.is_empty() || expected.accepts_hint(hint);
-            let accepted = accepts_runtime_value(expected, &value)
-                || (hint.is_empty()
-                    && theme.arbitrary_check() == ArbitraryValueCheck::WellFormed
-                    && value_is_well_formed(&value));
-            (hint_is_compatible && accepted).then(|| {
-                theme.record_value_tokens(&value);
-                theme.record_arbitrary_value(
-                    &value,
-                    Some(expected) == ValueDomain::from_hint("color"),
-                );
-                value.into()
-            })
-        })
+        .find_map(|domain| domain.trim().strip_prefix("--default(")?.strip_suffix(')'))
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
 }
 
 /// A `--value(...)` domain that accepts a bare number: `integer`, `number`, or

@@ -51,7 +51,7 @@ impl ThemeNamespace {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ThemeScale {
     /// Keys that resolve to a fixed value instead of a multiple of the scale, such as
-    /// `px` to `1px`. They resolve only while the scale token is active.
+    /// `px` to `1px`. They resolve without an active scale token, as in Tailwind.
     pub keys: BTreeMap<LeanStr, LeanStr>,
 }
 
@@ -163,8 +163,9 @@ impl ThemeNamespaces {
     /// starts with.
     ///
     /// Returns the namespace and the token key after `--{namespace}-`, or the namespace
-    /// and `None` when `name` is the namespace's bare name, such as `--spacing`.
-    /// Returns `None` for a name outside every declared namespace.
+    /// and `None` when `name` is the namespace's bare name, such as `--spacing`. A
+    /// namespace that [`Self::excludes`] `name` is skipped, so `--text-color-a` is not a
+    /// token of `text`. Returns `None` for a name outside every declared namespace.
     #[must_use]
     pub fn classify<'a>(&self, name: &'a str) -> Option<(&ThemeNamespace, Option<&'a str>)> {
         let rest = name.strip_prefix("--")?;
@@ -172,7 +173,9 @@ impl ThemeNamespaces {
             return Some((namespace, None));
         }
         rest.match_indices('-').rev().find_map(|(index, _)| {
-            let namespace = self.get(&rest[..index])?;
+            let namespace = self
+                .get(&rest[..index])
+                .filter(|namespace| !self.excludes(&namespace.name, name))?;
             Some((namespace, Some(&rest[index + 1..])))
         })
     }

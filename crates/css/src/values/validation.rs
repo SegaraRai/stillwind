@@ -31,6 +31,43 @@ use super::syntax::{
     property_value, transform_function_arguments,
 };
 
+/// Generic font families that Tailwind recognizes as `generic-name`.
+const GENERIC_FAMILIES: &[&str] = &[
+    "serif",
+    "sans-serif",
+    "monospace",
+    "cursive",
+    "fantasy",
+    "system-ui",
+    "ui-serif",
+    "ui-sans-serif",
+    "ui-monospace",
+    "ui-rounded",
+    "math",
+    "emoji",
+    "fangsong",
+];
+
+/// Keywords of the CSS `<absolute-size>` type.
+const ABSOLUTE_SIZES: &[&str] = &[
+    "xx-small",
+    "x-small",
+    "small",
+    "medium",
+    "large",
+    "x-large",
+    "xx-large",
+    "xxx-large",
+];
+
+/// Whether `value`, without surrounding whitespace, is one of `keywords` in any case.
+fn is_keyword(value: &str, keywords: &[&str]) -> bool {
+    let value = value.trim();
+    keywords
+        .iter()
+        .any(|keyword| value.eq_ignore_ascii_case(keyword))
+}
+
 /// A CSS value type accepted by a typed `--value([type])` domain.
 ///
 /// The variants model CSS value definitions instead of the utility that
@@ -144,6 +181,14 @@ pub enum ValueType {
     WillChange,
     /// `zoom`: the `zoom` property.
     Zoom,
+    /// `vector`: three numbers, such as the axis `1 0 0` of a rotation.
+    Vector,
+    /// `generic-name`: a generic font family, such as `serif`.
+    GenericName,
+    /// `absolute-size`: an absolute font size keyword, such as `large`.
+    AbsoluteSize,
+    /// `relative-size`: `larger` or `smaller`.
+    RelativeSize,
 }
 
 impl ValueType {
@@ -230,6 +275,10 @@ impl ValueType {
             "transition-property" => Some(Self::TransitionProperty),
             "will-change" => Some(Self::WillChange),
             "zoom" => Some(Self::Zoom),
+            "vector" => Some(Self::Vector),
+            "generic-name" => Some(Self::GenericName),
+            "absolute-size" => Some(Self::AbsoluteSize),
+            "relative-size" => Some(Self::RelativeSize),
             _ => None,
         }
     }
@@ -289,6 +338,10 @@ impl ValueType {
             Self::TransitionProperty => "transition-property",
             Self::WillChange => "will-change",
             Self::Zoom => "zoom",
+            Self::Vector => "vector",
+            Self::GenericName => "generic-name",
+            Self::AbsoluteSize => "absolute-size",
+            Self::RelativeSize => "relative-size",
         }
     }
 
@@ -331,7 +384,11 @@ impl ValueType {
             Self::Url => Some(&["url"]),
             Self::Position => Some(&["position"]),
             Self::BackgroundSize => Some(&["bg-size"]),
-            Self::Shadow
+            Self::GenericName => Some(&["generic-family"]),
+            Self::AbsoluteSize => Some(&["absolute-size"]),
+            Self::RelativeSize => Some(&["relative-size"]),
+            Self::Vector
+            | Self::Shadow
             | Self::Content
             | Self::LinearGradientArguments
             | Self::LinearGradientPosition
@@ -389,6 +446,19 @@ impl ValueType {
         }
         match self {
             Self::Any => !value.trim().is_empty(),
+            Self::Vector => {
+                let mut numbers = value.split_whitespace();
+                numbers
+                    .by_ref()
+                    .take(3)
+                    .filter(|number| Self::Number.accepts(number))
+                    .count()
+                    == 3
+                    && numbers.next().is_none()
+            }
+            Self::GenericName => is_keyword(value, GENERIC_FAMILIES),
+            Self::AbsoluteSize => is_keyword(value, ABSOLUTE_SIZES),
+            Self::RelativeSize => is_keyword(value, &["larger", "smaller"]),
             Self::Integer => {
                 CSSNumber::parse_string(value).is_ok_and(|number| number.fract() == 0.0)
             }

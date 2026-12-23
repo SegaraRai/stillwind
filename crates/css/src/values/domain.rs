@@ -57,10 +57,12 @@ impl ValueDomain {
     /// True when `hint` names a narrower value type this domain also accepts, for
     /// example `<length>` within `<length-percentage>`.
     ///
-    /// [`ValueType::Any`] accepts every hint, and an unknown hint is never narrower.
+    /// [`ValueType::Any`] accepts every hint, including one that names no value type. For
+    /// the other types, an unknown hint is never narrower.
     #[must_use]
     pub fn accepts_hint(&self, hint: &str) -> bool {
         match self {
+            Self::Type(ValueType::Any) => true,
             Self::Type(expected) => {
                 ValueType::from_hint(hint).is_some_and(|actual| expected.accepts_hint(actual))
             }

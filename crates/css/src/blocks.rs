@@ -101,7 +101,7 @@ fn copy_without_comments(parser: &mut Parser<'_>, output: &mut LeanString) {
 /// offsets index `css` itself, so callers that stripped comments must map them back
 /// before reporting.
 pub fn extract_named_blocks(css: &str, directive: &str) -> Vec<(usize, LeanStr, LeanStr)> {
-    directive_rules(css, directive)
+    directive_rules(css, &[directive])
         .into_iter()
         .filter_map(|rule| rule.body.map(|body| (rule.start, rule.header, body)))
         .collect()
@@ -124,7 +124,7 @@ pub struct DirectiveBlock {
 /// another block of the same directive is also returned. A bodyless statement is not
 /// a block.
 pub fn extract_directive_blocks(css: &str, directive: &str) -> Vec<DirectiveBlock> {
-    directive_rules(css, directive)
+    directive_rules(css, &[directive])
         .into_iter()
         .filter_map(|rule| {
             Some(DirectiveBlock {
@@ -136,12 +136,42 @@ pub fn extract_directive_blocks(css: &str, directive: &str) -> Vec<DirectiveBloc
         .collect()
 }
 
+/// One occurrence of a directive that [`extract_directives`] finds.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Directive {
+    /// Index of the directive name in the list that the caller supplied.
+    pub directive: usize,
+    /// Trimmed prelude without the directive name, braces, or statement semicolon.
+    pub header: LeanStr,
+    /// Byte offset of the directive's `@`.
+    pub start: usize,
+    /// Byte range inside the outer braces, untrimmed, or `None` for a statement.
+    pub body: Option<Range<usize>>,
+}
+
+/// Extracts the statements and complete blocks of all `directives` in one scan, in source
+/// order.
+///
+/// A match is not searched for further matches, so a directive inside the block of
+/// another listed directive is not returned.
+pub fn extract_directives(css: &str, directives: &[&str]) -> Vec<Directive> {
+    directive_rules(css, directives)
+        .into_iter()
+        .map(|rule| Directive {
+            directive: rule.directive,
+            header: rule.header,
+            start: rule.start,
+            body: rule.body_range,
+        })
+        .collect()
+}
+
 /// Extracts `(offset, name)` for `directive name;` statements.
 ///
 /// A statement must have no body, a non-empty name, and no whitespace in that name, so
 /// `@order a b;` is ignored rather than reported as a name.
 pub fn extract_order_statements(css: &str, directive: &str) -> Vec<(usize, LeanStr)> {
-    directive_rules(css, directive)
+    directive_rules(css, &[directive])
         .into_iter()
         .filter_map(|rule| {
             (rule.body.is_none()
@@ -155,7 +185,7 @@ pub fn extract_order_statements(css: &str, directive: &str) -> Vec<(usize, LeanS
 /// Extracts `(offset, header)` from bodyless directives without restricting the header.
 /// Nested functions and quoted text are kept intact by the directive token scanner.
 pub fn extract_named_statements(css: &str, directive: &str) -> Vec<(usize, LeanStr)> {
-    directive_rules(css, directive)
+    directive_rules(css, &[directive])
         .into_iter()
         .filter_map(|rule| rule.body.is_none().then_some((rule.start, rule.header)))
         .collect()
@@ -163,6 +193,8 @@ pub fn extract_named_statements(css: &str, directive: &str) -> Vec<(usize, LeanS
 
 /// One directive occurrence found by [`scan_directives`].
 struct DirectiveRule {
+    /// Index of the matched name in the scanned list.
+    directive: usize,
     /// UTF-8 byte offset of the directive's `@` in the scanned input.
     start: usize,
     /// Trimmed prelude without the directive name, braces, or statement semicolon;
@@ -176,17 +208,12 @@ struct DirectiveRule {
     body_range: Option<Range<usize>>,
 }
 
-/// Collects every occurrence of one directive name.
+/// Collects every occurrence of the directive names.
 ///
-/// The name is compared without its leading `@`.
-fn directive_rules(css: &str, directive: &str) -> Vec<DirectiveRule> {
+/// The names are compared without their leading `@`.
+fn directive_rules(css: &str, directives: &[&str]) -> Vec<DirectiveRule> {
     let mut rules = Vec::new();
-    scan_directives(
-        &mut Parser::new(css),
-        css,
-        directive.trim_start_matches('@'),
-        &mut rules,
-    );
+    scan_directives(&mut Parser::new(css), css, directives, &mut rules);
     rules
 }
 
@@ -199,18 +226,26 @@ fn directive_rules(css: &str, directive: &str) -> Vec<DirectiveRule> {
 fn scan_directives(
     parser: &mut Parser<'_>,
     css: &str,
-    directive: &str,
+    directives: &[&str],
     rules: &mut Vec<DirectiveRule>,
 ) {
     loop {
         let start = parser.position().byte_index();
-        match parser.next_including_whitespace_and_comments() {
-            Ok(Token::AtKeyword(name)) if name.eq_ignore_ascii_case(directive) => {
+        let token = parser.next_including_whitespace_and_comments();
+        let matched = match &token {
+            Ok(Token::AtKeyword(name)) => directives
+                .iter()
+                .position(|directive| name.eq_ignore_ascii_case(directive.trim_start_matches('@'))),
+            _ => None,
+        };
+        match token {
+            Ok(Token::AtKeyword(_)) if let Some(directive) = matched => {
                 let header_start = parser.position().byte_index();
                 loop {
                     match parser.next_including_whitespace_and_comments() {
                         Ok(Token::Semicolon) => {
                             rules.push(DirectiveRule {
+                                directive,
                                 start,
                                 header: css[header_start..parser.position().byte_index() - 1]
                                     .trim()
@@ -228,6 +263,7 @@ fn scan_directives(
                                 && let Some(body_end) = block.close
                             {
                                 rules.push(DirectiveRule {
+                                    directive,
                                     start,
                                     header: css[header_start..body_start - 1].trim().into(),
                                     body: Some(css[body_start..body_end].trim().into()),
@@ -246,7 +282,7 @@ fn scan_directives(
             }
             Ok(Token::CurlyBracketBlock) => {
                 let _ = parser.parse_nested_block(|nested| {
-                    scan_directives(nested, css, directive, rules);
+                    scan_directives(nested, css, directives, rules);
                     Ok::<_, ParseError<()>>(())
                 });
             }
@@ -361,7 +397,7 @@ mod tests {
     fn scan_directives_records_statements_and_blocks_in_source_order() {
         let css = "@foo  spaced header; .x{color:red} @foo block header { body content }";
         let mut rules = Vec::new();
-        scan_directives(&mut Parser::new(css), css, "foo", &mut rules);
+        scan_directives(&mut Parser::new(css), css, &["foo"], &mut rules);
         assert_eq!(rules.len(), 2);
         assert_eq!(rules[0].start, 0);
         assert_eq!(rules[0].header, "spaced header");
@@ -377,7 +413,7 @@ mod tests {
     fn scan_directives_descends_into_rule_blocks_only() {
         let css = "@layer x { @foo nested; } .a{background:url(@foo no;);content:'@foo no;';} (@foo no;) [@foo no;]";
         let mut rules = Vec::new();
-        scan_directives(&mut Parser::new(css), css, "foo", &mut rules);
+        scan_directives(&mut Parser::new(css), css, &["foo"], &mut rules);
         assert_eq!(rules.len(), 1, "{:?}", rules.len());
         assert_eq!(rules[0].header, "nested");
         assert_eq!(rules[0].body, None);
@@ -389,18 +425,18 @@ mod tests {
     fn scan_directives_skips_unterminated_directives_and_other_names() {
         for css in ["@foo unterminated", "@foo open { body"] {
             let mut rules = Vec::new();
-            scan_directives(&mut Parser::new(css), css, "foo", &mut rules);
+            scan_directives(&mut Parser::new(css), css, &["foo"], &mut rules);
             assert!(rules.is_empty(), "{css:?} must not record a rule");
         }
         // A statement with an empty prelude is still a statement.
         let mut rules = Vec::new();
-        scan_directives(&mut Parser::new("@foo ;"), "@foo ;", "foo", &mut rules);
+        scan_directives(&mut Parser::new("@foo ;"), "@foo ;", &["foo"], &mut rules);
         assert_eq!(rules.len(), 1);
         assert_eq!(rules[0].header, "");
         assert_eq!(rules[0].body, None);
         let css = "@foobar x; @Foo x; @foo y;";
         let mut rules = Vec::new();
-        scan_directives(&mut Parser::new(css), css, "foo", &mut rules);
+        scan_directives(&mut Parser::new(css), css, &["foo"], &mut rules);
         assert_eq!(rules.len(), 2, "{:?}", rules.len());
         assert_eq!(rules[0].header, "x");
         assert_eq!(rules[1].header, "y");

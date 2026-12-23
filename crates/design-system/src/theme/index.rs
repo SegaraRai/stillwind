@@ -9,17 +9,17 @@ use std::sync::{Arc, OnceLock};
 use lean_string::{LeanStr, LeanString, ToLeanString};
 
 use stillwind_css::{
-    CssBanner, CssOutputTemplate, CustomPropertyDefinition, custom_property_references,
-    find_css_functions, split_once_top_level,
+    AuthoredProperty, CssBanner, CssOutputTemplate, CustomPropertyDefinition,
+    custom_property_references, find_css_functions, split_once_top_level,
 };
+use stillwind_source::ReplaceText;
 
 use super::builder::ThemeBuilder;
 use super::declarations::{ThemeValue, ThemeValueRole};
+use super::lowering::{resolve_token_values, scales, token_text};
 use super::namespace::namespace_key_names;
 use super::parser::{DynamicFamily, UtilityImportance};
-use super::references::{
-    dashed_theme_calls, inline_theme_functions, resolve_css_functions, resolve_theme_references,
-};
+use super::references::{ReferenceContext, resolve_css_functions, resolve_theme_references};
 use super::tokens::TokenLookup;
 use crate::evaluation::{UtilityPrograms, color_fallback};
 use crate::registry::{
@@ -57,6 +57,7 @@ struct ThemeDeclarations {
     relationship_patterns: BTreeSet<LeanStr>,
     authored_properties: BTreeSet<LeanStr>,
     authored_property_syntaxes: BTreeMap<LeanStr, LeanStr>,
+    document_properties: Vec<AuthoredProperty>,
     utility_order: UtilityOrderMode,
     target: BrowserTargets,
 }
@@ -110,7 +111,7 @@ impl ThemeIndex {
     /// Builds an index from parsed declarations, derives the token and utility lookups,
     /// and prepares the utility programs.
     pub(crate) fn new(builder: ThemeBuilder) -> Self {
-        let declarations = ThemeDeclarations {
+        let mut declarations = ThemeDeclarations {
             banners: builder.banners,
             variant_positions: builder.variant_positions,
             utility_positions: builder.utility_positions,
@@ -130,15 +131,23 @@ impl ThemeIndex {
             markers: builder.markers,
             declaration_formats: builder.declaration_formats,
             relationship_patterns: builder.relationship_patterns,
-            authored_properties: builder.authored_properties,
-            authored_property_syntaxes: builder.authored_property_syntaxes,
+            authored_properties: builder
+                .authored_properties
+                .iter()
+                .map(|property| property.name.clone())
+                .collect(),
+            authored_property_syntaxes: builder
+                .authored_properties
+                .iter()
+                .filter_map(|property| Some((property.name.clone(), property.syntax.clone()?)))
+                .collect(),
+            document_properties: builder.document_properties,
             utility_order: builder.utility_order,
             target: builder.target,
         };
-        let tokens = Arc::new(TokenLookup::new(
-            &declarations.tokens,
-            declarations.registry.theme_namespaces(),
-        ));
+        let namespaces = declarations.registry.theme_namespaces();
+        let tokens = Arc::new(TokenLookup::new(&declarations.tokens, namespaces));
+        resolve_token_values(&mut declarations.tokens, &tokens, namespaces);
         Self::from_declarations(declarations, tokens, None, None)
     }
 
@@ -427,6 +436,13 @@ impl ThemeIndex {
             .map(LeanStr::as_str)
     }
 
+    /// Authored `@property` rules of [`Self::custom_css`] in source order, one for each
+    /// name.
+    #[must_use]
+    pub fn document_properties(&self) -> &[AuthoredProperty] {
+        &self.inner.declarations.document_properties
+    }
+
     /// Importance of class utilities that a Tailwind plugin configuration selects.
     /// `None` leaves class utilities as their candidates spell them.
     pub fn important(&self) -> Option<&UtilityImportance> {
@@ -457,15 +473,26 @@ impl ThemeIndex {
     }
 
     /// The named token with the key `name` in the declared namespace `namespace`, or
-    /// `None` when it is not active.
+    /// `None` when it is not active. When no token has a key with `.`, the key with `_`
+    /// in place of each `.` applies, as in Tailwind.
     #[must_use]
     pub fn token_in(&self, namespace: &str, name: &str) -> Option<&ThemeValue> {
-        let index = self.inner.tokens.named.get(namespace)?.get(name)?;
+        let tokens = self.inner.tokens.named.get(namespace)?;
+        let index = tokens.get(name).or_else(|| {
+            name.contains('.')
+                .then(|| tokens.get(name.replace_char('.', "_").as_str()))?
+        })?;
         Some(&self.inner.declarations.tokens[*index])
     }
 
+    /// Whether a candidate value and its slash modifier together can name an active token,
+    /// such as `1/2` for `--spacing-1\/2`.
+    pub(crate) fn has_fraction_tokens(&self) -> bool {
+        self.inner.tokens.fraction_names
+    }
+
     /// Every active named token in the declared namespace `namespace` with its key,
-    /// ordered by key.
+    /// ordered by key. A key has no CSS escapes, as in a candidate.
     #[must_use]
     pub fn tokens_in(&self, namespace: &str) -> Vec<(&str, &ThemeValue)> {
         self.inner
@@ -619,13 +646,12 @@ impl ThemeIndex {
         Some(output)
     }
 
-    /// Lowers build-time `--theme()` references in a theme-token value.
+    /// Replaces the theme references in the value of a token, as [`Self::new`] does for
+    /// the values of active tokens.
     ///
-    /// An available token becomes a standard `var()` reference. An unavailable token
-    /// uses its authored fallback; `initial` is the sentinel Tailwind uses to omit the
-    /// containing alias altogether.
-    ///
-    /// `Ok(None)` means the containing declaration must not be emitted at all.
+    /// An available token becomes a `var()` reference. An unavailable token becomes its
+    /// fallback. `Ok(None)` means that the containing token must not be emitted, because
+    /// an unavailable token has no fallback or the fallback `initial`.
     ///
     /// # Errors
     ///
@@ -634,28 +660,17 @@ impl ThemeIndex {
         &self,
         value: &str,
     ) -> Result<Option<LeanString>, ThemeReferenceError> {
-        resolve_theme_references(value, |name| self.token_property(name).is_some())
-    }
-
-    /// Replaces build-time `theme()` calls in an arbitrary value with the authored
-    /// values of active tokens or with the calls' fallbacks.
-    ///
-    /// Returns [`None`] when a call is malformed or names an inactive token without a
-    /// fallback.
-    #[must_use]
-    pub fn inline_theme_functions(&self, value: &str) -> Option<LeanString> {
-        inline_theme_functions(value, |name| {
+        resolve_theme_references(value, ReferenceContext::Token, &|name| {
             self.token_property(name)
-                .map(|token| token.value.value.as_str())
         })
     }
 
-    /// Respells each `theme()` call that names a custom property as `--theme()`.
-    ///
-    /// Returns [`None`] when `value` has no such call.
+    /// Returns the text that refers to `token` in a declaration: the value of an inline
+    /// token, and a `var()` reference otherwise. The reference to a token of a
+    /// `reference` block has the value as fallback, because no rule declares it.
     #[must_use]
-    pub fn dashed_theme_calls(value: &str) -> Option<LeanString> {
-        dashed_theme_calls(value)
+    pub fn token_text(token: &ThemeValue) -> LeanStr {
+        token_text(token)
     }
 
     /// Lowers the scale functions of declared namespaces, such as `--spacing(<value>)`,
@@ -665,20 +680,9 @@ impl ThemeIndex {
     /// Returns `None` for a malformed call, for a scale function whose scale token is
     /// not active, and for expansion beyond the size or nesting limits.
     pub fn resolve_css_functions(&self, value: &str) -> Option<LeanString> {
-        let scales = self
-            .namespaces()
-            .scales()
-            .map(|namespace| {
-                let scale = self.scale(&namespace.name).map(|token| {
-                    if matches!(token.mode, ThemeValueMode::Inline) {
-                        token.value.value.to_lean_string()
-                    } else {
-                        format_args!("var({})", token.name.value).to_lean_string()
-                    }
-                });
-                (namespace.scale_token(), scale)
-            })
-            .collect::<Vec<_>>();
+        let scales = scales(self.namespaces(), |namespace| {
+            self.scale(namespace).map(|token| token_text(token).into())
+        });
         resolve_css_functions(value, &scales)
     }
 
@@ -725,13 +729,31 @@ impl ThemeIndex {
         include_preflight: bool,
         omit_rules: &[(LeanStr, LeanStr)],
     ) -> Vec<&ThemeValue> {
-        let tokens = self.active_values();
-        let mut required = custom_property_references(css);
+        let mut references = custom_property_references(css);
         if include_preflight {
-            required.extend(custom_property_references(self.custom_css()));
+            references.extend(custom_property_references(self.custom_css()));
         }
+        self.values_required_by_references(
+            references,
+            &|condition| css.contains(condition),
+            omit_rules,
+        )
+    }
+
+    /// Selects values as [`Self::values_required_by`] does, for CSS whose custom-property
+    /// `references` the caller has read. `contains` tells whether the CSS contains the
+    /// condition of a rule in `omit_rules`.
+    #[must_use]
+    pub fn values_required_by_references(
+        &self,
+        references: BTreeSet<LeanStr>,
+        contains: &dyn Fn(&str) -> bool,
+        omit_rules: &[(LeanStr, LeanStr)],
+    ) -> Vec<&ThemeValue> {
+        let tokens = self.active_values();
+        let mut required = references;
         for token in &tokens {
-            if matches!(token.mode, ThemeValueMode::Static) {
+            if token.always_declared {
                 required.insert(token.name.value.clone());
             }
         }
@@ -756,7 +778,7 @@ impl ThemeIndex {
         // Registry-authored pruning rules can remove intermediate aliases after
         // dependency closure, without embedding property names here.
         for (prefix, condition) in omit_rules {
-            if css.contains(condition.as_str()) {
+            if contains(condition) {
                 required.retain(|name| !name.starts_with(prefix.as_str()));
             }
         }
@@ -875,7 +897,8 @@ mod tests {
         assert_eq!(theme.namespace_token("image", "a"), None);
         assert_eq!(
             theme
-                .inline_theme_functions("theme(--image-a, none)")
+                .resolve_theme_references("theme(--image-a, none)")
+                .unwrap()
                 .as_deref(),
             Some("none")
         );

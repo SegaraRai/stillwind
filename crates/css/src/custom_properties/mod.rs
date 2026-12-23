@@ -20,7 +20,7 @@ mod usage;
 
 pub use references::{custom_property_references, var_reference};
 pub use registration::{
-    CustomPropertyActivation, CustomPropertyDefinition, extract_authored_property_names,
-    extract_authored_property_syntaxes, parse_property_definitions,
+    AuthoredProperty, CustomPropertyActivation, CustomPropertyDefinition,
+    extract_authored_properties, parse_property_definitions,
 };
 pub use usage::{CustomPropertyUsage, PropertyUsageError, custom_property_usage};

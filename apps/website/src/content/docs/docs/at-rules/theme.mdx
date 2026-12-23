@@ -48,8 +48,8 @@ reference. `--color-brand-muted` is not used, so the stylesheet leaves it out.
 | `inline`  | Replaces each `var()` reference to a token with the token's value                   |
 | `static`  | Declares the tokens even when no used utility references them                       |
 
-`inline` and `static` cannot be combined. The other options can be combined
-freely.
+The options can be combined. With `static inline`, utilities contain the value, and
+the stylesheet also declares the token.
 
 ### Defaults
 
@@ -129,6 +129,30 @@ export const done = style("checkmark");
 An asset is declared when a used rule references it, like a token. An asset adds
 no utilities. Token restrictions, `--value()` patterns, `theme()`, and
 `--theme()` do not see assets.
+
+## Read tokens in CSS
+
+`--theme(--color-brand)` refers to a token in your own CSS. In a declaration, it
+becomes `var(--color-brand)`. In the condition of `@media`, `@container`,
+`@custom-media`, or `@supports`, it becomes the value of the token, because `var()`
+does not work there:
+
+<CompiledExample>
+
+```css
+.sidebar {
+  color: --theme(--color-red-500 / 50%);
+
+  @media (width >= --theme(--breakpoint-md)) {
+    display: block;
+  }
+}
+```
+
+</CompiledExample>
+
+`--theme(--color-brand, blue)` uses `blue` when the token is not defined.
+`--theme(--color-brand inline)` always becomes the value.
 
 ## Remove tokens
 

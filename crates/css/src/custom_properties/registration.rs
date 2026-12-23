@@ -11,8 +11,6 @@
 //! registrations never shadow them, and [`extract_authored_property_syntaxes`] reports
 //! their `syntax` descriptors for lint rules that check variable types.
 
-use std::collections::{BTreeMap, BTreeSet};
-
 use cssparser::{Parser, Token};
 use lean_string::{LeanStr, ToLeanStr};
 
@@ -168,37 +166,59 @@ fn parse_value_properties(value: &str) -> Option<Vec<LeanStr>> {
     Some(properties)
 }
 
-/// Collects the names of authored `@property` rules.
-///
-/// Names are gathered so the compiler can avoid emitting a registration for a property
-/// the author already registers; nothing is removed from the output.
-pub fn extract_authored_property_names(css: &str) -> BTreeSet<LeanStr> {
-    extract_named_blocks(css, "@property")
-        .into_iter()
-        .filter_map(|(_, header, _)| property_name(&header))
-        .collect()
+/// The descriptors of an authored `@property` rule.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AuthoredProperty {
+    /// Property name including the leading `--`.
+    pub name: LeanStr,
+    /// The string content of the `syntax` descriptor without quotes, such as `<length>`.
+    /// `None` when the rule has no quoted `syntax`.
+    pub syntax: Option<LeanStr>,
+    /// The `initial-value` descriptor, or `None` when the rule has none.
+    pub initial_value: Option<LeanStr>,
+    /// Whether the `inherits` descriptor is `true`.
+    pub inherits: bool,
 }
 
-/// Collects the `syntax` descriptor of each authored `@property` rule, keyed by
-/// property name.
+/// Collects the authored `@property` rules in source order.
 ///
-/// The value is the descriptor's string content without quotes, such as `<length>`. A
-/// rule without a quoted `syntax` descriptor is absent. A later rule for the same name
-/// replaces an earlier one.
-pub fn extract_authored_property_syntaxes(css: &str) -> BTreeMap<LeanStr, LeanStr> {
-    extract_named_blocks(css, "@property")
-        .into_iter()
-        .filter_map(|(_, header, body)| {
-            let name = property_name(&header)?;
-            let syntax = parse_declaration_list(&body)
-                .into_iter()
-                .flatten()
-                .find(|descriptor| descriptor.name.eq_ignore_ascii_case("syntax"))?;
-            let mut parser = Parser::new(&syntax.value);
-            let syntax = parser.expect_string().ok()?.trim().to_lean_str();
-            parser.is_exhausted().then_some((name, syntax))
-        })
-        .collect()
+/// A later rule for the same name replaces an earlier one, except that the `syntax` of
+/// the earlier rule remains when the later one has none.
+pub fn extract_authored_properties(css: &str) -> Vec<AuthoredProperty> {
+    let mut properties: Vec<AuthoredProperty> = Vec::new();
+    for (_, header, body) in extract_named_blocks(css, "@property") {
+        let Some(name) = property_name(&header) else {
+            continue;
+        };
+        let earlier = properties
+            .iter()
+            .position(|property| property.name == name)
+            .map(|index| properties.remove(index));
+        let mut syntax = None;
+        let mut initial_value = None;
+        let mut inherits = false;
+        for descriptor in parse_declaration_list(&body).into_iter().flatten() {
+            let value = descriptor.value.trim();
+            if descriptor.name.eq_ignore_ascii_case("syntax") {
+                syntax = syntax.or_else(|| {
+                    let mut parser = Parser::new(value);
+                    let syntax = parser.expect_string().ok()?.trim().to_lean_str();
+                    parser.is_exhausted().then_some(syntax)
+                });
+            } else if descriptor.name.eq_ignore_ascii_case("initial-value") {
+                initial_value = Some(value.to_lean_str());
+            } else if descriptor.name.eq_ignore_ascii_case("inherits") {
+                inherits = value.eq_ignore_ascii_case("true");
+            }
+        }
+        properties.push(AuthoredProperty {
+            name,
+            syntax: syntax.or_else(|| earlier?.syntax),
+            initial_value,
+            inherits,
+        });
+    }
+    properties
 }
 
 /// Returns the authored spelling of the custom-property name that starts an at-rule
@@ -256,19 +276,28 @@ mod tests {
     }
 
     #[test]
-    fn authored_property_syntaxes_are_read_from_quoted_descriptors() {
-        let syntaxes = extract_authored_property_syntaxes(
-            "@property --len { syntax: \"<length>\"; inherits: false; }
-             @property --any { syntax: '*'; }
+    fn authored_properties_keep_the_last_rule_of_each_name() {
+        let properties = extract_authored_properties(
+            "@property --any { syntax: '*'; inherits: true; }
+             @property --len { syntax: \"<length>\"; inherits: false; initial-value: 1px; }
              @property --none { inherits: true; }
+             @property --any { inherits: false; }
              /* @property --comment { syntax: \"<color>\"; } */",
         );
+        let property =
+            |name: &str, syntax: Option<&str>, initial: Option<&str>, inherits| AuthoredProperty {
+                name: name.into(),
+                syntax: syntax.map(Into::into),
+                initial_value: initial.map(Into::into),
+                inherits,
+            };
         assert_eq!(
-            syntaxes,
-            BTreeMap::from([
-                ("--any".into(), "*".into()),
-                ("--len".into(), "<length>".into()),
-            ])
+            properties,
+            [
+                property("--len", Some("<length>"), Some("1px"), false),
+                property("--none", None, None, true),
+                property("--any", Some("*"), None, false),
+            ]
         );
     }
 
@@ -357,10 +386,11 @@ mod boundary_tests {
         }
         assert_eq!(CustomPropertyActivation::parse("unknown"), None);
         assert_eq!(
-            extract_authored_property_names(
-                "@property --x {syntax:'*';} @property nope {syntax:'*';}"
-            ),
-            BTreeSet::from(["--x".into()])
+            extract_authored_properties("@property --x {syntax:'*';} @property nope {syntax:'*';}")
+                .into_iter()
+                .map(|property| property.name)
+                .collect::<Vec<_>>(),
+            ["--x"]
         );
         assert_eq!(
             parse_property_definitions("@stillwind-property nope {syntax:'*';}"),

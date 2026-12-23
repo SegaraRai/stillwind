@@ -16,15 +16,17 @@
 //! - [`builder`] collects definitions until their origins are mapped.
 //! - [`declarations`] parses value roles, modes, and spans.
 //! - [`index`] owns immutable declarations and evaluation data.
+//! - [`lowering`] replaces build-time functions in declarations and conditions.
 //! - [`namespace`] reads the declared token families.
 //! - [`parser`] reads the supplied CSS.
-//! - [`references`] lowers build-time theme references.
+//! - [`references`] replaces the functions of one value or condition.
 //! - [`tokens`] selects the effective declarations after resets.
 
 mod banners;
 mod builder;
 mod declarations;
 mod index;
+mod lowering;
 mod namespace;
 mod parser;
 mod references;
@@ -34,9 +36,10 @@ pub use declarations::{ThemeValue, ThemeValueMode, ThemeValuePrecedence, ThemeVa
 pub use index::ThemeIndex;
 pub use namespace::{ThemeNamespace, ThemeNamespaces, ThemeScale};
 pub use parser::{DynamicFamily, DynamicFamilyKind, UtilityImportance, parse_theme};
-pub use references::ThemeReferenceError;
+pub use references::{ThemeReferenceError, theme_reference_name};
 
 pub(crate) use parser::extract_keyframes_blocks;
+pub(crate) use references::ReferenceContext;
 
 pub(super) use parser::parse_theme_builder;
 

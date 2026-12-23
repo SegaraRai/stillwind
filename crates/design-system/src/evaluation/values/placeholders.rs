@@ -19,7 +19,9 @@ use stillwind_syntax::Value;
 use super::super::context::EvaluationContext;
 use super::arbitrary::alpha;
 use super::colors::{resolve_compat_color, resolve_shadow_color};
-use super::domains::resolve_value_domains;
+use super::domains::{
+    default_domain_value, lists_ratio, resolve_value_domains, theme_domain_pattern,
+};
 use super::expansion::{expand_placeholders, matching_functions};
 use super::macros::{resolve_theme_suffix_placeholder, resolve_value_map_placeholder};
 
@@ -106,8 +108,7 @@ fn resolve_value(
     modifier: Option<&Value>,
     theme: &EvaluationContext<'_>,
 ) -> Option<LeanStr> {
-    let fraction = domains
-        .contains("--fraction()")
+    let fraction = (domains.contains("--fraction()") || lists_ratio(domains))
         .then(|| {
             capture.zip(modifier).and_then(|(capture, modifier)| {
                 let Value::Named(modifier) = modifier else {
@@ -140,12 +141,30 @@ pub(in crate::evaluation) fn resolve_css_placeholders(
         .and_then(|prefix| name.strip_prefix(prefix));
     let mut body = body.to_lean_string();
     for call in find_css_functions(&body, &["--alpha"], 0).into_iter().rev() {
-        if body[call.arguments.clone()].trim() != "--modifier()" {
+        let Some(domains) = body[call.arguments.clone()]
+            .trim()
+            .strip_prefix("--modifier(")
+            .and_then(|domains| domains.strip_suffix(')'))
+            .filter(|domains| {
+                domains.is_empty() || theme_domain_pattern(domains.trim(), theme).is_some()
+            })
+        else {
             continue;
-        }
+        };
         let modifier = modifier?;
         let value = match modifier {
-            Value::Named(value) => value.parse::<f64>().ok().map(|value| format!("{value}%"))?,
+            Value::Named(value) => {
+                let token = (!domains.is_empty())
+                    .then(|| resolve_value_domains(domains, Some(value), theme))
+                    .flatten();
+                match token {
+                    // The value of an inline token is a fraction, like an arbitrary value.
+                    Some(token) => token
+                        .parse::<f64>()
+                        .map_or_else(|_| token.to_string(), |value| format!("{}%", value * 100.0)),
+                    None => value.parse::<f64>().ok().map(|value| format!("{value}%"))?,
+                }
+            }
             Value::Arbitrary(value) => value.parse::<f64>().map_or_else(
                 |_| Some(value.to_string()),
                 |value| Some(format!("{}%", value * 100.0)),
@@ -164,7 +183,9 @@ pub(in crate::evaluation) fn resolve_css_placeholders(
             "--value-map" => resolve_value_map_placeholder(arguments, capture),
             "--value" => resolve_value(arguments, capture, modifier, theme),
             "--modifier" => {
-                let modifier = modifier?;
+                let Some(modifier) = modifier else {
+                    return default_domain_value(arguments).map(ToLeanStr::to_lean_str);
+                };
                 let domains = arguments;
                 let replacement = if domains.trim().is_empty() {
                     match modifier {

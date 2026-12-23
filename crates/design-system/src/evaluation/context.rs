@@ -9,6 +9,7 @@ use lean_string::{LeanStr, ToLeanStr, ToLeanString};
 use stillwind_css::inspect_css_value;
 
 use crate::ThemeIndex;
+use crate::theme::ReferenceContext;
 
 /// How a typed value domain checks an arbitrary value written without a type hint.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -27,6 +28,7 @@ pub(in crate::evaluation) struct EvaluationContext<'a> {
     theme: &'a ThemeIndex,
     selections: Option<RefCell<ValueSelections>>,
     arbitrary_check: ArbitraryValueCheck,
+    reference_context: ReferenceContext,
 }
 
 impl<'a> EvaluationContext<'a> {
@@ -37,6 +39,17 @@ impl<'a> EvaluationContext<'a> {
             theme,
             selections: None,
             arbitrary_check: ArbitraryValueCheck::Grammar,
+            reference_context: ReferenceContext::ArbitraryValue,
+        }
+    }
+
+    /// Creates a context for the values of a variant, which discards selections. The
+    /// theme references of an arbitrary value become the values of tokens, because
+    /// conditions and selectors cannot contain `var()`.
+    pub(in crate::evaluation) fn condition(theme: &'a ThemeIndex) -> Self {
+        Self {
+            reference_context: ReferenceContext::Condition,
+            ..Self::untracked(theme)
         }
     }
 
@@ -49,7 +62,13 @@ impl<'a> EvaluationContext<'a> {
             theme,
             selections: Some(RefCell::new(ValueSelections::default())),
             arbitrary_check,
+            reference_context: ReferenceContext::ArbitraryValue,
         }
+    }
+
+    /// Returns how the theme references of an arbitrary value are replaced.
+    pub(in crate::evaluation) const fn reference_context(&self) -> ReferenceContext {
+        self.reference_context
     }
 
     /// Returns how typed domains check unhinted arbitrary values in this evaluation.

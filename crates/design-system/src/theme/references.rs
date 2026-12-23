@@ -1,25 +1,24 @@
-//! Replaces `--theme()` and `theme()` references while CSS is generated.
+//! Replaces the build-time functions of CSS values and at-rule conditions.
 //!
-//! Tailwind replaces these references at build time, not in the browser, so the result
-//! depends on which tokens are active. In a token value, `--theme()` has three possible
-//! results, and callers must handle each one:
+//! Tailwind replaces `--theme()`, `theme()`, `--alpha()`, and the scale functions such
+//! as `--spacing()` at build time, not in the browser, so the result depends on which
+//! tokens are active. [`resolve_theme_references`] replaces the references to tokens,
+//! and [`ReferenceContext`] decides whether a reference becomes a `var()` reference or
+//! the value of the token. [`resolve_css_functions`] replaces the other functions.
 //!
-//! - A defined token becomes a `var()` reference.
-//! - An undefined token with a fallback becomes the fallback.
-//! - An undefined token without a fallback, or with the fallback `initial`, removes the
-//!   declaration that contains it. The functions report this with `None`.
+//! An undefined token with a fallback becomes the fallback. An undefined token without
+//! one removes the declaration or rule that contains it, which the functions report
+//! with `None`.
 //!
-//! A modifier such as `/50` applies 50% opacity to the reference or the fallback. In an
-//! arbitrary value, `theme()` is replaced with the value of the token as written.
-//!
-//! Elsewhere, `theme()` with a custom property behaves as `--theme()`. The v3 path
-//! form, such as `theme(colors.red.500)`, stays unchanged, and stylesheet lint reports
-//! it.
+//! `theme()` with a v3 path, such as `theme(colors.red.500)`, has no value. It stays
+//! unchanged in a declaration, and stylesheet lint reports it.
 
 use cssparser::{Parser, Token};
-use lean_string::{LeanStr, LeanString, ToLeanStr};
+use lean_string::{LeanStr, LeanString, ToLeanStr, ToLeanString};
 
 use stillwind_css::{find_css_functions, split_once_top_level};
+
+use super::declarations::{ThemeValue, ThemeValueMode};
 
 /// Lowers scale functions such as `--spacing(<value>)` and Tailwind's public
 /// `--alpha(<color> / <alpha>)` function outside CSS strings, as Tailwind 4.3 lowers
@@ -114,27 +113,6 @@ pub(crate) fn resolve_css_functions(
     None
 }
 
-/// Respells each `theme()` call that names a custom property as `--theme()`, which
-/// utility bodies keep until the stylesheet renders.
-///
-/// Returns `None` when `value` has no such call. A call that reads a v3 path stays
-/// unchanged.
-pub(crate) fn dashed_theme_calls(value: &str) -> Option<LeanString> {
-    let mut output = LeanString::new();
-    let mut cursor = 0;
-    for found in find_css_functions(value, &["theme"], 0) {
-        if value[found.arguments].trim().starts_with("--") {
-            output.push_str(&value[cursor..found.start]);
-            output.push_str("--");
-            cursor = found.start;
-        }
-    }
-    (cursor != 0 || !output.is_empty()).then(|| {
-        output.push_str(&value[cursor..]);
-        output
-    })
-}
-
 /// A malformed `--theme()` reference and its byte offset within a value.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum ThemeReferenceError {
@@ -161,36 +139,84 @@ impl ThemeReferenceError {
             Self::Unterminated { offset } | Self::InvalidProperty { offset, .. } => *offset,
         }
     }
+
+    /// Moves the offset by `base`, for a value that starts at `base` in a longer input.
+    #[must_use]
+    pub(super) fn shifted(mut self, base: usize) -> Self {
+        match &mut self {
+            Self::Unterminated { offset } | Self::InvalidProperty { offset, .. } => *offset += base,
+        }
+        self
+    }
 }
 
-/// Rewrites every `--theme()` reference and every `theme()` reference to a custom
-/// property in `value`, asking `is_defined` about the referenced custom property.
+/// Where a value with theme references appears, which decides what replaces them.
+///
+/// A token of an `@theme inline` block and a `--theme()` reference with the `inline`
+/// keyword, such as `--theme(--color-red inline)`, become the value of the token in
+/// every context.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ReferenceContext {
+    /// A declaration of authored CSS or of a definition. Both functions become `var()`
+    /// references.
+    Declaration,
+    /// The value of a `@theme` token. Both functions become `var()` references, and the
+    /// fallback `initial` of an undefined token omits the token.
+    Token,
+    /// An arbitrary value of a candidate. `--theme()` becomes a `var()` reference, and
+    /// `theme()` becomes the value of the token.
+    ArbitraryValue,
+    /// The condition of an at-rule such as `@media`, which cannot contain `var()`. Both
+    /// functions become the value of the token.
+    Condition,
+}
+
+impl ReferenceContext {
+    /// Whether the function `legacy`, `theme()` if true and `--theme()` otherwise,
+    /// becomes the value of the token.
+    const fn inlines(self, legacy: bool) -> bool {
+        match self {
+            Self::Declaration | Self::Token => false,
+            Self::ArbitraryValue => legacy,
+            Self::Condition => true,
+        }
+    }
+}
+
+/// Replaces every `--theme()` reference and every `theme()` reference to a custom
+/// property in `value`. `token` returns the active token with a complete name.
 ///
 /// Scanning respects CSS syntax, so a reference inside a string is left alone. A
-/// `Ok(None)` omits the containing declaration when an undefined token has no usable
-/// fallback.
+/// modifier such as `/ 50%` applies the opacity to the token and not to the fallback.
+/// The value of a token can contain further references, which are replaced in the same
+/// context.
+///
+/// Returns `Ok(None)` when an undefined token has no usable fallback, when `theme()`
+/// reads a v3 path in a context that requires a value, or when references are nested
+/// deeper than 64 levels.
 ///
 /// # Errors
 ///
 /// Returns the offset and syntax cause for an invalid reference or argument list.
-pub(crate) fn resolve_theme_references(
+pub(crate) fn resolve_theme_references<'a>(
     value: &str,
-    mut is_defined: impl FnMut(&str) -> bool,
+    context: ReferenceContext,
+    token: &impl Fn(&str) -> Option<&'a ThemeValue>,
 ) -> Result<Option<LeanString>, ThemeReferenceError> {
-    resolve_references(value, &mut is_defined, 0, 0)
+    resolve_references(value, context, token, 0, 0)
 }
 
 /// Replaces the references in `value` in the same way as [`resolve_theme_references`].
-/// `depth` is the nesting level of fallback arguments. `base_offset` is the offset of
-/// `value` in the original input, and error offsets include it. Returns `Ok(None)` when
-/// references are nested deeper than 64 levels.
+/// `depth` is the nesting level of fallback arguments and token values. `base_offset`
+/// is the offset of `value` in the original input, and error offsets include it.
 ///
 /// # Errors
 ///
 /// Returns the offset and the cause of an invalid reference or argument list.
-fn resolve_references(
+fn resolve_references<'a>(
     value: &str,
-    is_defined: &mut impl FnMut(&str) -> bool,
+    context: ReferenceContext,
+    token: &impl Fn(&str) -> Option<&'a ThemeValue>,
     depth: usize,
     base_offset: usize,
 ) -> Result<Option<LeanString>, ThemeReferenceError> {
@@ -200,85 +226,200 @@ fn resolve_references(
 
     let mut output = LeanString::with_capacity(value.len());
     let mut cursor = 0;
-    let mut omitted = false;
     for found in find_css_functions(value, &["--theme", "theme"], 0) {
         let start = found.start;
-        if start < cursor
-            || (found.name_index == 1 && !value[found.arguments.clone()].trim().starts_with("--"))
-        {
+        if start < cursor {
+            continue;
+        }
+        let legacy = found.name_index == 1;
+        if legacy && !names_custom_property(&value[found.arguments.clone()]) {
+            if context.inlines(true) {
+                return Ok(None);
+            }
             continue;
         }
         output.push_str(&value[cursor..start]);
-        let end = found.end.ok_or(ThemeReferenceError::Unterminated {
-            offset: base_offset + start,
-        })?;
-        let arguments_end = found.arguments.end;
+        let offset = base_offset + start;
+        let end = found
+            .end
+            .ok_or(ThemeReferenceError::Unterminated { offset })?;
+        let arguments_start = found.arguments.start;
         let arguments = &value[found.arguments];
-        let (reference, fallback) =
-            split_once_top_level(arguments, |token| matches!(token, Token::Comma));
-        let (reference, opacity) =
-            split_once_top_level(reference, |token| matches!(token, Token::Delim('/')));
-        let Some(reference) = property_reference(reference) else {
-            return Err(ThemeReferenceError::InvalidProperty {
-                offset: base_offset + start,
-                reference: reference.trim().to_lean_str(),
-            });
+        let reference = ThemeReference::parse(arguments).map_err(|reference| {
+            ThemeReferenceError::InvalidProperty {
+                offset,
+                reference: reference.to_lean_str(),
+            }
+        })?;
+        let fallback = match reference.fallback {
+            None => None,
+            Some("initial") => {
+                (context != ReferenceContext::Token).then(|| LeanString::from("initial"))
+            }
+            Some(fallback) => resolve_references(
+                fallback,
+                context,
+                token,
+                depth + 1,
+                // The fallback ends the arguments, apart from trailing whitespace.
+                base_offset + arguments_start + arguments.trim_end().len() - fallback.len(),
+            )?,
         };
-        let fallback = fallback
-            .map(str::trim_start)
-            .filter(|fallback| !fallback.trim_end().is_empty() && fallback.trim_end() != "initial")
-            .map(|fallback| {
-                resolve_references(
-                    fallback.trim_end(),
-                    is_defined,
-                    depth + 1,
-                    base_offset + arguments_end - fallback.len(),
-                )
-            })
-            .transpose()?
-            .flatten();
-        let mut replacement = String::new();
-        if is_defined(reference) {
-            replacement.push_str("var(");
-            replacement.push_str(reference);
-            if let Some(fallback) = fallback {
-                replacement.push_str(", ");
-                replacement.push_str(&fallback);
+        let replacement = match token(reference.name) {
+            None => fallback,
+            Some(token_value) => {
+                let text = if reference.inline
+                    || context.inlines(legacy)
+                    || token_value.mode == ThemeValueMode::Inline
+                {
+                    // The value of the token is not part of the input, so an invalid
+                    // reference in it has no offset to report.
+                    resolve_references(&token_value.value.value, context, token, depth + 1, 0)
+                        .unwrap_or_default()
+                } else {
+                    Some(token_value.reference_text().into())
+                };
+                text.map(|text| {
+                    if let Some(opacity) = reference.opacity {
+                        with_opacity(&text, opacity)
+                    } else if let Some(fallback) = fallback
+                        .as_deref()
+                        .filter(|fallback| *fallback != "initial")
+                    {
+                        with_variable_fallback(&text, fallback)
+                    } else {
+                        text
+                    }
+                })
             }
-            replacement.push(')');
-        } else {
-            let Some(fallback) = fallback else {
-                omitted = true;
-                cursor = end;
-                continue;
-            };
-            if fallback == "initial" {
-                omitted = true;
-                cursor = end;
-                continue;
-            }
-            replacement.push_str(&fallback);
-        }
-        if let Some(opacity) = opacity {
-            let opacity = opacity.trim();
-            if opacity.is_empty() {
-                return Err(ThemeReferenceError::InvalidProperty {
-                    offset: base_offset + start,
-                    reference: reference.to_lean_str(),
-                });
-            }
-            let opacity = opacity
-                .parse::<f64>()
-                .map_or_else(|_| opacity.to_string(), |number| format!("{number}%"));
-            if opacity != "100%" {
-                replacement = format!("color-mix(in oklab, {replacement} {opacity}, transparent)");
-            }
-        }
+        };
+        let Some(replacement) = replacement else {
+            // Later references are still checked, so that the caller can report a
+            // malformed one.
+            resolve_references(&value[end..], context, token, depth, base_offset + end)?;
+            return Ok(None);
+        };
         output.push_str(&replacement);
         cursor = end;
     }
     output.push_str(&value[cursor..]);
-    Ok((!omitted).then_some(output))
+    Ok(Some(output))
+}
+
+/// Whether the arguments of `theme()` name a custom property, with or without quotes,
+/// and not a v3 path.
+fn names_custom_property(arguments: &str) -> bool {
+    arguments
+        .trim_start()
+        .trim_start_matches(['"', '\''])
+        .starts_with("--")
+}
+
+/// Returns the name of the custom property that the arguments of a `theme()` or
+/// `--theme()` call refer to, without an opacity modifier, the `inline` keyword, and
+/// the fallback. Returns `None` for malformed arguments and for a v3 path.
+#[must_use]
+pub fn theme_reference_name(arguments: &str) -> Option<&str> {
+    ThemeReference::parse(arguments)
+        .ok()
+        .map(|reference| reference.name)
+}
+
+/// The arguments of one `--theme()` call, or of a `theme()` call that names a custom
+/// property.
+struct ThemeReference<'a> {
+    /// Complete name of the custom property, with the escapes as written.
+    name: &'a str,
+    /// Whether the `inline` keyword follows the name.
+    inline: bool,
+    /// Nonempty opacity after `/`.
+    opacity: Option<&'a str>,
+    /// Nonempty text after the first top-level comma, without surrounding whitespace.
+    fallback: Option<&'a str>,
+}
+
+impl<'a> ThemeReference<'a> {
+    /// Parses the text between the parentheses of a call.
+    ///
+    /// # Errors
+    ///
+    /// Returns the text that must be a custom property name but is not one.
+    fn parse(arguments: &'a str) -> Result<Self, &'a str> {
+        let (reference, fallback) =
+            split_once_top_level(arguments, |token| matches!(token, Token::Comma));
+        let reference = reference.trim();
+        let reference = ['"', '\'']
+            .into_iter()
+            .find_map(|quote| reference.strip_prefix(quote)?.strip_suffix(quote))
+            .unwrap_or(reference);
+        let (target, opacity) =
+            split_once_top_level(reference, |token| matches!(token, Token::Delim('/')));
+        let opacity = opacity.map(str::trim);
+        if opacity.is_some_and(str::is_empty) {
+            return Err(reference.trim());
+        }
+        // `inline` ends the reference, so it follows the opacity when there is one.
+        let strip_inline = |text: &'a str| {
+            text.strip_suffix("inline")
+                .filter(|rest| rest.ends_with(char::is_whitespace))
+                .map(str::trim_end)
+        };
+        let (target, opacity, inline) = match opacity {
+            Some(opacity) => match strip_inline(opacity) {
+                Some(opacity) => (target, Some(opacity), true),
+                None => (target, Some(opacity), false),
+            },
+            None => match strip_inline(target.trim_end()) {
+                Some(target) => (target, None, true),
+                None => (target, None, false),
+            },
+        };
+        Ok(Self {
+            name: property_reference(target).ok_or_else(|| target.trim())?,
+            inline,
+            opacity,
+            fallback: fallback.map(str::trim).filter(|text| !text.is_empty()),
+        })
+    }
+}
+
+/// Mixes `color` with `transparent`. As in Tailwind, a number such as `0.5` is a
+/// fraction. A number above 1, which Tailwind turns into a percentage above 100%, is a
+/// percentage instead. An opacity of 100% keeps `color`.
+fn with_opacity(color: &str, opacity: &str) -> LeanString {
+    let percentage = opacity.parse::<f64>().map_or_else(
+        |_| opacity.to_lean_string(),
+        |number| {
+            let number = if number > 1.0 { number } else { number * 100.0 };
+            format_args!("{number}%").to_lean_string()
+        },
+    );
+    if percentage == "100%" {
+        color.to_lean_string()
+    } else {
+        format_args!("color-mix(in oklab, {color} {percentage}, transparent)").to_lean_string()
+    }
+}
+
+/// Adds `fallback` to the `var()` reference `value`. The innermost reference receives
+/// it when the fallbacks are themselves references. Any other value, including a
+/// reference with a different fallback, is returned unchanged.
+fn with_variable_fallback(value: &str, fallback: &str) -> LeanString {
+    let Some(call) = find_css_functions(value, &["var"], 0)
+        .into_iter()
+        .next()
+        .filter(|call| call.start == 0 && call.end == Some(value.len()))
+    else {
+        return value.to_lean_string();
+    };
+    let (name, present) = split_once_top_level(&value[call.arguments], |token| {
+        matches!(token, Token::Comma)
+    });
+    match present.map(str::trim) {
+        None | Some("initial") => format_args!("var({name}, {fallback})").to_lean_string(),
+        Some(present) => format_args!("var({name}, {})", with_variable_fallback(present, fallback))
+            .to_lean_string(),
+    }
 }
 
 /// Returns the custom property name in `value`, such as `--color-red` for
@@ -304,79 +445,152 @@ fn property_reference(value: &str) -> Option<&str> {
     }
 }
 
-/// Replaces every `theme(--name)` and `theme(--name, fallback)` call in an arbitrary
-/// value with the authored value that `token_value` returns for `--name`, or with the
-/// fallback when `token_value` returns [`None`].
-///
-/// A reference inside a string is left alone. Returns [`None`] when a call is
-/// unterminated, does not name a custom property, or names an unavailable token
-/// without a fallback, because the browser cannot evaluate `theme()`.
-pub(crate) fn inline_theme_functions<'a>(
-    value: &str,
-    mut token_value: impl FnMut(&str) -> Option<&'a str>,
-) -> Option<LeanString> {
-    let mut output = LeanString::with_capacity(value.len());
-    let mut cursor = 0;
-    for found in find_css_functions(value, &["theme"], 0) {
-        if found.start < cursor {
-            continue;
-        }
-        output.push_str(&value[cursor..found.start]);
-        let (reference, fallback) = split_once_top_level(&value[found.arguments], |token| {
-            matches!(token, Token::Comma)
-        });
-        let reference = reference.trim();
-        if !reference.starts_with("--") {
-            return None;
-        }
-        let replacement = token_value(reference).or_else(|| {
-            fallback
-                .map(str::trim)
-                .filter(|fallback| !fallback.is_empty())
-        })?;
-        output.push_str(replacement);
-        cursor = found.end?;
-    }
-    output.push_str(&value[cursor..]);
-    Some(output)
-}
-
 #[cfg(test)]
 mod tests {
+    use stillwind_source::FileId;
+
+    use super::super::declarations::extract_theme_declarations;
     use super::*;
 
+    /// Resolves `value` with `--red`, the inline token `--brand`, and the token
+    /// `--alias`, whose value refers to `--red`.
+    fn resolve(
+        value: &str,
+        context: ReferenceContext,
+    ) -> Result<Option<LeanString>, ThemeReferenceError> {
+        let block = |css, mode| extract_theme_declarations(FileId(1), css, 0, mode).unwrap();
+        let mut tokens = block(
+            "--red: oklch(60% 0.2 25); --alias: --theme(--red);",
+            ThemeValueMode::Default,
+        );
+        tokens.extend(block(
+            "--brand: blue; --linked: var(--outside);",
+            ThemeValueMode::Inline,
+        ));
+        resolve_theme_references(value, context, &|name| {
+            tokens.iter().find(|token| token.name.value == name)
+        })
+    }
+
     #[test]
-    fn theme_references_lower_opacity_and_nested_fallbacks() {
-        for (raw, expected) in [
+    fn contexts_select_references_or_values() {
+        use ReferenceContext::{ArbitraryValue, Condition, Declaration, Token};
+        for (value, context, expected) in [
+            ("--theme(--red)", Declaration, Some("var(--red)")),
+            ("theme(--red)", Declaration, Some("var(--red)")),
+            ("theme('--red')", Declaration, Some("var(--red)")),
+            (
+                "theme(colors.red.500)",
+                Declaration,
+                Some("theme(colors.red.500)"),
+            ),
+            ("--theme(--red)", ArbitraryValue, Some("var(--red)")),
+            ("theme(--red)", ArbitraryValue, Some("oklch(60% 0.2 25)")),
+            ("theme(colors.red.500)", ArbitraryValue, None),
+            ("--theme(--alias)", Condition, Some("oklch(60% 0.2 25)")),
+            ("theme(--red)", Condition, Some("oklch(60% 0.2 25)")),
+            ("theme(screens.md)", Condition, None),
+            (
+                "--theme(--red inline)",
+                Declaration,
+                Some("oklch(60% 0.2 25)"),
+            ),
+            ("--theme(--brand)", Declaration, Some("blue")),
+            ("--theme(--linked, red)", Token, Some("var(--outside, red)")),
+            ("'--theme(--red)'", Condition, Some("'--theme(--red)'")),
+        ] {
+            assert_eq!(
+                resolve(value, context).unwrap().as_deref(),
+                expected,
+                "{value} {context:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn opacity_applies_to_the_token_and_not_to_the_fallback() {
+        for (value, expected) in [
+            (
+                "--theme(--red / 0.5)",
+                "color-mix(in oklab, var(--red) 50%, transparent)",
+            ),
             (
                 "--theme(--red/50)",
                 "color-mix(in oklab, var(--red) 50%, transparent)",
             ),
             ("--theme(--red/100%)", "var(--red)"),
             (
-                "--theme(--missing,--theme(--red/25))",
+                "--theme(--red / 50% inline)",
+                "color-mix(in oklab, oklch(60% 0.2 25) 50%, transparent)",
+            ),
+            (
+                "--theme(--missing,--theme(--red/25%))",
                 "color-mix(in oklab, var(--red) 25%, transparent)",
             ),
+            ("--theme(--missing / 50%, green)", "green"),
             (
                 "--theme(--red/var(--opacity))",
                 "color-mix(in oklab, var(--red) var(--opacity), transparent)",
             ),
         ] {
             assert_eq!(
-                resolve_theme_references(raw, |name| name == "--red")
+                resolve(value, ReferenceContext::Declaration)
                     .unwrap()
                     .as_deref(),
-                Some(expected)
+                Some(expected),
+                "{value}"
             );
         }
     }
 
     #[test]
-    fn nested_reference_errors_identify_the_function_in_the_original_value() {
-        let value = "red --theme(--missing,  --theme(invalid)  )";
-        let error = resolve_theme_references(value, |_| false).unwrap_err();
-        assert_eq!(error.offset(), value.find("--theme(invalid)").unwrap());
-        assert!(matches!(error, ThemeReferenceError::InvalidProperty { .. }));
+    fn missing_tokens_use_the_fallback_or_omit_the_value() {
+        use ReferenceContext::{Declaration, Token};
+        for (value, context, expected) in [
+            (
+                "--theme(--red, blue)",
+                Declaration,
+                Some("var(--red, blue)"),
+            ),
+            ("--theme(--red, initial)", Declaration, Some("var(--red)")),
+            ("--theme(--red/* , */)", Declaration, Some("var(--red)")),
+            (
+                "--theme(--missing, rgb(1, 2, 3))",
+                Declaration,
+                Some("rgb(1, 2, 3)"),
+            ),
+            ("--theme(--missing, initial)", Declaration, Some("initial")),
+            ("--theme(--missing, initial)", Token, None),
+            ("--theme(--missing)", Declaration, None),
+            (r"--theme(--missing\,part)", Declaration, None),
+        ] {
+            assert_eq!(
+                resolve(value, context).unwrap().as_deref(),
+                expected,
+                "{value} {context:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn malformed_references_report_the_offset_of_the_call() {
+        for (value, call) in [
+            ("--theme(x)", "--theme(x)"),
+            (
+                "red --theme(--missing,  --theme(invalid)  )",
+                "--theme(invalid)",
+            ),
+            ("--theme(--missing) --theme(bad)", "--theme(bad)"),
+            ("--theme(--red / )", "--theme(--red"),
+        ] {
+            let error = resolve(value, ReferenceContext::Declaration).unwrap_err();
+            assert_eq!(Some(error.offset()), value.find(call), "{value}");
+            assert!(matches!(error, ThemeReferenceError::InvalidProperty { .. }));
+        }
+        assert_eq!(
+            resolve("--theme(--red", ReferenceContext::Declaration),
+            Err(ThemeReferenceError::Unterminated { offset: 0 })
+        );
     }
 
     #[test]
@@ -424,81 +638,5 @@ mod tests {
         assert!(resolve_css_functions("--spacing(4)", &scale(None)).is_none());
         assert!(resolve_css_functions("--spacing(", &spacing).is_none());
         assert!(resolve_css_functions("--alpha(red / )", &spacing).is_none());
-    }
-
-    #[test]
-    fn theme_calls_with_custom_properties_become_dashed_calls() {
-        assert_eq!(
-            dashed_theme_calls("theme(--a) --theme(--b) theme(colors.red) theme(--c, red)")
-                .as_deref(),
-            Some("--theme(--a) --theme(--b) theme(colors.red) --theme(--c, red)")
-        );
-        for value in ["red", "--theme(--a)", "theme(colors.red)", "'theme(--a)'"] {
-            assert_eq!(dashed_theme_calls(value), None, "{value}");
-        }
-    }
-
-    #[test]
-    fn theme_functions_inline_token_values_or_fallbacks() {
-        let token = |name: &str| (name == "--color-red").then_some("oklch(60% 0.2 25)");
-        for (value, expected) in [
-            ("theme(--color-red)", Some("oklch(60% 0.2 25)")),
-            (
-                "0 0 2px theme(--color-red)",
-                Some("0 0 2px oklch(60% 0.2 25)"),
-            ),
-            ("theme(--color-blue, blue)", Some("blue")),
-            ("--theme(--color-red)", Some("--theme(--color-red)")),
-            ("'theme(--color-red)'", Some("'theme(--color-red)'")),
-            ("theme(--color-blue)", None),
-            ("theme(colors.red.500)", None),
-            ("theme(--color-red", None),
-        ] {
-            assert_eq!(
-                inline_theme_functions(value, token).as_deref(),
-                expected,
-                "{value}"
-            );
-        }
-    }
-
-    #[test]
-    fn defined_missing_and_initial_fallbacks_are_distinct() {
-        for (value, defined, expected) in [
-            ("--theme(--x)", true, Some("var(--x)")),
-            ("--theme(--x/* , */)", true, Some("var(--x)")),
-            (r"--theme(--x\,part)", true, Some(r"var(--x\,part)")),
-            ("--theme(--x, initial)", true, Some("var(--x)")),
-            ("--theme(--x, red)", true, Some("var(--x, red)")),
-            ("--theme(--x, rgb(1, 2, 3))", false, Some("rgb(1, 2, 3)")),
-            ("--theme(--x, initial)", false, None),
-            ("--theme(--x)", false, None),
-        ] {
-            assert_eq!(
-                resolve_theme_references(value, |_| defined)
-                    .unwrap()
-                    .as_deref(),
-                expected,
-                "{value}"
-            );
-        }
-        assert_eq!(
-            resolve_theme_references("'--theme(--x)'", |_| false)
-                .unwrap()
-                .as_deref(),
-            Some("'--theme(--x)'")
-        );
-        assert!(matches!(
-            resolve_theme_references("--theme(x)", |_| true),
-            Err(ThemeReferenceError::InvalidProperty { offset: 0, .. })
-        ));
-        assert_eq!(
-            resolve_theme_references("--theme(--x", |_| true),
-            Err(ThemeReferenceError::Unterminated { offset: 0 })
-        );
-        assert!(matches!(
-            resolve_theme_references("--theme(--missing) --theme(bad)", |_| false),
-            Err(ThemeReferenceError::InvalidProperty { offset: 19, .. })
-        ));
     }
 }

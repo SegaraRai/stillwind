@@ -17,7 +17,7 @@ use stillwind_syntax::decode_arbitrary_value;
 
 use super::super::context::{ArbitraryValueCheck, EvaluationContext};
 use super::arbitrary::parse_css_variable;
-use crate::{ThemeIndex, ThemeNamespace, ThemeValue, ThemeValueMode};
+use crate::{ThemeIndex, ThemeNamespace, ThemeValue};
 
 /// The namespace that a theme namespace pattern such as `--color-*` reads.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -99,8 +99,8 @@ impl<'a> PatternNamespace<'a> {
     }
 
     /// Returns the captures that select an active token with the pattern suffix
-    /// `suffix`, as [`Self::token`] describes. An active scale adds its fixed keys when
-    /// `suffix` is empty. Captures can repeat, and the scale token is not included.
+    /// `suffix`, as [`Self::token`] describes. A scale adds its fixed keys when `suffix` is
+    /// empty. Captures can repeat, and the scale token is not included.
     pub(in crate::evaluation) fn keys(self, suffix: &str, theme: &'a ThemeIndex) -> Vec<&'a str> {
         match self {
             Self::Declared(namespace) => {
@@ -110,7 +110,6 @@ impl<'a> PatternNamespace<'a> {
                     .filter_map(|(key, _)| key.strip_suffix(suffix))
                     .collect();
                 if suffix.is_empty()
-                    && theme.scale(&namespace.name).is_some()
                     && let Some(scale) = &namespace.scale
                 {
                     keys.extend(scale.keys.keys().map(LeanStr::as_str));
@@ -163,21 +162,17 @@ pub(in crate::evaluation) fn bare_token_literal(
     Some(token.value.value.clone())
 }
 
-/// Returns the text that refers to `token` in a declaration: the authored value of an
-/// inline token, and a `var()` reference otherwise. Records the token as used.
+/// Returns the text that refers to `token` in a declaration, as
+/// [`ThemeIndex::token_text`] does, and records the token as used.
 fn token_reference(token: &ThemeValue, theme: &EvaluationContext<'_>) -> LeanStr {
     theme.record_token(&token.name.value);
-    if matches!(token.mode, ThemeValueMode::Inline) {
-        token.value.value.clone()
-    } else {
-        format_args!("var({})", token.name.value).to_lean_str()
-    }
+    ThemeIndex::token_text(token)
 }
 
 /// Resolves a value in `namespace` to the text a declaration should contain.
 ///
 /// Order matters: a typed arbitrary or variable capture wins over a named token, a
-/// named token wins over the namespace's scale, and a value that matches nothing
+/// named token wins over the namespace's fixed keys and scale, and a value that matches nothing
 /// returns [`None`]. The named-token path rejects non-ASCII captures; this is a
 /// restriction of this lookup, not of the general candidate parser. Typed arbitrary
 /// and variable captures are attempted before that restriction.
@@ -197,21 +192,23 @@ pub(in crate::evaluation) fn theme_value(
         _ if let Some(token) = theme.token_in(&namespace.name, value) => {
             token_reference(token, theme)
         }
-        _ if let Some(scale) = namespace.scale.as_ref()
-            && let Some(token) = theme.scale(&namespace.name) =>
+        _ if let Some(value) = namespace
+            .scale
+            .as_ref()
+            .and_then(|scale| scale.keys.get(value)) =>
         {
-            if let Some(value) = scale.keys.get(value) {
-                theme.record_value_tokens(value);
-                value.clone()
-            } else if value.parse::<f64>().is_ok() {
-                if value.parse::<f64>().is_ok_and(|number| number == 0.0) {
-                    return Some("0".to_lean_str());
-                }
-                let scale = token_reference(token, theme);
-                return Some(format_args!("calc({scale} * {value})").to_lean_str());
-            } else {
-                return None;
+            theme.record_value_tokens(value);
+            value.clone()
+        }
+        _ if namespace.scale.is_some()
+            && let Some(token) = theme.scale(&namespace.name)
+            && let Ok(number) = value.parse::<f64>() =>
+        {
+            if number == 0.0 {
+                return Some("0".to_lean_str());
             }
+            let scale = token_reference(token, theme);
+            format_args!("calc({scale} * {value})").to_lean_str()
         }
         _ => return None,
     };
@@ -255,9 +252,9 @@ fn typed_theme_arbitrary(
 ) -> Option<LeanStr> {
     let value = value.strip_prefix('[')?.strip_suffix(']')?;
     let (hint, value) = value.split_once(':').unwrap_or(("", value));
-    let value = theme.inline_theme_functions(&decode_arbitrary_value(value))?;
-    let value = theme.resolve_theme_references(&value).ok()??;
-    let value = theme.resolve_css_functions(&value)?;
+    let value = theme
+        .lower_value(&decode_arbitrary_value(value), theme.reference_context())
+        .ok()??;
     let types = &namespace.types;
     let hint_is_compatible = hint.is_empty()
         || types.is_empty()

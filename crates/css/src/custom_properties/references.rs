@@ -23,7 +23,9 @@ use crate::parser::{closer, parse_css_block};
 ///
 /// A name keeps its authored spelling, including escapes such as `--size-2\.5`, and the
 /// scan never decodes escapes. A bare `--` is skipped. Function names count because
-/// `--spacing(4)` lowers to a `var(--spacing)` reference. The scan never fails.
+/// `--spacing(4)` lowers to a `var(--spacing)` reference. Names in the condition of an
+/// `@supports` rule do not count, because the condition tests only whether the browser
+/// accepts the declaration. The scan never fails.
 pub fn custom_property_references(css: &str) -> BTreeSet<LeanStr> {
     let mut names = BTreeSet::new();
     collect_names(&mut Parser::new(css), &mut names);
@@ -64,15 +66,21 @@ pub fn var_reference(value: &str) -> Option<&str> {
 }
 
 fn collect_names(parser: &mut Parser<'_>, names: &mut BTreeSet<LeanStr>) {
+    let mut in_supports = false;
     loop {
         let start = parser.position();
         let Ok(token) = parser.next_including_whitespace_and_comments() else {
             return;
         };
+        match token {
+            Token::AtKeyword(name) => in_supports = name.eq_ignore_ascii_case("supports"),
+            Token::CurlyBracketBlock | Token::Semicolon => in_supports = false,
+            _ => {}
+        }
         let block = closer(token).is_some();
         let function = matches!(token, Token::Function(_));
         let ident = function || matches!(token, Token::Ident(_));
-        if ident {
+        if ident && !in_supports {
             let raw = parser.slice_from(start);
             let name = if function {
                 raw.strip_suffix('(').unwrap_or(raw)
@@ -84,7 +92,13 @@ fn collect_names(parser: &mut Parser<'_>, names: &mut BTreeSet<LeanStr>) {
             }
         }
         if block {
-            let _ = parse_css_block(parser, |inner| collect_names(inner, names));
+            let _ = parse_css_block(parser, |inner| {
+                if in_supports {
+                    while inner.next_including_whitespace_and_comments().is_ok() {}
+                } else {
+                    collect_names(inner, names);
+                }
+            });
         }
     }
 }
@@ -103,6 +117,16 @@ mod tests {
         assert_eq!(
             custom_property_references(r"var(--size-2\.5) var(--a\31 b) --end\"),
             BTreeSet::from([r"--size-2\.5".into(), r"--a\31 b".into(), r"--end\".into()])
+        );
+    }
+
+    #[test]
+    fn supports_conditions_are_skipped_and_their_blocks_are_read() {
+        assert_eq!(
+            custom_property_references(
+                "@supports (width: calc(var(--a) * 4)) { .x { width: var(--b) } } @media (--c) {}"
+            ),
+            BTreeSet::from(["--b".into(), "--c".into()])
         );
     }
 

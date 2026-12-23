@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use lean_string::LeanStr;
 
-use stillwind_css::{CssBanner, CssOutputTemplate, CustomPropertyDefinition};
+use stillwind_css::{AuthoredProperty, CssBanner, CssOutputTemplate, CustomPropertyDefinition};
 use stillwind_source::Span;
 
 use super::declarations::ThemeValue;
@@ -67,10 +67,10 @@ pub(crate) struct ThemeBuilder {
     pub(crate) declaration_formats: BTreeMap<LeanStr, LeanStr>,
     /// Candidate patterns identifying compatibility relationships, such as `group-*`.
     pub(crate) relationship_patterns: BTreeSet<LeanStr>,
-    /// Property names declared by authored `@property` rules.
-    pub(crate) authored_properties: BTreeSet<LeanStr>,
-    /// `syntax` descriptors of authored `@property` rules, keyed by property name.
-    pub(crate) authored_property_syntaxes: BTreeMap<LeanStr, LeanStr>,
+    /// Authored `@property` rules anywhere in the stylesheet, in source order.
+    pub(crate) authored_properties: Vec<AuthoredProperty>,
+    /// The rules of `authored_properties` that `custom_css` contains.
+    pub(crate) document_properties: Vec<AuthoredProperty>,
     /// Host-selected ordering strategy for resolved utilities.
     pub(crate) utility_order: UtilityOrderMode,
     /// Minimum browser versions used to remove generated color compatibility branches.

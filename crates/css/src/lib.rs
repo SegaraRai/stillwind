@@ -67,17 +67,18 @@ mod minify;
 
 pub use banner::{CssBanner, CssBannerBlock, CssBannerError, banner_blocks, without_banner_blocks};
 pub use blocks::{
-    DirectiveBlock, css_comment_ranges, extract_directive_blocks, extract_named_blocks,
-    extract_named_statements, extract_order_statements, strip_css_comments, unterminated_block,
+    Directive, DirectiveBlock, css_comment_ranges, extract_directive_blocks, extract_directives,
+    extract_named_blocks, extract_named_statements, extract_order_statements, strip_css_comments,
+    unterminated_block,
 };
 pub use colors::{
     ColorScheme, HexColor, color_hex, color_rgba, select_color_scheme, shadow_with_color_fallback,
     shadow_with_color_override,
 };
 pub use custom_properties::{
-    CustomPropertyActivation, CustomPropertyDefinition, CustomPropertyUsage, PropertyUsageError,
-    custom_property_references, custom_property_usage, extract_authored_property_names,
-    extract_authored_property_syntaxes, parse_property_definitions, var_reference,
+    AuthoredProperty, CustomPropertyActivation, CustomPropertyDefinition, CustomPropertyUsage,
+    PropertyUsageError, custom_property_references, custom_property_usage,
+    extract_authored_properties, parse_property_definitions, var_reference,
 };
 pub use declarations::{
     DeclarationError, ParsedDeclaration, declaration_ranges, declaration_values,
