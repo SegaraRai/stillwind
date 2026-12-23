@@ -35,13 +35,27 @@
     var(--tw-mask-top-from-color) var(--tw-mask-top-from-position),
     var(--tw-mask-top-to-color) var(--tw-mask-top-to-position)
   );
-  --tw-mask-top-from-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-top-from-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
   --tw-mask-bottom: linear-gradient(
     to bottom,
     var(--tw-mask-bottom-from-color) var(--tw-mask-bottom-from-position),
     var(--tw-mask-bottom-to-color) var(--tw-mask-bottom-to-position)
   );
-  --tw-mask-bottom-from-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-bottom-from-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
   mask-composite: intersect;
 }
 
@@ -56,8 +70,8 @@
     var(--tw-mask-top-to-color) var(--tw-mask-top-to-position)
   );
   --tw-mask-top-from-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
   --tw-mask-bottom: linear-gradient(
     to bottom,
@@ -65,8 +79,8 @@
     var(--tw-mask-bottom-to-color) var(--tw-mask-bottom-to-position)
   );
   --tw-mask-bottom-from-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -98,7 +112,14 @@
     var(--tw-mask-top-from-color) var(--tw-mask-top-from-position),
     var(--tw-mask-top-to-color) var(--tw-mask-top-to-position)
   );
-  --tw-mask-top-from-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-top-from-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-t-from-* {
@@ -112,8 +133,8 @@
     var(--tw-mask-top-to-color) var(--tw-mask-top-to-position)
   );
   --tw-mask-top-from-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -145,13 +166,27 @@
     var(--tw-mask-top-from-color) var(--tw-mask-top-from-position),
     var(--tw-mask-top-to-color) var(--tw-mask-top-to-position)
   );
-  --tw-mask-top-to-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-top-to-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
   --tw-mask-bottom: linear-gradient(
     to bottom,
     var(--tw-mask-bottom-from-color) var(--tw-mask-bottom-from-position),
     var(--tw-mask-bottom-to-color) var(--tw-mask-bottom-to-position)
   );
-  --tw-mask-bottom-to-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-bottom-to-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
   mask-composite: intersect;
 }
 
@@ -166,8 +201,8 @@
     var(--tw-mask-top-to-color) var(--tw-mask-top-to-position)
   );
   --tw-mask-top-to-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
   --tw-mask-bottom: linear-gradient(
     to bottom,
@@ -175,8 +210,8 @@
     var(--tw-mask-bottom-to-color) var(--tw-mask-bottom-to-position)
   );
   --tw-mask-bottom-to-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -207,7 +242,14 @@
     var(--tw-mask-top-from-color) var(--tw-mask-top-from-position),
     var(--tw-mask-top-to-color) var(--tw-mask-top-to-position)
   );
-  --tw-mask-top-to-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-top-to-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-t-to-* {
@@ -221,8 +263,8 @@
     var(--tw-mask-top-to-color) var(--tw-mask-top-to-position)
   );
   --tw-mask-top-to-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -254,13 +296,27 @@
     var(--tw-mask-right-from-color) var(--tw-mask-right-from-position),
     var(--tw-mask-right-to-color) var(--tw-mask-right-to-position)
   );
-  --tw-mask-right-from-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-right-from-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
   --tw-mask-left: linear-gradient(
     to left,
     var(--tw-mask-left-from-color) var(--tw-mask-left-from-position),
     var(--tw-mask-left-to-color) var(--tw-mask-left-to-position)
   );
-  --tw-mask-left-from-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-left-from-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
   mask-composite: intersect;
 }
 
@@ -275,8 +331,8 @@
     var(--tw-mask-right-to-color) var(--tw-mask-right-to-position)
   );
   --tw-mask-right-from-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
   --tw-mask-left: linear-gradient(
     to left,
@@ -284,8 +340,8 @@
     var(--tw-mask-left-to-color) var(--tw-mask-left-to-position)
   );
   --tw-mask-left-from-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -317,7 +373,14 @@
     var(--tw-mask-right-from-color) var(--tw-mask-right-from-position),
     var(--tw-mask-right-to-color) var(--tw-mask-right-to-position)
   );
-  --tw-mask-right-from-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-right-from-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-r-from-* {
@@ -331,8 +394,8 @@
     var(--tw-mask-right-to-color) var(--tw-mask-right-to-position)
   );
   --tw-mask-right-from-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -364,13 +427,27 @@
     var(--tw-mask-right-from-color) var(--tw-mask-right-from-position),
     var(--tw-mask-right-to-color) var(--tw-mask-right-to-position)
   );
-  --tw-mask-right-to-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-right-to-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
   --tw-mask-left: linear-gradient(
     to left,
     var(--tw-mask-left-from-color) var(--tw-mask-left-from-position),
     var(--tw-mask-left-to-color) var(--tw-mask-left-to-position)
   );
-  --tw-mask-left-to-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-left-to-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
   mask-composite: intersect;
 }
 
@@ -385,8 +462,8 @@
     var(--tw-mask-right-to-color) var(--tw-mask-right-to-position)
   );
   --tw-mask-right-to-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
   --tw-mask-left: linear-gradient(
     to left,
@@ -394,8 +471,8 @@
     var(--tw-mask-left-to-color) var(--tw-mask-left-to-position)
   );
   --tw-mask-left-to-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -426,7 +503,14 @@
     var(--tw-mask-right-from-color) var(--tw-mask-right-from-position),
     var(--tw-mask-right-to-color) var(--tw-mask-right-to-position)
   );
-  --tw-mask-right-to-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-right-to-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-r-to-* {
@@ -440,8 +524,8 @@
     var(--tw-mask-right-to-color) var(--tw-mask-right-to-position)
   );
   --tw-mask-right-to-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -478,7 +562,14 @@
     var(--tw-mask-bottom-from-color) var(--tw-mask-bottom-from-position),
     var(--tw-mask-bottom-to-color) var(--tw-mask-bottom-to-position)
   );
-  --tw-mask-bottom-from-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-bottom-from-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-b-from-* {
@@ -492,8 +583,8 @@
     var(--tw-mask-bottom-to-color) var(--tw-mask-bottom-to-position)
   );
   --tw-mask-bottom-from-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -524,7 +615,14 @@
     var(--tw-mask-bottom-from-color) var(--tw-mask-bottom-from-position),
     var(--tw-mask-bottom-to-color) var(--tw-mask-bottom-to-position)
   );
-  --tw-mask-bottom-to-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-bottom-to-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-b-to-* {
@@ -538,8 +636,8 @@
     var(--tw-mask-bottom-to-color) var(--tw-mask-bottom-to-position)
   );
   --tw-mask-bottom-to-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -571,7 +669,14 @@
     var(--tw-mask-left-from-color) var(--tw-mask-left-from-position),
     var(--tw-mask-left-to-color) var(--tw-mask-left-to-position)
   );
-  --tw-mask-left-from-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-left-from-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-l-from-* {
@@ -585,8 +690,8 @@
     var(--tw-mask-left-to-color) var(--tw-mask-left-to-position)
   );
   --tw-mask-left-from-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -617,7 +722,14 @@
     var(--tw-mask-left-from-color) var(--tw-mask-left-from-position),
     var(--tw-mask-left-to-color) var(--tw-mask-left-to-position)
   );
-  --tw-mask-left-to-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-left-to-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-l-to-* {
@@ -631,8 +743,8 @@
     var(--tw-mask-left-to-color) var(--tw-mask-left-to-position)
   );
   --tw-mask-left-to-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -695,7 +807,14 @@
     var(--tw-mask-linear-from-color) var(--tw-mask-linear-from-position),
     var(--tw-mask-linear-to-color) var(--tw-mask-linear-to-position);
   --tw-mask-linear: linear-gradient(var(--tw-mask-linear-stops));
-  --tw-mask-linear-from-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-linear-from-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-linear-from-* {
@@ -707,8 +826,8 @@
     var(--tw-mask-linear-to-color) var(--tw-mask-linear-to-position);
   --tw-mask-linear: linear-gradient(var(--tw-mask-linear-stops));
   --tw-mask-linear-from-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -746,7 +865,14 @@
     var(--tw-mask-linear-from-color) var(--tw-mask-linear-from-position),
     var(--tw-mask-linear-to-color) var(--tw-mask-linear-to-position);
   --tw-mask-linear: linear-gradient(var(--tw-mask-linear-stops));
-  --tw-mask-linear-to-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-linear-to-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-linear-to-* {
@@ -758,8 +884,8 @@
     var(--tw-mask-linear-to-color) var(--tw-mask-linear-to-position);
   --tw-mask-linear: linear-gradient(var(--tw-mask-linear-stops));
   --tw-mask-linear-to-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -815,7 +941,14 @@
     var(--tw-mask-radial-from-color) var(--tw-mask-radial-from-position),
     var(--tw-mask-radial-to-color) var(--tw-mask-radial-to-position);
   --tw-mask-radial: radial-gradient(var(--tw-mask-radial-stops));
-  --tw-mask-radial-from-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-radial-from-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-radial-from-* {
@@ -827,8 +960,8 @@
     var(--tw-mask-radial-to-color) var(--tw-mask-radial-to-position);
   --tw-mask-radial: radial-gradient(var(--tw-mask-radial-stops));
   --tw-mask-radial-from-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -855,7 +988,14 @@
     var(--tw-mask-radial-from-color) var(--tw-mask-radial-from-position),
     var(--tw-mask-radial-to-color) var(--tw-mask-radial-to-position);
   --tw-mask-radial: radial-gradient(var(--tw-mask-radial-stops));
-  --tw-mask-radial-to-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-radial-to-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-radial-to-* {
@@ -867,8 +1007,8 @@
     var(--tw-mask-radial-to-color) var(--tw-mask-radial-to-position);
   --tw-mask-radial: radial-gradient(var(--tw-mask-radial-stops));
   --tw-mask-radial-to-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -923,7 +1063,14 @@
     var(--tw-mask-conic-from-color) var(--tw-mask-conic-from-position),
     var(--tw-mask-conic-to-color) var(--tw-mask-conic-to-position);
   --tw-mask-conic: conic-gradient(var(--tw-mask-conic-stops));
-  --tw-mask-conic-from-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-conic-from-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-conic-from-* {
@@ -935,8 +1082,8 @@
     var(--tw-mask-conic-to-color) var(--tw-mask-conic-to-position);
   --tw-mask-conic: conic-gradient(var(--tw-mask-conic-stops));
   --tw-mask-conic-from-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -963,7 +1110,14 @@
     var(--tw-mask-conic-from-color) var(--tw-mask-conic-from-position),
     var(--tw-mask-conic-to-color) var(--tw-mask-conic-to-position);
   --tw-mask-conic: conic-gradient(var(--tw-mask-conic-stops));
-  --tw-mask-conic-to-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-conic-to-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-conic-to-* {
@@ -975,8 +1129,8 @@
     var(--tw-mask-conic-to-color) var(--tw-mask-conic-to-position);
   --tw-mask-conic: conic-gradient(var(--tw-mask-conic-stops));
   --tw-mask-conic-to-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 

@@ -64,8 +64,20 @@
 }
 
 @stillwind-utility translate-* {
-  --tw-translate-x: --value(--spacing-*, --spacing(), --fraction(), [length-percentage]);
-  --tw-translate-y: --value(--spacing-*, --spacing(), --fraction(), [length-percentage]);
+  --tw-translate-x: --value(
+    --translate-*,
+    --spacing-*,
+    --spacing(),
+    --fraction(),
+    [length-percentage]
+  );
+  --tw-translate-y: --value(
+    --translate-*,
+    --spacing-*,
+    --spacing(),
+    --fraction(),
+    [length-percentage]
+  );
   translate: var(--tw-translate-x) var(--tw-translate-y);
 }
 
@@ -76,8 +88,12 @@
 }
 
 @stillwind-utility -translate-* {
-  --tw-translate-x: calc(--value(--spacing-*, --spacing(), --fraction(), [length-percentage]) * -1);
-  --tw-translate-y: calc(--value(--spacing-*, --spacing(), --fraction(), [length-percentage]) * -1);
+  --tw-translate-x: calc(
+    --value(--translate-*, --spacing-*, --spacing(), --fraction(), [length-percentage]) * -1
+  );
+  --tw-translate-y: calc(
+    --value(--translate-*, --spacing-*, --spacing(), --fraction(), [length-percentage]) * -1
+  );
   translate: var(--tw-translate-x) var(--tw-translate-y);
 }
 
@@ -94,12 +110,18 @@
 }
 
 @stillwind-utility translate-x-* {
-  --tw-translate-x: --value(--spacing-*, --spacing(), [length-percentage]);
+  --tw-translate-x: --value(--translate-*, --spacing-*, --spacing(), [length-percentage]);
   translate: var(--tw-translate-x) var(--tw-translate-y);
 }
 
 @stillwind-utility translate-x-* {
-  --tw-translate-x: --value(--spacing-*, --spacing(), --fraction(), [length-percentage]);
+  --tw-translate-x: --value(
+    --translate-*,
+    --spacing-*,
+    --spacing(),
+    --fraction(),
+    [length-percentage]
+  );
   translate: var(--tw-translate-x) var(--tw-translate-y);
 }
 
@@ -109,12 +131,16 @@
 }
 
 @stillwind-utility -translate-x-* {
-  --tw-translate-x: calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1);
+  --tw-translate-x: calc(
+    --value(--translate-*, --spacing-*, --spacing(), [length-percentage]) * -1
+  );
   translate: var(--tw-translate-x) var(--tw-translate-y);
 }
 
 @stillwind-utility -translate-x-* {
-  --tw-translate-x: calc(--value(--spacing-*, --spacing(), --fraction(), [length-percentage]) * -1);
+  --tw-translate-x: calc(
+    --value(--translate-*, --spacing-*, --spacing(), --fraction(), [length-percentage]) * -1
+  );
   translate: var(--tw-translate-x) var(--tw-translate-y);
 }
 
@@ -131,12 +157,18 @@
 }
 
 @stillwind-utility translate-y-* {
-  --tw-translate-y: --value(--spacing-*, --spacing(), [length-percentage]);
+  --tw-translate-y: --value(--translate-*, --spacing-*, --spacing(), [length-percentage]);
   translate: var(--tw-translate-x) var(--tw-translate-y);
 }
 
 @stillwind-utility translate-y-* {
-  --tw-translate-y: --value(--spacing-*, --spacing(), --fraction(), [length-percentage]);
+  --tw-translate-y: --value(
+    --translate-*,
+    --spacing-*,
+    --spacing(),
+    --fraction(),
+    [length-percentage]
+  );
   translate: var(--tw-translate-x) var(--tw-translate-y);
 }
 
@@ -146,24 +178,28 @@
 }
 
 @stillwind-utility -translate-y-* {
-  --tw-translate-y: calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1);
+  --tw-translate-y: calc(
+    --value(--translate-*, --spacing-*, --spacing(), [length-percentage]) * -1
+  );
   translate: var(--tw-translate-x) var(--tw-translate-y);
 }
 
 @stillwind-utility -translate-y-* {
-  --tw-translate-y: calc(--value(--spacing-*, --spacing(), --fraction(), [length-percentage]) * -1);
+  --tw-translate-y: calc(
+    --value(--translate-*, --spacing-*, --spacing(), --fraction(), [length-percentage]) * -1
+  );
   translate: var(--tw-translate-x) var(--tw-translate-y);
 }
 
 @stillwind-arbitrary-property --tw-translate-z;
 
 @stillwind-utility translate-z-* {
-  --tw-translate-z: --value(--spacing-*, --spacing(), [length]);
+  --tw-translate-z: --value(--translate-*, --spacing-*, --spacing(), [length]);
   translate: var(--tw-translate-x) var(--tw-translate-y) var(--tw-translate-z);
 }
 
 @stillwind-utility -translate-z-* {
-  --tw-translate-z: calc(--value(--spacing-*, --spacing(), [length]) * -1);
+  --tw-translate-z: calc(--value(--translate-*, --spacing-*, --spacing(), [length]) * -1);
   translate: var(--tw-translate-x) var(--tw-translate-y) var(--tw-translate-z);
 }
 

@@ -25,7 +25,7 @@
 }
 .authored {
   display: grid;
-  @supports (x: revert-rule) and (--t0yb4:) {
+  @supports (x: revert-rule) and (--w1yws:) {
     & {
       --sw-if-s6okf: var(--enabled) flex;
       display: var(--sw-if-s6okf, revert-rule);

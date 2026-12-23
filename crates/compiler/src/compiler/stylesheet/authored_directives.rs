@@ -239,16 +239,24 @@ pub(crate) fn apply_candidates(css: &str, node: &CssNode) -> Option<Vec<Range<us
     )
 }
 
-/// Appends the range and candidate ranges of every `@apply` statement in `nodes`, in
-/// authored order.
+/// Whether an `@apply` statement applies a CSS mixin such as `--card`, which browsers
+/// resolve. Such a statement has one name that starts with `--`.
+fn is_mixin_application(css: &str, candidates: &[Range<usize>]) -> bool {
+    matches!(candidates, [name] if css[name.clone()].starts_with("--"))
+}
+
+/// Appends the range and candidate ranges of every `@apply` statement in `nodes` that
+/// applies utilities, in authored order.
 fn collect_applications(
     css: &str,
     nodes: &[CssNode],
     applications: &mut Vec<(Range<usize>, Vec<Range<usize>>)>,
 ) {
     for node in nodes {
-        if let Some(candidates) = apply_candidates(css, node) {
-            applications.push((node.range.clone(), candidates.clone()));
+        if let Some(candidates) = apply_candidates(css, node)
+            && !is_mixin_application(css, &candidates)
+        {
+            applications.push((node.range.clone(), candidates));
         }
         collect_applications(css, node.children(), applications);
     }
@@ -704,6 +712,10 @@ pub(in crate::compiler) fn render_authored_variant_steps(
                 }
                 VariantStep::StartingStyle => Ok((
                     format_args!("@starting-style{{{body}}}").to_lean_string(),
+                    gates,
+                )),
+                VariantStep::Layer(name) => Ok((
+                    format_args!("@layer {name}{{{body}}}").to_lean_string(),
                     gates,
                 )),
             },

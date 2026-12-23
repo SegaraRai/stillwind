@@ -54,6 +54,8 @@ so its `perspective-origin-<key>` writes the origin token to `perspective`.
 @stillwind-theme-exclude --font-* --font-weight-* --font-size-*;
 @stillwind-theme-exclude --inset-* --inset-shadow-* --inset-ring-*;
 @stillwind-theme-exclude --text-* --text-color-* --text-decoration-color-* --text-decoration-thickness-* --text-indent-* --text-shadow-* --text-underline-offset-*;
+@stillwind-theme-exclude --text-shadow-* --text-shadow-color-*;
+@stillwind-theme-exclude --drop-shadow-* --drop-shadow-color-*;
 @stillwind-theme-exclude --grid-column-* --grid-column-start-* --grid-column-end-*;
 @stillwind-theme-exclude --grid-row-* --grid-row-start-* --grid-row-end-*;
 @stillwind-theme-exclude --perspective-* --perspective-origin-*;
@@ -242,7 +244,7 @@ is itself the sort key.
 }
 
 @stillwind-utility inset-* {
-  inset: --value(--spacing-*, --spacing(), --fraction(), [length-percentage]);
+  inset: --value(--inset-*, --spacing-*, --spacing(), --fraction(), [length-percentage]);
 }
 
 @stillwind-utility -inset-full {
@@ -250,7 +252,7 @@ is itself the sort key.
 }
 
 @stillwind-utility -inset-* {
-  inset: calc(--value(--spacing-*, --spacing(), --fraction(), [length-percentage]) * -1);
+  inset: calc(--value(--inset-*, --spacing-*, --spacing(), --fraction(), [length-percentage]) * -1);
 }
 
 @stillwind-utility inset-x-auto {
@@ -262,7 +264,7 @@ is itself the sort key.
 }
 
 @stillwind-utility inset-x-* {
-  inset-inline: --value(--spacing-*, --spacing(), --fraction(), [length-percentage]);
+  inset-inline: --value(--inset-*, --spacing-*, --spacing(), --fraction(), [length-percentage]);
 }
 
 @stillwind-utility -inset-x-full {
@@ -270,7 +272,9 @@ is itself the sort key.
 }
 
 @stillwind-utility -inset-x-* {
-  inset-inline: calc(--value(--spacing-*, --spacing(), --fraction(), [length-percentage]) * -1);
+  inset-inline: calc(
+    --value(--inset-*, --spacing-*, --spacing(), --fraction(), [length-percentage]) * -1
+  );
 }
 
 @stillwind-utility inset-y-auto {
@@ -282,7 +286,7 @@ is itself the sort key.
 }
 
 @stillwind-utility inset-y-* {
-  inset-block: --value(--spacing-*, --spacing(), --fraction(), [length-percentage]);
+  inset-block: --value(--inset-*, --spacing-*, --spacing(), --fraction(), [length-percentage]);
 }
 
 @stillwind-utility -inset-y-full {
@@ -290,7 +294,9 @@ is itself the sort key.
 }
 
 @stillwind-utility -inset-y-* {
-  inset-block: calc(--value(--spacing-*, --spacing(), --fraction(), [length-percentage]) * -1);
+  inset-block: calc(
+    --value(--inset-*, --spacing-*, --spacing(), --fraction(), [length-percentage]) * -1
+  );
 }
 
 @stillwind-utility inset-s-auto {
@@ -302,7 +308,13 @@ is itself the sort key.
 }
 
 @stillwind-utility inset-s-* {
-  inset-inline-start: --value(--spacing-*, --spacing(), --fraction(), [length-percentage]);
+  inset-inline-start: --value(
+    --inset-*,
+    --spacing-*,
+    --spacing(),
+    --fraction(),
+    [length-percentage]
+  );
 }
 
 @stillwind-utility -inset-s-full {
@@ -311,7 +323,7 @@ is itself the sort key.
 
 @stillwind-utility -inset-s-* {
   inset-inline-start: calc(
-    --value(--spacing-*, --spacing(), --fraction(), [length-percentage]) * -1
+    --value(--inset-*, --spacing-*, --spacing(), --fraction(), [length-percentage]) * -1
   );
 }
 
@@ -324,7 +336,13 @@ is itself the sort key.
 }
 
 @stillwind-utility start-* {
-  inset-inline-start: --value(--spacing-*, --spacing(), --fraction(), [length-percentage]);
+  inset-inline-start: --value(
+    --inset-*,
+    --spacing-*,
+    --spacing(),
+    --fraction(),
+    [length-percentage]
+  );
 }
 
 @stillwind-utility -start-full {
@@ -333,7 +351,7 @@ is itself the sort key.
 
 @stillwind-utility -start-* {
   inset-inline-start: calc(
-    --value(--spacing-*, --spacing(), --fraction(), [length-percentage]) * -1
+    --value(--inset-*, --spacing-*, --spacing(), --fraction(), [length-percentage]) * -1
   );
 }
 
@@ -346,7 +364,7 @@ is itself the sort key.
 }
 
 @stillwind-utility end-* {
-  inset-inline-end: --value(--spacing-*, --spacing(), --fraction(), [length-percentage]);
+  inset-inline-end: --value(--inset-*, --spacing-*, --spacing(), --fraction(), [length-percentage]);
 }
 
 @stillwind-utility -end-full {
@@ -354,7 +372,9 @@ is itself the sort key.
 }
 
 @stillwind-utility -end-* {
-  inset-inline-end: calc(--value(--spacing-*, --spacing(), --fraction(), [length-percentage]) * -1);
+  inset-inline-end: calc(
+    --value(--inset-*, --spacing-*, --spacing(), --fraction(), [length-percentage]) * -1
+  );
 }
 
 @stillwind-utility inset-e-auto {
@@ -366,7 +386,7 @@ is itself the sort key.
 }
 
 @stillwind-utility inset-e-* {
-  inset-inline-end: --value(--spacing-*, --spacing(), --fraction(), [length-percentage]);
+  inset-inline-end: --value(--inset-*, --spacing-*, --spacing(), --fraction(), [length-percentage]);
 }
 
 @stillwind-utility -inset-e-full {
@@ -374,7 +394,9 @@ is itself the sort key.
 }
 
 @stillwind-utility -inset-e-* {
-  inset-inline-end: calc(--value(--spacing-*, --spacing(), --fraction(), [length-percentage]) * -1);
+  inset-inline-end: calc(
+    --value(--inset-*, --spacing-*, --spacing(), --fraction(), [length-percentage]) * -1
+  );
 }
 
 @stillwind-utility inset-bs-auto {
@@ -386,7 +408,13 @@ is itself the sort key.
 }
 
 @stillwind-utility inset-bs-* {
-  inset-block-start: --value(--spacing-*, --spacing(), --fraction(), [length-percentage]);
+  inset-block-start: --value(
+    --inset-*,
+    --spacing-*,
+    --spacing(),
+    --fraction(),
+    [length-percentage]
+  );
 }
 
 @stillwind-utility -inset-bs-full {
@@ -395,7 +423,7 @@ is itself the sort key.
 
 @stillwind-utility -inset-bs-* {
   inset-block-start: calc(
-    --value(--spacing-*, --spacing(), --fraction(), [length-percentage]) * -1
+    --value(--inset-*, --spacing-*, --spacing(), --fraction(), [length-percentage]) * -1
   );
 }
 
@@ -408,7 +436,7 @@ is itself the sort key.
 }
 
 @stillwind-utility inset-be-* {
-  inset-block-end: --value(--spacing-*, --spacing(), --fraction(), [length-percentage]);
+  inset-block-end: --value(--inset-*, --spacing-*, --spacing(), --fraction(), [length-percentage]);
 }
 
 @stillwind-utility -inset-be-full {
@@ -416,7 +444,9 @@ is itself the sort key.
 }
 
 @stillwind-utility -inset-be-* {
-  inset-block-end: calc(--value(--spacing-*, --spacing(), --fraction(), [length-percentage]) * -1);
+  inset-block-end: calc(
+    --value(--inset-*, --spacing-*, --spacing(), --fraction(), [length-percentage]) * -1
+  );
 }
 
 @stillwind-utility top-auto {
@@ -428,7 +458,7 @@ is itself the sort key.
 }
 
 @stillwind-utility top-* {
-  top: --value(--spacing-*, --spacing(), --fraction(), [length-percentage]);
+  top: --value(--inset-*, --spacing-*, --spacing(), --fraction(), [length-percentage]);
 }
 
 @stillwind-utility -top-full {
@@ -436,7 +466,7 @@ is itself the sort key.
 }
 
 @stillwind-utility -top-* {
-  top: calc(--value(--spacing-*, --spacing(), --fraction(), [length-percentage]) * -1);
+  top: calc(--value(--inset-*, --spacing-*, --spacing(), --fraction(), [length-percentage]) * -1);
 }
 
 @stillwind-utility right-auto {
@@ -448,7 +478,7 @@ is itself the sort key.
 }
 
 @stillwind-utility right-* {
-  right: --value(--spacing-*, --spacing(), --fraction(), [length-percentage]);
+  right: --value(--inset-*, --spacing-*, --spacing(), --fraction(), [length-percentage]);
 }
 
 @stillwind-utility -right-full {
@@ -456,7 +486,7 @@ is itself the sort key.
 }
 
 @stillwind-utility -right-* {
-  right: calc(--value(--spacing-*, --spacing(), --fraction(), [length-percentage]) * -1);
+  right: calc(--value(--inset-*, --spacing-*, --spacing(), --fraction(), [length-percentage]) * -1);
 }
 
 @stillwind-utility bottom-auto {
@@ -468,7 +498,7 @@ is itself the sort key.
 }
 
 @stillwind-utility bottom-* {
-  bottom: --value(--spacing-*, --spacing(), --fraction(), [length-percentage]);
+  bottom: --value(--inset-*, --spacing-*, --spacing(), --fraction(), [length-percentage]);
 }
 
 @stillwind-utility -bottom-full {
@@ -476,7 +506,9 @@ is itself the sort key.
 }
 
 @stillwind-utility -bottom-* {
-  bottom: calc(--value(--spacing-*, --spacing(), --fraction(), [length-percentage]) * -1);
+  bottom: calc(
+    --value(--inset-*, --spacing-*, --spacing(), --fraction(), [length-percentage]) * -1
+  );
 }
 
 @stillwind-utility left-auto {
@@ -488,7 +520,7 @@ is itself the sort key.
 }
 
 @stillwind-utility left-* {
-  left: --value(--spacing-*, --spacing(), --fraction(), [length-percentage]);
+  left: --value(--inset-*, --spacing-*, --spacing(), --fraction(), [length-percentage]);
 }
 
 @stillwind-utility -left-full {
@@ -496,7 +528,7 @@ is itself the sort key.
 }
 
 @stillwind-utility -left-* {
-  left: calc(--value(--spacing-*, --spacing(), --fraction(), [length-percentage]) * -1);
+  left: calc(--value(--inset-*, --spacing-*, --spacing(), --fraction(), [length-percentage]) * -1);
 }
 
 /* MARK: `isolation` */
@@ -741,20 +773,20 @@ is itself the sort key.
 /* MARK: `border-spacing` (table) */
 
 @stillwind-utility border-spacing-* {
-  --tw-border-spacing-x: --value(--spacing-*, --spacing(), [length]);
-  --tw-border-spacing-y: --value(--spacing-*, --spacing(), [length]);
+  --tw-border-spacing-x: --value(--border-spacing-*, --spacing-*, --spacing(), [length]);
+  --tw-border-spacing-y: --value(--border-spacing-*, --spacing-*, --spacing(), [length]);
   border-spacing: var(--tw-border-spacing-x) var(--tw-border-spacing-y);
 }
 
 @stillwind-arbitrary-property border-spacing;
 
 @stillwind-utility border-spacing-x-* {
-  --tw-border-spacing-x: --value(--spacing-*, --spacing(), [length]);
+  --tw-border-spacing-x: --value(--border-spacing-*, --spacing-*, --spacing(), [length]);
   border-spacing: var(--tw-border-spacing-x) var(--tw-border-spacing-y);
 }
 
 @stillwind-utility border-spacing-y-* {
-  --tw-border-spacing-y: --value(--spacing-*, --spacing(), [length]);
+  --tw-border-spacing-y: --value(--border-spacing-*, --spacing-*, --spacing(), [length]);
   border-spacing: var(--tw-border-spacing-x) var(--tw-border-spacing-y);
 }
 
@@ -767,7 +799,7 @@ is itself the sort key.
 }
 
 @stillwind-utility columns-* {
-  columns: --value(--container-*, integer, [integer]);
+  columns: --value(--columns-*, --container-*, integer, [integer]);
 }
 
 @stillwind-utility columns-* {
@@ -1077,11 +1109,11 @@ is itself the sort key.
 }
 
 @stillwind-utility m-* {
-  margin: --value(--spacing-*, --spacing(), [length-percentage]);
+  margin: --value(--margin-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility -m-* {
-  margin: calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1);
+  margin: calc(--value(--margin-*, --spacing-*, --spacing(), [length-percentage]) * -1);
 }
 
 @stillwind-utility space-x-0 (tw-sort: row-gap) {
@@ -1104,10 +1136,11 @@ is itself the sort key.
   :where(& > :not(:last-child)) {
     --tw-space-x-reverse: 0;
     margin-inline-start: calc(
-      --value(--spacing-*, --spacing(), [length-percentage]) * var(--tw-space-x-reverse)
+      --value(--space-*, --spacing-*, --spacing(), [length-percentage]) * var(--tw-space-x-reverse)
     );
     margin-inline-end: calc(
-      --value(--spacing-*, --spacing(), [length-percentage]) * calc(1 - var(--tw-space-x-reverse))
+      --value(--space-*, --spacing-*, --spacing(), [length-percentage]) *
+        calc(1 - var(--tw-space-x-reverse))
     );
   }
 }
@@ -1124,10 +1157,11 @@ is itself the sort key.
   :where(& > :not(:last-child)) {
     --tw-space-x-reverse: 0;
     margin-inline-start: calc(
-      calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1) * var(--tw-space-x-reverse)
+      calc(--value(--space-*, --spacing-*, --spacing(), [length-percentage]) * -1) *
+        var(--tw-space-x-reverse)
     );
     margin-inline-end: calc(
-      calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1) *
+      calc(--value(--space-*, --spacing-*, --spacing(), [length-percentage]) * -1) *
         calc(1 - var(--tw-space-x-reverse))
     );
   }
@@ -1140,11 +1174,11 @@ is itself the sort key.
 }
 
 @stillwind-utility mx-* {
-  margin-inline: --value(--spacing-*, --spacing(), [length-percentage]);
+  margin-inline: --value(--margin-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility -mx-* {
-  margin-inline: calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1);
+  margin-inline: calc(--value(--margin-*, --spacing-*, --spacing(), [length-percentage]) * -1);
 }
 
 @stillwind-utility space-y-0 (tw-sort: column-gap) {
@@ -1167,10 +1201,11 @@ is itself the sort key.
   :where(& > :not(:last-child)) {
     --tw-space-y-reverse: 0;
     margin-block-start: calc(
-      --value(--spacing-*, --spacing(), [length-percentage]) * var(--tw-space-y-reverse)
+      --value(--space-*, --spacing-*, --spacing(), [length-percentage]) * var(--tw-space-y-reverse)
     );
     margin-block-end: calc(
-      --value(--spacing-*, --spacing(), [length-percentage]) * calc(1 - var(--tw-space-y-reverse))
+      --value(--space-*, --spacing-*, --spacing(), [length-percentage]) *
+        calc(1 - var(--tw-space-y-reverse))
     );
   }
 }
@@ -1187,10 +1222,11 @@ is itself the sort key.
   :where(& > :not(:last-child)) {
     --tw-space-y-reverse: 0;
     margin-block-start: calc(
-      calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1) * var(--tw-space-y-reverse)
+      calc(--value(--space-*, --spacing-*, --spacing(), [length-percentage]) * -1) *
+        var(--tw-space-y-reverse)
     );
     margin-block-end: calc(
-      calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1) *
+      calc(--value(--space-*, --spacing-*, --spacing(), [length-percentage]) * -1) *
         calc(1 - var(--tw-space-y-reverse))
     );
   }
@@ -1203,11 +1239,11 @@ is itself the sort key.
 }
 
 @stillwind-utility my-* {
-  margin-block: --value(--spacing-*, --spacing(), [length-percentage]);
+  margin-block: --value(--margin-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility -my-* {
-  margin-block: calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1);
+  margin-block: calc(--value(--margin-*, --spacing-*, --spacing(), [length-percentage]) * -1);
 }
 
 @stillwind-arbitrary-property margin-inline-start;
@@ -1217,11 +1253,13 @@ is itself the sort key.
 }
 
 @stillwind-utility ms-* {
-  margin-inline-start: --value(--spacing-*, --spacing(), [length-percentage]);
+  margin-inline-start: --value(--margin-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility -ms-* {
-  margin-inline-start: calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1);
+  margin-inline-start: calc(
+    --value(--margin-*, --spacing-*, --spacing(), [length-percentage]) * -1
+  );
 }
 
 @stillwind-arbitrary-property margin-inline-end;
@@ -1231,11 +1269,11 @@ is itself the sort key.
 }
 
 @stillwind-utility me-* {
-  margin-inline-end: --value(--spacing-*, --spacing(), [length-percentage]);
+  margin-inline-end: --value(--margin-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility -me-* {
-  margin-inline-end: calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1);
+  margin-inline-end: calc(--value(--margin-*, --spacing-*, --spacing(), [length-percentage]) * -1);
 }
 
 @stillwind-arbitrary-property margin-block-start;
@@ -1245,11 +1283,11 @@ is itself the sort key.
 }
 
 @stillwind-utility mbs-* {
-  margin-block-start: --value(--spacing-*, --spacing(), [length-percentage]);
+  margin-block-start: --value(--margin-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility -mbs-* {
-  margin-block-start: calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1);
+  margin-block-start: calc(--value(--margin-*, --spacing-*, --spacing(), [length-percentage]) * -1);
 }
 
 @stillwind-arbitrary-property margin-block-end;
@@ -1259,11 +1297,11 @@ is itself the sort key.
 }
 
 @stillwind-utility mbe-* {
-  margin-block-end: --value(--spacing-*, --spacing(), [length-percentage]);
+  margin-block-end: --value(--margin-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility -mbe-* {
-  margin-block-end: calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1);
+  margin-block-end: calc(--value(--margin-*, --spacing-*, --spacing(), [length-percentage]) * -1);
 }
 
 @stillwind-arbitrary-property margin-top;
@@ -1273,11 +1311,11 @@ is itself the sort key.
 }
 
 @stillwind-utility mt-* {
-  margin-top: --value(--spacing-*, --spacing(), [length-percentage]);
+  margin-top: --value(--margin-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility -mt-* {
-  margin-top: calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1);
+  margin-top: calc(--value(--margin-*, --spacing-*, --spacing(), [length-percentage]) * -1);
 }
 
 @stillwind-arbitrary-property margin-right;
@@ -1287,11 +1325,11 @@ is itself the sort key.
 }
 
 @stillwind-utility mr-* {
-  margin-right: --value(--spacing-*, --spacing(), [length-percentage]);
+  margin-right: --value(--margin-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility -mr-* {
-  margin-right: calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1);
+  margin-right: calc(--value(--margin-*, --spacing-*, --spacing(), [length-percentage]) * -1);
 }
 
 @stillwind-arbitrary-property margin-bottom;
@@ -1301,11 +1339,11 @@ is itself the sort key.
 }
 
 @stillwind-utility mb-* {
-  margin-bottom: --value(--spacing-*, --spacing(), [length-percentage]);
+  margin-bottom: --value(--margin-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility -mb-* {
-  margin-bottom: calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1);
+  margin-bottom: calc(--value(--margin-*, --spacing-*, --spacing(), [length-percentage]) * -1);
 }
 
 @stillwind-arbitrary-property margin-left;
@@ -1315,11 +1353,11 @@ is itself the sort key.
 }
 
 @stillwind-utility ml-* {
-  margin-left: --value(--spacing-*, --spacing(), [length-percentage]);
+  margin-left: --value(--margin-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility -ml-* {
-  margin-left: calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1);
+  margin-left: calc(--value(--margin-*, --spacing-*, --spacing(), [length-percentage]) * -1);
 }
 
 @stillwind-utility aspect-auto {
@@ -1404,8 +1442,8 @@ is itself the sort key.
 }
 
 @stillwind-utility size-* (tw-sort: size) {
-  width: --value(--spacing-*, --spacing(), [length-percentage]);
-  height: --value(--spacing-*, --spacing(), [length-percentage]);
+  width: --value(--size-*, --spacing-*, --spacing(), [length-percentage]);
+  height: --value(--size-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility size-* (tw-sort: size) {
@@ -1421,6 +1459,7 @@ is itself the sort key.
 
 @stillwind-utility h-* {
   height: --value(
+    --height-*,
     --spacing-*,
     --spacing(),
     --container-*,
@@ -1432,7 +1471,7 @@ is itself the sort key.
 }
 
 @stillwind-utility h-* {
-  height: --value(--spacing-*, --spacing(), [length-percentage]);
+  height: --value(--height-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility max-h-none {
@@ -1441,6 +1480,8 @@ is itself the sort key.
 
 @stillwind-utility max-h-* {
   max-height: --value(
+    --max-height-*,
+    --height-*,
     --spacing-*,
     --spacing(),
     --container-*,
@@ -1451,11 +1492,13 @@ is itself the sort key.
 }
 
 @stillwind-utility max-h-* {
-  max-height: --value(--spacing-*, --spacing(), [length-percentage]);
+  max-height: --value(--max-height-*, --height-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility min-h-* {
   min-height: --value(
+    --min-height-*,
+    --height-*,
     --spacing-*,
     --spacing(),
     --container-*,
@@ -1467,7 +1510,7 @@ is itself the sort key.
 }
 
 @stillwind-utility min-h-* {
-  min-height: --value(--spacing-*, --spacing(), [length-percentage]);
+  min-height: --value(--min-height-*, --height-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 /* MARK: `width`, `max-width`, and `min-width` */
@@ -1478,6 +1521,7 @@ is itself the sort key.
 
 @stillwind-utility w-* {
   width: --value(
+    --width-*,
     --spacing-*,
     --spacing(),
     --container-*,
@@ -1489,11 +1533,15 @@ is itself the sort key.
 }
 
 @stillwind-utility w-* {
-  width: --value(--spacing-*, --spacing(), [length-percentage]);
+  width: --value(--width-*, --spacing-*, --spacing(), --container-*, [length-percentage]);
 }
 
 @stillwind-utility max-w-none {
   max-width: none;
+}
+
+@stillwind-utility max-w-screen-* {
+  max-width: --value(--breakpoint-*);
 }
 
 @stillwind-utility max-w-* {
@@ -1509,11 +1557,12 @@ is itself the sort key.
 }
 
 @stillwind-utility max-w-* {
-  max-width: --value(--spacing-*, --spacing(), [length-percentage]);
+  max-width: --value(--max-width-*, --spacing-*, --spacing(), --container-*, [length-percentage]);
 }
 
 @stillwind-utility min-w-* {
   min-width: --value(
+    --min-width-*,
     --spacing-*,
     --spacing(),
     --container-*,
@@ -1525,7 +1574,7 @@ is itself the sort key.
 }
 
 @stillwind-utility min-w-* {
-  min-width: --value(--spacing-*, --spacing(), [length-percentage]);
+  min-width: --value(--min-width-*, --spacing-*, --spacing(), --container-*, [length-percentage]);
 }
 
 /* MARK: `padding` */
@@ -1533,67 +1582,67 @@ is itself the sort key.
 @stillwind-arbitrary-property padding;
 
 @stillwind-utility p-* {
-  padding: --value(--spacing-*, --spacing(), [length-percentage]);
+  padding: --value(--padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property padding-inline;
 
 @stillwind-utility px-* {
-  padding-inline: --value(--spacing-*, --spacing(), [length-percentage]);
+  padding-inline: --value(--padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property padding-block;
 
 @stillwind-utility py-* {
-  padding-block: --value(--spacing-*, --spacing(), [length-percentage]);
+  padding-block: --value(--padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property padding-inline-start;
 
 @stillwind-utility ps-* {
-  padding-inline-start: --value(--spacing-*, --spacing(), [length-percentage]);
+  padding-inline-start: --value(--padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property padding-inline-end;
 
 @stillwind-utility pe-* {
-  padding-inline-end: --value(--spacing-*, --spacing(), [length-percentage]);
+  padding-inline-end: --value(--padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property padding-block-start;
 
 @stillwind-utility pbs-* {
-  padding-block-start: --value(--spacing-*, --spacing(), [length-percentage]);
+  padding-block-start: --value(--padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property padding-block-end;
 
 @stillwind-utility pbe-* {
-  padding-block-end: --value(--spacing-*, --spacing(), [length-percentage]);
+  padding-block-end: --value(--padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property padding-top;
 
 @stillwind-utility pt-* {
-  padding-top: --value(--spacing-*, --spacing(), [length-percentage]);
+  padding-top: --value(--padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property padding-right;
 
 @stillwind-utility pr-* {
-  padding-right: --value(--spacing-*, --spacing(), [length-percentage]);
+  padding-right: --value(--padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property padding-bottom;
 
 @stillwind-utility pb-* {
-  padding-bottom: --value(--spacing-*, --spacing(), [length-percentage]);
+  padding-bottom: --value(--padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property padding-left;
 
 @stillwind-utility pl-* {
-  padding-left: --value(--spacing-*, --spacing(), [length-percentage]);
+  padding-left: --value(--padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 /* MARK: `block-size` and `inline-size` */
@@ -1926,6 +1975,7 @@ is itself the sort key.
 
 @stillwind-utility basis-* {
   flex-basis: --value(
+    --flex-basis-*,
     --spacing-*,
     --spacing(),
     --container-*,
@@ -1937,7 +1987,7 @@ is itself the sort key.
 }
 
 @stillwind-utility basis-* {
-  flex-basis: --value(--spacing-*, --spacing(), [length-percentage]);
+  flex-basis: --value(--flex-basis-*, --spacing-*, --spacing(), --container-*, [length-percentage]);
 }
 
 /* MARK: `grid-auto-columns`, `grid-auto-flow`, and `grid-auto-rows` */
@@ -2323,19 +2373,19 @@ is itself the sort key.
 @stillwind-arbitrary-property gap;
 
 @stillwind-utility gap-* {
-  gap: --value(--spacing-*, --spacing(), [length-percentage]);
+  gap: --value(--gap-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property column-gap;
 
 @stillwind-utility gap-x-* {
-  column-gap: --value(--spacing-*, --spacing(), [length-percentage]);
+  column-gap: --value(--gap-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property row-gap;
 
 @stillwind-utility gap-y-* {
-  row-gap: --value(--spacing-*, --spacing(), [length-percentage]);
+  row-gap: --value(--gap-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 /* MARK: `place-self`, `align-self`, and `justify-self` */
@@ -2599,11 +2649,19 @@ is itself the sort key.
 @stillwind-arbitrary-property text-indent;
 
 @stillwind-utility indent-* {
-  text-indent: --value(--spacing-*, --spacing(), --fraction(), [length-percentage]);
+  text-indent: --value(
+    --text-indent-*,
+    --spacing-*,
+    --spacing(),
+    --fraction(),
+    [length-percentage]
+  );
 }
 
 @stillwind-utility -indent-* {
-  text-indent: calc(--value(--spacing-*, --spacing(), --fraction(), [length-percentage]) * -1);
+  text-indent: calc(
+    --value(--text-indent-*, --spacing-*, --spacing(), --fraction(), [length-percentage]) * -1
+  );
 }
 
 /* MARK: `vertical-align` */
@@ -2667,6 +2725,16 @@ Tailwind.
   font-family: --value(--font-*);
 }
 
+@stillwind-utility font-* {
+  font-family: --value(--font-*);
+  font-feature-settings: --stillwind-theme-suffix(--font-*, --font-feature-settings);
+}
+
+@stillwind-utility font-* {
+  font-family: --value(--font-*);
+  font-variation-settings: --stillwind-theme-suffix(--font-*, --font-variation-settings);
+}
+
 @stillwind-arbitrary-property font-feature-settings;
 
 @stillwind-utility font-features-* {
@@ -2681,13 +2749,13 @@ color branch before the font-size branches so `text-(--x)` sets the color, as in
 Tailwind.
 */
 @stillwind-utility text-* (exclusive) {
-  color: --value(--color-*, current, inherit, transparent);
+  color: --value(--text-color-*, --color-*, current, inherit, transparent);
 }
 
 @stillwind-utility text-* (exclusive) {
   color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--text-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -2706,6 +2774,16 @@ Tailwind.
 @stillwind-utility text-* (exclusive) {
   font-size: --value(--text-*);
   line-height: var(--tw-leading, --stillwind-theme-suffix(--text-*, --line-height));
+}
+
+@stillwind-utility text-* (exclusive) {
+  font-size: --value(--text-*);
+  letter-spacing: var(--tw-tracking, --stillwind-theme-suffix(--text-*, --letter-spacing));
+}
+
+@stillwind-utility text-* (exclusive) {
+  font-size: --value(--text-*);
+  font-weight: var(--tw-font-weight, --stillwind-theme-suffix(--text-*, --font-weight));
 }
 
 @stillwind-utility text-* (exclusive) {
@@ -2897,15 +2975,15 @@ Tailwind.
 
 @stillwind-utility placeholder-* (tw-sort: placeholder-color) {
   &::placeholder {
-    color: --value(--color-*, current, inherit, transparent, [color]);
+    color: --value(--placeholder-color-*, --color-*, current, inherit, transparent, [color]);
   }
 }
 
 @stillwind-utility placeholder-* (tw-sort: placeholder-color) {
   &::placeholder {
     color: --compat-color(
-      --value(--color-*, current, inherit, transparent, [color]),
-      --alpha(--modifier())
+      --value(--placeholder-color-*, --color-*, current, inherit, transparent, [color]),
+      --alpha(--modifier(--opacity-*))
     );
   }
 }
@@ -3075,17 +3153,28 @@ Tailwind.
 }
 
 @stillwind-utility decoration-* (exclusive) {
+  text-decoration-thickness: --value(--text-decoration-thickness-*);
+}
+
+@stillwind-utility decoration-* (exclusive) {
   text-decoration-thickness: calc(--value(integer) * 1px);
 }
 
 @stillwind-utility decoration-* (exclusive) {
-  text-decoration-color: --value(--color-*, current, inherit, transparent, [color]);
+  text-decoration-color: --value(
+    --text-decoration-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility decoration-* (exclusive) {
   text-decoration-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--text-decoration-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -3165,14 +3254,21 @@ Tailwind.
 
 @stillwind-arbitrary-property background-color;
 
-@stillwind-utility bg-* {
-  background-color: --value(--color-*, current, inherit, transparent, [color]);
+@stillwind-utility bg-* (exclusive) {
+  background-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
-@stillwind-utility bg-* {
+@stillwind-utility bg-* (exclusive) {
   background-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -3185,8 +3281,8 @@ Tailwind.
   background-image: none;
 }
 
-@stillwind-utility bg-* {
-  background-image: --value([image], [url]);
+@stillwind-utility bg-* (exclusive) {
+  background-image: --value(--background-image-*, [image], [url]);
 }
 
 /* MARK: `background-image` with gradients */
@@ -3456,8 +3552,8 @@ their stops. Without color stop utilities, the value is the complete argument li
 
 @stillwind-arbitrary-property --tw-gradient-via;
 
-@stillwind-utility via-* (tw-sort: --tw-gradient-via) {
-  --tw-gradient-via: --value(--color-*, current, inherit, transparent);
+@stillwind-utility via-* (exclusive, tw-sort: --tw-gradient-via) {
+  --tw-gradient-via: --value(--background-color-*, --color-*, current, inherit, transparent);
   --tw-gradient-via-stops:
     var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position),
     var(--tw-gradient-via) var(--tw-gradient-via-position),
@@ -3465,10 +3561,10 @@ their stops. Without color stop utilities, the value is the complete argument li
   --tw-gradient-stops: var(--tw-gradient-via-stops);
 }
 
-@stillwind-utility via-* (tw-sort: --tw-gradient-via) {
+@stillwind-utility via-* (exclusive, tw-sort: --tw-gradient-via) {
   --tw-gradient-via: --compat-color(
-    --value(--color-*, current, inherit, transparent),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent),
+    --alpha(--modifier(--opacity-*))
   );
   --tw-gradient-via-stops:
     var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position),
@@ -3479,15 +3575,21 @@ their stops. Without color stop utilities, the value is the complete argument li
 
 @stillwind-arbitrary-property --tw-gradient-via-position;
 
-@stillwind-utility via-* {
-  --tw-gradient-via-position: --value(--spacing-*, --spacing(), percentage, [length-percentage]);
+@stillwind-utility via-* (exclusive) {
+  --tw-gradient-via-position: --value(
+    --gradient-color-stop-positions-*,
+    --spacing-*,
+    --spacing(),
+    percentage,
+    [length-percentage]
+  );
 }
 
 @stillwind-arbitrary-property --tw-gradient-stops;
 @stillwind-arbitrary-property --tw-gradient-from;
 
-@stillwind-utility from-* (tw-sort: --tw-gradient-from) {
-  --tw-gradient-from: --value(--color-*, current, inherit, transparent);
+@stillwind-utility from-* (exclusive, tw-sort: --tw-gradient-from) {
+  --tw-gradient-from: --value(--background-color-*, --color-*, current, inherit, transparent);
   --tw-gradient-stops: var(
     --tw-gradient-via-stops,
     var(--tw-gradient-position),
@@ -3496,10 +3598,10 @@ their stops. Without color stop utilities, the value is the complete argument li
   );
 }
 
-@stillwind-utility from-* (tw-sort: --tw-gradient-from) {
+@stillwind-utility from-* (exclusive, tw-sort: --tw-gradient-from) {
   --tw-gradient-from: --compat-color(
-    --value(--color-*, current, inherit, transparent),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent),
+    --alpha(--modifier(--opacity-*))
   );
   --tw-gradient-stops: var(
     --tw-gradient-via-stops,
@@ -3511,14 +3613,20 @@ their stops. Without color stop utilities, the value is the complete argument li
 
 @stillwind-arbitrary-property --tw-gradient-from-position;
 
-@stillwind-utility from-* {
-  --tw-gradient-from-position: --value(--spacing-*, --spacing(), percentage, [length-percentage]);
+@stillwind-utility from-* (exclusive) {
+  --tw-gradient-from-position: --value(
+    --gradient-color-stop-positions-*,
+    --spacing-*,
+    --spacing(),
+    percentage,
+    [length-percentage]
+  );
 }
 
 @stillwind-arbitrary-property --tw-gradient-to;
 
-@stillwind-utility to-* (tw-sort: --tw-gradient-to) {
-  --tw-gradient-to: --value(--color-*, current, inherit, transparent);
+@stillwind-utility to-* (exclusive, tw-sort: --tw-gradient-to) {
+  --tw-gradient-to: --value(--background-color-*, --color-*, current, inherit, transparent);
   --tw-gradient-stops: var(
     --tw-gradient-via-stops,
     var(--tw-gradient-position),
@@ -3527,10 +3635,10 @@ their stops. Without color stop utilities, the value is the complete argument li
   );
 }
 
-@stillwind-utility to-* (tw-sort: --tw-gradient-to) {
+@stillwind-utility to-* (exclusive, tw-sort: --tw-gradient-to) {
   --tw-gradient-to: --compat-color(
-    --value(--color-*, current, inherit, transparent),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent),
+    --alpha(--modifier(--opacity-*))
   );
   --tw-gradient-stops: var(
     --tw-gradient-via-stops,
@@ -3542,8 +3650,14 @@ their stops. Without color stop utilities, the value is the complete argument li
 
 @stillwind-arbitrary-property --tw-gradient-to-position;
 
-@stillwind-utility to-* {
-  --tw-gradient-to-position: --value(--spacing-*, --spacing(), percentage, [length-percentage]);
+@stillwind-utility to-* (exclusive) {
+  --tw-gradient-to-position: --value(
+    --gradient-color-stop-positions-*,
+    --spacing-*,
+    --spacing(),
+    percentage,
+    [length-percentage]
+  );
 }
 
 /* MARK: `background-size` */
@@ -3566,7 +3680,7 @@ their stops. Without color stop utilities, the value is the complete argument li
   background-size: --value([bg-size]);
 }
 
-@stillwind-utility bg-* {
+@stillwind-utility bg-* (exclusive) {
   background-size: --value([bg-size], [length]);
 }
 
@@ -3650,7 +3764,7 @@ their stops. Without color stop utilities, the value is the complete argument li
   background-position: right top;
 }
 
-@stillwind-utility bg-* {
+@stillwind-utility bg-* (exclusive) {
   background-position: --value([percentage], [position]);
 }
 
@@ -4071,7 +4185,7 @@ their stops. Without color stop utilities, the value is the complete argument li
 
 @stillwind-utility border {
   border-style: var(--tw-border-style);
-  border-width: 1px;
+  border-width: --theme(--default-border-width inline, 1px);
 }
 
 @stillwind-utility border-0 {
@@ -4083,13 +4197,18 @@ their stops. Without color stop utilities, the value is the complete argument li
 
 @stillwind-utility border-* (exclusive) {
   border-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--border-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
 @stillwind-utility border-* (exclusive) {
-  border-color: --value(--color-*, current, inherit, transparent);
+  border-color: --value(--border-color-*, --color-*, current, inherit, transparent);
+}
+
+@stillwind-utility border-* (exclusive) {
+  border-style: var(--tw-border-style);
+  border-width: --value(--border-width-*, [line-width]);
 }
 
 @stillwind-utility border-* (exclusive) {
@@ -4097,30 +4216,30 @@ their stops. Without color stop utilities, the value is the complete argument li
   border-width: calc(--value(integer) * 1px);
 }
 
-@stillwind-utility border-* (exclusive) {
-  border-style: var(--tw-border-style);
-  border-width: --value([line-width]);
-}
-
 @stillwind-arbitrary-property border-inline-width;
 @stillwind-arbitrary-property border-inline-style;
 
 @stillwind-utility border-x {
   border-inline-style: var(--tw-border-style);
-  border-inline-width: 1px;
+  border-inline-width: --theme(--default-border-width inline, 1px);
 }
 
 @stillwind-arbitrary-property border-inline-color;
 
 @stillwind-utility border-x-* (exclusive) {
-  border-inline-color: --value(--color-*, current, inherit, transparent, [color]);
+  border-inline-color: --value(--border-color-*, --color-*, current, inherit, transparent, [color]);
 }
 
 @stillwind-utility border-x-* (exclusive) {
   border-inline-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--border-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
+}
+
+@stillwind-utility border-x-* (exclusive) {
+  border-inline-style: var(--tw-border-style);
+  border-inline-width: --value(--border-width-*, [line-width]);
 }
 
 @stillwind-utility border-x-* (exclusive) {
@@ -4128,30 +4247,30 @@ their stops. Without color stop utilities, the value is the complete argument li
   border-inline-width: calc(--value(integer) * 1px);
 }
 
-@stillwind-utility border-x-* (exclusive) {
-  border-inline-style: var(--tw-border-style);
-  border-inline-width: --value([line-width]);
-}
-
 @stillwind-arbitrary-property border-block-width;
 @stillwind-arbitrary-property border-block-style;
 
 @stillwind-utility border-y {
   border-block-style: var(--tw-border-style);
-  border-block-width: 1px;
+  border-block-width: --theme(--default-border-width inline, 1px);
 }
 
 @stillwind-arbitrary-property border-block-color;
 
 @stillwind-utility border-y-* (exclusive) {
-  border-block-color: --value(--color-*, current, inherit, transparent, [color]);
+  border-block-color: --value(--border-color-*, --color-*, current, inherit, transparent, [color]);
 }
 
 @stillwind-utility border-y-* (exclusive) {
   border-block-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--border-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
+}
+
+@stillwind-utility border-y-* (exclusive) {
+  border-block-style: var(--tw-border-style);
+  border-block-width: --value(--border-width-*, [line-width]);
 }
 
 @stillwind-utility border-y-* (exclusive) {
@@ -4159,30 +4278,37 @@ their stops. Without color stop utilities, the value is the complete argument li
   border-block-width: calc(--value(integer) * 1px);
 }
 
-@stillwind-utility border-y-* (exclusive) {
-  border-block-style: var(--tw-border-style);
-  border-block-width: --value([line-width]);
-}
-
 @stillwind-arbitrary-property border-inline-start-width;
 @stillwind-arbitrary-property border-inline-start-style;
 
 @stillwind-utility border-s {
   border-inline-start-style: var(--tw-border-style);
-  border-inline-start-width: 1px;
+  border-inline-start-width: --theme(--default-border-width inline, 1px);
 }
 
 @stillwind-arbitrary-property border-inline-start-color;
 
 @stillwind-utility border-s-* (exclusive) {
-  border-inline-start-color: --value(--color-*, current, inherit, transparent, [color]);
+  border-inline-start-color: --value(
+    --border-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility border-s-* (exclusive) {
   border-inline-start-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--border-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
+}
+
+@stillwind-utility border-s-* (exclusive) {
+  border-inline-start-style: var(--tw-border-style);
+  border-inline-start-width: --value(--border-width-*, [line-width]);
 }
 
 @stillwind-utility border-s-* (exclusive) {
@@ -4190,30 +4316,37 @@ their stops. Without color stop utilities, the value is the complete argument li
   border-inline-start-width: calc(--value(integer) * 1px);
 }
 
-@stillwind-utility border-s-* (exclusive) {
-  border-inline-start-style: var(--tw-border-style);
-  border-inline-start-width: --value([line-width]);
-}
-
 @stillwind-arbitrary-property border-inline-end-width;
 @stillwind-arbitrary-property border-inline-end-style;
 
 @stillwind-utility border-e {
   border-inline-end-style: var(--tw-border-style);
-  border-inline-end-width: 1px;
+  border-inline-end-width: --theme(--default-border-width inline, 1px);
 }
 
 @stillwind-arbitrary-property border-inline-end-color;
 
 @stillwind-utility border-e-* (exclusive) {
-  border-inline-end-color: --value(--color-*, current, inherit, transparent, [color]);
+  border-inline-end-color: --value(
+    --border-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility border-e-* (exclusive) {
   border-inline-end-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--border-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
+}
+
+@stillwind-utility border-e-* (exclusive) {
+  border-inline-end-style: var(--tw-border-style);
+  border-inline-end-width: --value(--border-width-*, [line-width]);
 }
 
 @stillwind-utility border-e-* (exclusive) {
@@ -4221,30 +4354,37 @@ their stops. Without color stop utilities, the value is the complete argument li
   border-inline-end-width: calc(--value(integer) * 1px);
 }
 
-@stillwind-utility border-e-* (exclusive) {
-  border-inline-end-style: var(--tw-border-style);
-  border-inline-end-width: --value([line-width]);
-}
-
 @stillwind-arbitrary-property border-block-start-width;
 @stillwind-arbitrary-property border-block-start-style;
 
 @stillwind-utility border-bs {
   border-block-start-style: var(--tw-border-style);
-  border-block-start-width: 1px;
+  border-block-start-width: --theme(--default-border-width inline, 1px);
 }
 
 @stillwind-arbitrary-property border-block-start-color;
 
 @stillwind-utility border-bs-* (exclusive) {
-  border-block-start-color: --value(--color-*, current, inherit, transparent, [color]);
+  border-block-start-color: --value(
+    --border-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility border-bs-* (exclusive) {
   border-block-start-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--border-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
+}
+
+@stillwind-utility border-bs-* (exclusive) {
+  border-block-start-style: var(--tw-border-style);
+  border-block-start-width: --value(--border-width-*, [line-width]);
 }
 
 @stillwind-utility border-bs-* (exclusive) {
@@ -4252,30 +4392,37 @@ their stops. Without color stop utilities, the value is the complete argument li
   border-block-start-width: calc(--value(integer) * 1px);
 }
 
-@stillwind-utility border-bs-* (exclusive) {
-  border-block-start-style: var(--tw-border-style);
-  border-block-start-width: --value([line-width]);
-}
-
 @stillwind-arbitrary-property border-block-end-width;
 @stillwind-arbitrary-property border-block-end-style;
 
 @stillwind-utility border-be {
   border-block-end-style: var(--tw-border-style);
-  border-block-end-width: 1px;
+  border-block-end-width: --theme(--default-border-width inline, 1px);
 }
 
 @stillwind-arbitrary-property border-block-end-color;
 
 @stillwind-utility border-be-* (exclusive) {
-  border-block-end-color: --value(--color-*, current, inherit, transparent, [color]);
+  border-block-end-color: --value(
+    --border-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility border-be-* (exclusive) {
   border-block-end-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--border-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
+}
+
+@stillwind-utility border-be-* (exclusive) {
+  border-block-end-style: var(--tw-border-style);
+  border-block-end-width: --value(--border-width-*, [line-width]);
 }
 
 @stillwind-utility border-be-* (exclusive) {
@@ -4283,30 +4430,30 @@ their stops. Without color stop utilities, the value is the complete argument li
   border-block-end-width: calc(--value(integer) * 1px);
 }
 
-@stillwind-utility border-be-* (exclusive) {
-  border-block-end-style: var(--tw-border-style);
-  border-block-end-width: --value([line-width]);
-}
-
 @stillwind-arbitrary-property border-top-width;
 @stillwind-arbitrary-property border-top-style;
 
 @stillwind-utility border-t {
   border-top-style: var(--tw-border-style);
-  border-top-width: 1px;
+  border-top-width: --theme(--default-border-width inline, 1px);
 }
 
 @stillwind-arbitrary-property border-top-color;
 
 @stillwind-utility border-t-* (exclusive) {
-  border-top-color: --value(--color-*, current, inherit, transparent, [color]);
+  border-top-color: --value(--border-color-*, --color-*, current, inherit, transparent, [color]);
 }
 
 @stillwind-utility border-t-* (exclusive) {
   border-top-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--border-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
+}
+
+@stillwind-utility border-t-* (exclusive) {
+  border-top-style: var(--tw-border-style);
+  border-top-width: --value(--border-width-*, [line-width]);
 }
 
 @stillwind-utility border-t-* (exclusive) {
@@ -4314,30 +4461,30 @@ their stops. Without color stop utilities, the value is the complete argument li
   border-top-width: calc(--value(integer) * 1px);
 }
 
-@stillwind-utility border-t-* (exclusive) {
-  border-top-style: var(--tw-border-style);
-  border-top-width: --value([line-width]);
-}
-
 @stillwind-arbitrary-property border-right-width;
 @stillwind-arbitrary-property border-right-style;
 
 @stillwind-utility border-r {
   border-right-style: var(--tw-border-style);
-  border-right-width: 1px;
+  border-right-width: --theme(--default-border-width inline, 1px);
 }
 
 @stillwind-arbitrary-property border-right-color;
 
 @stillwind-utility border-r-* (exclusive) {
-  border-right-color: --value(--color-*, current, inherit, transparent, [color]);
+  border-right-color: --value(--border-color-*, --color-*, current, inherit, transparent, [color]);
 }
 
 @stillwind-utility border-r-* (exclusive) {
   border-right-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--border-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
+}
+
+@stillwind-utility border-r-* (exclusive) {
+  border-right-style: var(--tw-border-style);
+  border-right-width: --value(--border-width-*, [line-width]);
 }
 
 @stillwind-utility border-r-* (exclusive) {
@@ -4345,30 +4492,30 @@ their stops. Without color stop utilities, the value is the complete argument li
   border-right-width: calc(--value(integer) * 1px);
 }
 
-@stillwind-utility border-r-* (exclusive) {
-  border-right-style: var(--tw-border-style);
-  border-right-width: --value([line-width]);
-}
-
 @stillwind-arbitrary-property border-bottom-width;
 @stillwind-arbitrary-property border-bottom-style;
 
 @stillwind-utility border-b {
   border-bottom-style: var(--tw-border-style);
-  border-bottom-width: 1px;
+  border-bottom-width: --theme(--default-border-width inline, 1px);
 }
 
 @stillwind-arbitrary-property border-bottom-color;
 
 @stillwind-utility border-b-* (exclusive) {
-  border-bottom-color: --value(--color-*, current, inherit, transparent, [color]);
+  border-bottom-color: --value(--border-color-*, --color-*, current, inherit, transparent, [color]);
 }
 
 @stillwind-utility border-b-* (exclusive) {
   border-bottom-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--border-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
+}
+
+@stillwind-utility border-b-* (exclusive) {
+  border-bottom-style: var(--tw-border-style);
+  border-bottom-width: --value(--border-width-*, [line-width]);
 }
 
 @stillwind-utility border-b-* (exclusive) {
@@ -4376,40 +4523,35 @@ their stops. Without color stop utilities, the value is the complete argument li
   border-bottom-width: calc(--value(integer) * 1px);
 }
 
-@stillwind-utility border-b-* (exclusive) {
-  border-bottom-style: var(--tw-border-style);
-  border-bottom-width: --value([line-width]);
-}
-
 @stillwind-arbitrary-property border-left-width;
 @stillwind-arbitrary-property border-left-style;
 
 @stillwind-utility border-l {
   border-left-style: var(--tw-border-style);
-  border-left-width: 1px;
+  border-left-width: --theme(--default-border-width inline, 1px);
 }
 
 @stillwind-arbitrary-property border-left-color;
 
 @stillwind-utility border-l-* (exclusive) {
-  border-left-color: --value(--color-*, current, inherit, transparent, [color]);
+  border-left-color: --value(--border-color-*, --color-*, current, inherit, transparent, [color]);
 }
 
 @stillwind-utility border-l-* (exclusive) {
   border-left-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--border-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
 @stillwind-utility border-l-* (exclusive) {
   border-left-style: var(--tw-border-style);
-  border-left-width: calc(--value(integer) * 1px);
+  border-left-width: --value(--border-width-*, [line-width]);
 }
 
 @stillwind-utility border-l-* (exclusive) {
   border-left-style: var(--tw-border-style);
-  border-left-width: --value([line-width]);
+  border-left-width: calc(--value(integer) * 1px);
 }
 
 @stillwind-utility border-dashed {
@@ -4448,8 +4590,12 @@ their stops. Without color stop utilities, the value is the complete argument li
   :where(& > :not(:last-child)) {
     --tw-divide-x-reverse: 0;
     border-inline-style: var(--tw-border-style);
-    border-inline-start-width: calc(1px * var(--tw-divide-x-reverse));
-    border-inline-end-width: calc(1px * calc(1 - var(--tw-divide-x-reverse)));
+    border-inline-start-width: calc(
+      --theme(--default-border-width inline, 1px) * var(--tw-divide-x-reverse)
+    );
+    border-inline-end-width: calc(
+      --theme(--default-border-width inline, 1px) * calc(1 - var(--tw-divide-x-reverse))
+    );
   }
 }
 
@@ -4506,8 +4652,12 @@ their stops. Without color stop utilities, the value is the complete argument li
     --tw-divide-y-reverse: 0;
     border-bottom-style: var(--tw-border-style);
     border-top-style: var(--tw-border-style);
-    border-top-width: calc(1px * var(--tw-divide-y-reverse));
-    border-bottom-width: calc(1px * calc(1 - var(--tw-divide-y-reverse)));
+    border-top-width: calc(
+      --theme(--default-border-width inline, 1px) * var(--tw-divide-y-reverse)
+    );
+    border-bottom-width: calc(
+      --theme(--default-border-width inline, 1px) * calc(1 - var(--tw-divide-y-reverse))
+    );
   }
 }
 
@@ -4603,15 +4753,22 @@ their stops. Without color stop utilities, the value is the complete argument li
 
 @stillwind-utility divide-* (tw-sort: divide-color) {
   :where(& > :not(:last-child)) {
-    border-color: --value(--color-*, current, inherit, transparent);
+    border-color: --value(
+      --divide-color-*,
+      --border-color-*,
+      --color-*,
+      current,
+      inherit,
+      transparent
+    );
   }
 }
 
 @stillwind-utility divide-* (tw-sort: divide-color) {
   :where(& > :not(:last-child)) {
     border-color: --compat-color(
-      --value(--color-*, current, inherit, transparent),
-      --alpha(--modifier())
+      --value(--divide-color-*, --border-color-*, --color-*, current, inherit, transparent),
+      --alpha(--modifier(--opacity-*))
     );
   }
 }
@@ -4622,7 +4779,7 @@ their stops. Without color stop utilities, the value is the complete argument li
 
 @stillwind-utility outline {
   outline-style: var(--tw-outline-style);
-  outline-width: 1px;
+  outline-width: --theme(--default-outline-width inline, 1px);
 }
 
 @stillwind-utility outline-0 {
@@ -4634,13 +4791,18 @@ their stops. Without color stop utilities, the value is the complete argument li
 
 @stillwind-utility outline-* (exclusive) {
   outline-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--outline-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
 @stillwind-utility outline-* (exclusive) {
-  outline-color: --value(--color-*, current, inherit, transparent);
+  outline-color: --value(--outline-color-*, --color-*, current, inherit, transparent);
+}
+
+@stillwind-utility outline-* (exclusive) {
+  outline-style: var(--tw-outline-style);
+  outline-width: --value(--outline-width-*, [line-width]);
 }
 
 @stillwind-utility outline-* (exclusive) {
@@ -4679,11 +4841,6 @@ An untyped variable selects the earliest registered branch that accepts it. Keep
 width branch after the outline color branches so `outline-(--x)` sets the color, as in
 Tailwind.
 */
-@stillwind-utility outline-* (exclusive) {
-  outline-style: var(--tw-outline-style);
-  outline-width: --value([line-width]);
-}
-
 @stillwind-utility outline-dashed {
   --tw-outline-style: dashed;
   outline-style: dashed;
@@ -4864,11 +5021,11 @@ Tailwind.
 }
 
 @stillwind-utility shadow-* (exclusive) {
-  --tw-shadow-alpha: --alpha(--modifier());
+  --tw-shadow-alpha: --alpha(--modifier(--opacity-*));
   --tw-shadow: --stillwind-builtin-shadow-color(
     --shadow-*,
     --tw-shadow-color,
-    --alpha(--modifier())
+    --alpha(--modifier(--opacity-*))
   );
   box-shadow:
     var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow),
@@ -4876,8 +5033,12 @@ Tailwind.
 }
 
 @stillwind-utility shadow {
-  --tw-shadow-alpha: --alpha(--modifier());
-  --tw-shadow: --stillwind-builtin-shadow-color(--shadow, --tw-shadow-color, --alpha(--modifier()));
+  --tw-shadow-alpha: --alpha(--modifier(--opacity-*));
+  --tw-shadow: --stillwind-builtin-shadow-color(
+    --shadow,
+    --tw-shadow-color,
+    --alpha(--modifier(--opacity-*))
+  );
   box-shadow:
     var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow),
     var(--tw-ring-shadow), var(--tw-shadow);
@@ -4886,8 +5047,9 @@ Tailwind.
 @stillwind-arbitrary-property --tw-ring-shadow;
 
 @stillwind-utility ring {
-  --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0 calc(1px + var(--tw-ring-offset-width))
-    var(--tw-ring-color, currentcolor);
+  --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0
+    calc(--theme(--default-ring-width inline, 1px) + var(--tw-ring-offset-width))
+    var(--tw-ring-color, --theme(--default-ring-color inline, currentcolor));
   box-shadow:
     var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow),
     var(--tw-ring-shadow), var(--tw-shadow);
@@ -4905,7 +5067,7 @@ Tailwind.
 
 @stillwind-utility shadow-* (exclusive) {
   --tw-shadow-color: --compat-color(
-    --value(--color-*, current, transparent),
+    --value(--box-shadow-color-*, --color-*, current, transparent),
     100%,
     var(--tw-shadow-alpha)
   );
@@ -4913,8 +5075,8 @@ Tailwind.
 
 @stillwind-utility shadow-* (exclusive) {
   --tw-shadow-color: --compat-color(
-    --value(--color-*, current, transparent),
-    --alpha(--modifier()),
+    --value(--box-shadow-color-*, --color-*, current, transparent),
+    --alpha(--modifier(--opacity-*)),
     var(--tw-shadow-alpha)
   );
 }
@@ -4922,27 +5084,31 @@ Tailwind.
 @stillwind-arbitrary-property --tw-ring-color;
 
 @stillwind-utility ring-* (exclusive) {
-  --tw-ring-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-ring-color: --value(--ring-color-*, --color-*, current, inherit, transparent, [color]);
 }
 
 @stillwind-utility ring-* (exclusive) {
   --tw-ring-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--ring-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
 @stillwind-utility ring-* (exclusive) {
-  --tw-ring-color: --value(--color-*, current, transparent);
+  --tw-ring-color: --value(--ring-color-*, --color-*, current, transparent);
 }
 
 @stillwind-utility ring-* (exclusive) {
-  --tw-ring-color: --compat-color(--value(--color-*, current, transparent), --alpha(--modifier()));
+  --tw-ring-color: --compat-color(
+    --value(--ring-color-*, --color-*, current, transparent),
+    --alpha(--modifier(--opacity-*))
+  );
 }
 
 @stillwind-utility ring-* (exclusive) {
   --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0
-    calc(--value(integer) * 1px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
+    calc(--value(--ring-width-*, [length]) + var(--tw-ring-offset-width))
+    var(--tw-ring-color, --theme(--default-ring-color inline, currentcolor));
   box-shadow:
     var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow),
     var(--tw-ring-shadow), var(--tw-shadow);
@@ -4954,7 +5120,8 @@ width branch after the ring color branches so `ring-(--x)` sets the color, as in
 */
 @stillwind-utility ring-* (exclusive) {
   --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0
-    calc(--value([length]) + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
+    calc(--value(integer) * 1px + var(--tw-ring-offset-width))
+    var(--tw-ring-color, --theme(--default-ring-color inline, currentcolor));
   box-shadow:
     var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow),
     var(--tw-ring-shadow), var(--tw-shadow);
@@ -4962,7 +5129,13 @@ width branch after the ring color branches so `ring-(--x)` sets the color, as in
 
 @stillwind-arbitrary-property --tw-ring-offset-width;
 
-@stillwind-utility ring-offset-* {
+@stillwind-utility ring-offset-* (exclusive) {
+  --tw-ring-offset-width: --value(--ring-offset-width-*, [length]);
+  --tw-ring-offset-shadow: var(--tw-ring-inset,) 0 0 0 var(--tw-ring-offset-width)
+    var(--tw-ring-offset-color);
+}
+
+@stillwind-utility ring-offset-* (exclusive) {
   --tw-ring-offset-width: calc(--value(integer) * 1px);
   --tw-ring-offset-shadow: var(--tw-ring-inset,) 0 0 0 var(--tw-ring-offset-width)
     var(--tw-ring-offset-color);
@@ -4970,14 +5143,21 @@ width branch after the ring color branches so `ring-(--x)` sets the color, as in
 
 @stillwind-arbitrary-property --tw-ring-offset-color;
 
-@stillwind-utility ring-offset-* {
-  --tw-ring-offset-color: --value(--color-*, current, inherit, transparent, [color]);
+@stillwind-utility ring-offset-* (exclusive) {
+  --tw-ring-offset-color: --value(
+    --ring-offset-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
-@stillwind-utility ring-offset-* {
+@stillwind-utility ring-offset-* (exclusive) {
   --tw-ring-offset-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--ring-offset-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -4993,14 +5173,22 @@ width branch after the ring color branches so `ring-(--x)` sets the color, as in
 @stillwind-arbitrary-property --tw-inset-ring-color;
 
 @stillwind-utility inset-ring-* (exclusive) {
-  --tw-inset-ring-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-inset-ring-color: --value(--ring-color-*, --color-*, current, inherit, transparent, [color]);
 }
 
 @stillwind-utility inset-ring-* (exclusive) {
   --tw-inset-ring-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--ring-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
+}
+
+@stillwind-utility inset-ring-* (exclusive) {
+  --tw-inset-ring-shadow: inset 0 0 0 --value(--ring-width-*)
+    var(--tw-inset-ring-color, currentcolor);
+  box-shadow:
+    var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow),
+    var(--tw-ring-shadow), var(--tw-shadow);
 }
 
 @stillwind-utility inset-ring-* (exclusive) {
@@ -5058,11 +5246,11 @@ A token shadow with a slash opacity modifier needs its authored color, rather th
 CSS Color 5 relative-color operation.
 */
 @stillwind-utility inset-shadow-* (exclusive) {
-  --tw-inset-shadow-alpha: --alpha(--modifier());
+  --tw-inset-shadow-alpha: --alpha(--modifier(--opacity-*));
   --tw-inset-shadow: --stillwind-builtin-shadow-color(
     --inset-shadow-*,
     --tw-inset-shadow-color,
-    --alpha(--modifier())
+    --alpha(--modifier(--opacity-*))
   );
   box-shadow:
     var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow),
@@ -5070,11 +5258,11 @@ CSS Color 5 relative-color operation.
 }
 
 @stillwind-utility inset-shadow {
-  --tw-inset-shadow-alpha: --alpha(--modifier());
+  --tw-inset-shadow-alpha: --alpha(--modifier(--opacity-*));
   --tw-inset-shadow: --stillwind-builtin-shadow-color(
     --inset-shadow,
     --tw-inset-shadow-color,
-    --alpha(--modifier())
+    --alpha(--modifier(--opacity-*))
   );
   box-shadow:
     var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow),
@@ -5082,24 +5270,12 @@ CSS Color 5 relative-color operation.
 }
 
 @stillwind-utility inset-shadow-* (exclusive) {
-  --tw-inset-shadow-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-inset-shadow-color: --value(inherit);
 }
 
 @stillwind-utility inset-shadow-* (exclusive) {
   --tw-inset-shadow-color: --compat-color(
-    --value(--color-*, current, transparent, [color]),
-    --alpha(--modifier()),
-    var(--tw-inset-shadow-alpha)
-  );
-}
-
-@stillwind-utility inset-shadow-* (exclusive) {
-  --tw-inset-shadow-color: --value(--color-*, current, inherit, transparent);
-}
-
-@stillwind-utility inset-shadow-* (exclusive) {
-  --tw-inset-shadow-color: --compat-color(
-    --value(current, transparent),
+    --value(--box-shadow-color-*, --color-*, current, transparent, [color]),
     100%,
     var(--tw-inset-shadow-alpha)
   );
@@ -5107,8 +5283,8 @@ CSS Color 5 relative-color operation.
 
 @stillwind-utility inset-shadow-* (exclusive) {
   --tw-inset-shadow-color: --compat-color(
-    --value(--color-*, current, transparent),
-    --alpha(--modifier()),
+    --value(--box-shadow-color-*, --color-*, current, transparent, [color]),
+    --alpha(--modifier(--opacity-*)),
     var(--tw-inset-shadow-alpha)
   );
 }
@@ -5233,9 +5409,13 @@ CSS Color 5 relative-color operation.
 }
 
 @stillwind-utility drop-shadow-* (exclusive) {
-  --tw-drop-shadow-alpha: --alpha(--modifier());
+  --tw-drop-shadow-alpha: --alpha(--modifier(--opacity-*));
   --tw-drop-shadow-size: drop-shadow(
-    --stillwind-builtin-shadow-color(--drop-shadow-*, --tw-drop-shadow-color, --alpha(--modifier()))
+    --stillwind-builtin-shadow-color(
+      --drop-shadow-*,
+      --tw-drop-shadow-color,
+      --alpha(--modifier(--opacity-*))
+    )
   );
   --tw-drop-shadow: var(--tw-drop-shadow-size);
   filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,)
@@ -5244,9 +5424,13 @@ CSS Color 5 relative-color operation.
 }
 
 @stillwind-utility drop-shadow {
-  --tw-drop-shadow-alpha: --alpha(--modifier());
+  --tw-drop-shadow-alpha: --alpha(--modifier(--opacity-*));
   --tw-drop-shadow-size: drop-shadow(
-    --stillwind-builtin-shadow-color(--drop-shadow, --tw-drop-shadow-color, --alpha(--modifier()))
+    --stillwind-builtin-shadow-color(
+      --drop-shadow,
+      --tw-drop-shadow-color,
+      --alpha(--modifier(--opacity-*))
+    )
   );
   --tw-drop-shadow: var(--tw-drop-shadow-size);
   filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,)
@@ -5255,42 +5439,29 @@ CSS Color 5 relative-color operation.
 }
 
 @stillwind-utility drop-shadow-* (exclusive) {
-  --tw-drop-shadow-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-drop-shadow-color: --value(inherit);
   --tw-drop-shadow: var(--tw-drop-shadow-size);
 }
 
 @stillwind-utility drop-shadow-* (exclusive) {
   --tw-drop-shadow-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier()),
+    --value(--drop-shadow-color-*, --color-*, current, transparent, [color]),
+    100%,
     var(--tw-drop-shadow-alpha)
   );
   --tw-drop-shadow: var(--tw-drop-shadow-size);
 }
 
 @stillwind-utility drop-shadow-* (exclusive) {
-  --tw-drop-shadow-color: --value(--color-*, current, transparent);
+  --tw-drop-shadow-color: --compat-color(
+    --value(--drop-shadow-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*)),
+    var(--tw-drop-shadow-alpha)
+  );
   --tw-drop-shadow: var(--tw-drop-shadow-size);
 }
 
 @stillwind-arbitrary-property --tw-drop-shadow-color;
-
-@stillwind-utility drop-shadow-* (exclusive) {
-  --tw-drop-shadow-color: --compat-color(
-    --value(current, transparent),
-    100%,
-    var(--tw-drop-shadow-alpha)
-  );
-}
-
-@stillwind-utility drop-shadow-* (exclusive) {
-  --tw-drop-shadow-color: --compat-color(
-    --value(--color-*, current, transparent),
-    --alpha(--modifier()),
-    var(--tw-drop-shadow-alpha)
-  );
-  --tw-drop-shadow: var(--tw-drop-shadow-size);
-}
 
 @stillwind-utility grayscale {
   --tw-grayscale: grayscale(100%);
@@ -5882,42 +6053,30 @@ CSS Color 5 relative-color operation.
 }
 
 @stillwind-utility text-shadow-* (exclusive) {
-  --tw-text-shadow-alpha: --alpha(--modifier());
+  --tw-text-shadow-alpha: --alpha(--modifier(--opacity-*));
   text-shadow: --stillwind-builtin-shadow-color(
     --text-shadow-*,
     --tw-text-shadow-color,
-    --alpha(--modifier())
+    --alpha(--modifier(--opacity-*))
   );
 }
 
 @stillwind-utility text-shadow {
-  --tw-text-shadow-alpha: --alpha(--modifier());
+  --tw-text-shadow-alpha: --alpha(--modifier(--opacity-*));
   text-shadow: --stillwind-builtin-shadow-color(
     --text-shadow,
     --tw-text-shadow-color,
-    --alpha(--modifier())
+    --alpha(--modifier(--opacity-*))
   );
 }
 
 @stillwind-utility text-shadow-* (exclusive) {
-  --tw-text-shadow-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-text-shadow-color: --value(inherit);
 }
 
 @stillwind-utility text-shadow-* (exclusive) {
   --tw-text-shadow-color: --compat-color(
-    --value(--color-*, current, transparent, [color]),
-    --alpha(--modifier()),
-    var(--tw-text-shadow-alpha)
-  );
-}
-
-@stillwind-utility text-shadow-* (exclusive) {
-  --tw-text-shadow-color: --value(--color-*, current, inherit, transparent);
-}
-
-@stillwind-utility text-shadow-* (exclusive) {
-  --tw-text-shadow-color: --compat-color(
-    --value(current, transparent),
+    --value(--text-shadow-color-*, --color-*, current, transparent, [color]),
     100%,
     var(--tw-text-shadow-alpha)
   );
@@ -5925,8 +6084,8 @@ CSS Color 5 relative-color operation.
 
 @stillwind-utility text-shadow-* (exclusive) {
   --tw-text-shadow-color: --compat-color(
-    --value(--color-*, current, transparent),
-    --alpha(--modifier()),
+    --value(--text-shadow-color-*, --color-*, current, transparent, [color]),
+    --alpha(--modifier(--opacity-*)),
     var(--tw-text-shadow-alpha)
   );
 }
@@ -5968,13 +6127,27 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-top-from-color) var(--tw-mask-top-from-position),
     var(--tw-mask-top-to-color) var(--tw-mask-top-to-position)
   );
-  --tw-mask-top-from-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-top-from-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
   --tw-mask-bottom: linear-gradient(
     to bottom,
     var(--tw-mask-bottom-from-color) var(--tw-mask-bottom-from-position),
     var(--tw-mask-bottom-to-color) var(--tw-mask-bottom-to-position)
   );
-  --tw-mask-bottom-from-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-bottom-from-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
   mask-composite: intersect;
 }
 
@@ -5989,8 +6162,8 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-top-to-color) var(--tw-mask-top-to-position)
   );
   --tw-mask-top-from-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
   --tw-mask-bottom: linear-gradient(
     to bottom,
@@ -5998,8 +6171,8 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-bottom-to-color) var(--tw-mask-bottom-to-position)
   );
   --tw-mask-bottom-from-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -6031,7 +6204,14 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-top-from-color) var(--tw-mask-top-from-position),
     var(--tw-mask-top-to-color) var(--tw-mask-top-to-position)
   );
-  --tw-mask-top-from-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-top-from-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-t-from-* {
@@ -6045,8 +6225,8 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-top-to-color) var(--tw-mask-top-to-position)
   );
   --tw-mask-top-from-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -6078,13 +6258,27 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-top-from-color) var(--tw-mask-top-from-position),
     var(--tw-mask-top-to-color) var(--tw-mask-top-to-position)
   );
-  --tw-mask-top-to-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-top-to-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
   --tw-mask-bottom: linear-gradient(
     to bottom,
     var(--tw-mask-bottom-from-color) var(--tw-mask-bottom-from-position),
     var(--tw-mask-bottom-to-color) var(--tw-mask-bottom-to-position)
   );
-  --tw-mask-bottom-to-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-bottom-to-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
   mask-composite: intersect;
 }
 
@@ -6099,8 +6293,8 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-top-to-color) var(--tw-mask-top-to-position)
   );
   --tw-mask-top-to-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
   --tw-mask-bottom: linear-gradient(
     to bottom,
@@ -6108,8 +6302,8 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-bottom-to-color) var(--tw-mask-bottom-to-position)
   );
   --tw-mask-bottom-to-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -6140,7 +6334,14 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-top-from-color) var(--tw-mask-top-from-position),
     var(--tw-mask-top-to-color) var(--tw-mask-top-to-position)
   );
-  --tw-mask-top-to-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-top-to-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-t-to-* {
@@ -6154,8 +6355,8 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-top-to-color) var(--tw-mask-top-to-position)
   );
   --tw-mask-top-to-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -6187,13 +6388,27 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-right-from-color) var(--tw-mask-right-from-position),
     var(--tw-mask-right-to-color) var(--tw-mask-right-to-position)
   );
-  --tw-mask-right-from-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-right-from-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
   --tw-mask-left: linear-gradient(
     to left,
     var(--tw-mask-left-from-color) var(--tw-mask-left-from-position),
     var(--tw-mask-left-to-color) var(--tw-mask-left-to-position)
   );
-  --tw-mask-left-from-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-left-from-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
   mask-composite: intersect;
 }
 
@@ -6208,8 +6423,8 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-right-to-color) var(--tw-mask-right-to-position)
   );
   --tw-mask-right-from-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
   --tw-mask-left: linear-gradient(
     to left,
@@ -6217,8 +6432,8 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-left-to-color) var(--tw-mask-left-to-position)
   );
   --tw-mask-left-from-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -6250,7 +6465,14 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-right-from-color) var(--tw-mask-right-from-position),
     var(--tw-mask-right-to-color) var(--tw-mask-right-to-position)
   );
-  --tw-mask-right-from-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-right-from-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-r-from-* {
@@ -6264,8 +6486,8 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-right-to-color) var(--tw-mask-right-to-position)
   );
   --tw-mask-right-from-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -6297,13 +6519,27 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-right-from-color) var(--tw-mask-right-from-position),
     var(--tw-mask-right-to-color) var(--tw-mask-right-to-position)
   );
-  --tw-mask-right-to-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-right-to-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
   --tw-mask-left: linear-gradient(
     to left,
     var(--tw-mask-left-from-color) var(--tw-mask-left-from-position),
     var(--tw-mask-left-to-color) var(--tw-mask-left-to-position)
   );
-  --tw-mask-left-to-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-left-to-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
   mask-composite: intersect;
 }
 
@@ -6318,8 +6554,8 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-right-to-color) var(--tw-mask-right-to-position)
   );
   --tw-mask-right-to-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
   --tw-mask-left: linear-gradient(
     to left,
@@ -6327,8 +6563,8 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-left-to-color) var(--tw-mask-left-to-position)
   );
   --tw-mask-left-to-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -6359,7 +6595,14 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-right-from-color) var(--tw-mask-right-from-position),
     var(--tw-mask-right-to-color) var(--tw-mask-right-to-position)
   );
-  --tw-mask-right-to-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-right-to-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-r-to-* {
@@ -6373,8 +6616,8 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-right-to-color) var(--tw-mask-right-to-position)
   );
   --tw-mask-right-to-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -6411,7 +6654,14 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-bottom-from-color) var(--tw-mask-bottom-from-position),
     var(--tw-mask-bottom-to-color) var(--tw-mask-bottom-to-position)
   );
-  --tw-mask-bottom-from-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-bottom-from-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-b-from-* {
@@ -6425,8 +6675,8 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-bottom-to-color) var(--tw-mask-bottom-to-position)
   );
   --tw-mask-bottom-from-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -6457,7 +6707,14 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-bottom-from-color) var(--tw-mask-bottom-from-position),
     var(--tw-mask-bottom-to-color) var(--tw-mask-bottom-to-position)
   );
-  --tw-mask-bottom-to-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-bottom-to-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-b-to-* {
@@ -6471,8 +6728,8 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-bottom-to-color) var(--tw-mask-bottom-to-position)
   );
   --tw-mask-bottom-to-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -6504,7 +6761,14 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-left-from-color) var(--tw-mask-left-from-position),
     var(--tw-mask-left-to-color) var(--tw-mask-left-to-position)
   );
-  --tw-mask-left-from-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-left-from-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-l-from-* {
@@ -6518,8 +6782,8 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-left-to-color) var(--tw-mask-left-to-position)
   );
   --tw-mask-left-from-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -6550,7 +6814,14 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-left-from-color) var(--tw-mask-left-from-position),
     var(--tw-mask-left-to-color) var(--tw-mask-left-to-position)
   );
-  --tw-mask-left-to-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-left-to-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-l-to-* {
@@ -6564,8 +6835,8 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-left-to-color) var(--tw-mask-left-to-position)
   );
   --tw-mask-left-to-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -6628,7 +6899,14 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-linear-from-color) var(--tw-mask-linear-from-position),
     var(--tw-mask-linear-to-color) var(--tw-mask-linear-to-position);
   --tw-mask-linear: linear-gradient(var(--tw-mask-linear-stops));
-  --tw-mask-linear-from-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-linear-from-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-linear-from-* {
@@ -6640,8 +6918,8 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-linear-to-color) var(--tw-mask-linear-to-position);
   --tw-mask-linear: linear-gradient(var(--tw-mask-linear-stops));
   --tw-mask-linear-from-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -6679,7 +6957,14 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-linear-from-color) var(--tw-mask-linear-from-position),
     var(--tw-mask-linear-to-color) var(--tw-mask-linear-to-position);
   --tw-mask-linear: linear-gradient(var(--tw-mask-linear-stops));
-  --tw-mask-linear-to-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-linear-to-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-linear-to-* {
@@ -6691,8 +6976,8 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-linear-to-color) var(--tw-mask-linear-to-position);
   --tw-mask-linear: linear-gradient(var(--tw-mask-linear-stops));
   --tw-mask-linear-to-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -6748,7 +7033,14 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-radial-from-color) var(--tw-mask-radial-from-position),
     var(--tw-mask-radial-to-color) var(--tw-mask-radial-to-position);
   --tw-mask-radial: radial-gradient(var(--tw-mask-radial-stops));
-  --tw-mask-radial-from-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-radial-from-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-radial-from-* {
@@ -6760,8 +7052,8 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-radial-to-color) var(--tw-mask-radial-to-position);
   --tw-mask-radial: radial-gradient(var(--tw-mask-radial-stops));
   --tw-mask-radial-from-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -6788,7 +7080,14 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-radial-from-color) var(--tw-mask-radial-from-position),
     var(--tw-mask-radial-to-color) var(--tw-mask-radial-to-position);
   --tw-mask-radial: radial-gradient(var(--tw-mask-radial-stops));
-  --tw-mask-radial-to-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-radial-to-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-radial-to-* {
@@ -6800,8 +7099,8 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-radial-to-color) var(--tw-mask-radial-to-position);
   --tw-mask-radial: radial-gradient(var(--tw-mask-radial-stops));
   --tw-mask-radial-to-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -6856,7 +7155,14 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-conic-from-color) var(--tw-mask-conic-from-position),
     var(--tw-mask-conic-to-color) var(--tw-mask-conic-to-position);
   --tw-mask-conic: conic-gradient(var(--tw-mask-conic-stops));
-  --tw-mask-conic-from-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-conic-from-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-conic-from-* {
@@ -6868,8 +7174,8 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-conic-to-color) var(--tw-mask-conic-to-position);
   --tw-mask-conic: conic-gradient(var(--tw-mask-conic-stops));
   --tw-mask-conic-from-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -6896,7 +7202,14 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-conic-from-color) var(--tw-mask-conic-from-position),
     var(--tw-mask-conic-to-color) var(--tw-mask-conic-to-position);
   --tw-mask-conic: conic-gradient(var(--tw-mask-conic-stops));
-  --tw-mask-conic-to-color: --value(--color-*, current, inherit, transparent, [color]);
+  --tw-mask-conic-to-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility mask-conic-to-* {
@@ -6908,8 +7221,8 @@ CSS Color 5 relative-color operation.
     var(--tw-mask-conic-to-color) var(--tw-mask-conic-to-position);
   --tw-mask-conic: conic-gradient(var(--tw-mask-conic-stops));
   --tw-mask-conic-to-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -7266,8 +7579,20 @@ CSS Color 5 relative-color operation.
 }
 
 @stillwind-utility translate-* {
-  --tw-translate-x: --value(--spacing-*, --spacing(), --fraction(), [length-percentage]);
-  --tw-translate-y: --value(--spacing-*, --spacing(), --fraction(), [length-percentage]);
+  --tw-translate-x: --value(
+    --translate-*,
+    --spacing-*,
+    --spacing(),
+    --fraction(),
+    [length-percentage]
+  );
+  --tw-translate-y: --value(
+    --translate-*,
+    --spacing-*,
+    --spacing(),
+    --fraction(),
+    [length-percentage]
+  );
   translate: var(--tw-translate-x) var(--tw-translate-y);
 }
 
@@ -7278,8 +7603,12 @@ CSS Color 5 relative-color operation.
 }
 
 @stillwind-utility -translate-* {
-  --tw-translate-x: calc(--value(--spacing-*, --spacing(), --fraction(), [length-percentage]) * -1);
-  --tw-translate-y: calc(--value(--spacing-*, --spacing(), --fraction(), [length-percentage]) * -1);
+  --tw-translate-x: calc(
+    --value(--translate-*, --spacing-*, --spacing(), --fraction(), [length-percentage]) * -1
+  );
+  --tw-translate-y: calc(
+    --value(--translate-*, --spacing-*, --spacing(), --fraction(), [length-percentage]) * -1
+  );
   translate: var(--tw-translate-x) var(--tw-translate-y);
 }
 
@@ -7296,12 +7625,18 @@ CSS Color 5 relative-color operation.
 }
 
 @stillwind-utility translate-x-* {
-  --tw-translate-x: --value(--spacing-*, --spacing(), [length-percentage]);
+  --tw-translate-x: --value(--translate-*, --spacing-*, --spacing(), [length-percentage]);
   translate: var(--tw-translate-x) var(--tw-translate-y);
 }
 
 @stillwind-utility translate-x-* {
-  --tw-translate-x: --value(--spacing-*, --spacing(), --fraction(), [length-percentage]);
+  --tw-translate-x: --value(
+    --translate-*,
+    --spacing-*,
+    --spacing(),
+    --fraction(),
+    [length-percentage]
+  );
   translate: var(--tw-translate-x) var(--tw-translate-y);
 }
 
@@ -7311,12 +7646,16 @@ CSS Color 5 relative-color operation.
 }
 
 @stillwind-utility -translate-x-* {
-  --tw-translate-x: calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1);
+  --tw-translate-x: calc(
+    --value(--translate-*, --spacing-*, --spacing(), [length-percentage]) * -1
+  );
   translate: var(--tw-translate-x) var(--tw-translate-y);
 }
 
 @stillwind-utility -translate-x-* {
-  --tw-translate-x: calc(--value(--spacing-*, --spacing(), --fraction(), [length-percentage]) * -1);
+  --tw-translate-x: calc(
+    --value(--translate-*, --spacing-*, --spacing(), --fraction(), [length-percentage]) * -1
+  );
   translate: var(--tw-translate-x) var(--tw-translate-y);
 }
 
@@ -7333,12 +7672,18 @@ CSS Color 5 relative-color operation.
 }
 
 @stillwind-utility translate-y-* {
-  --tw-translate-y: --value(--spacing-*, --spacing(), [length-percentage]);
+  --tw-translate-y: --value(--translate-*, --spacing-*, --spacing(), [length-percentage]);
   translate: var(--tw-translate-x) var(--tw-translate-y);
 }
 
 @stillwind-utility translate-y-* {
-  --tw-translate-y: --value(--spacing-*, --spacing(), --fraction(), [length-percentage]);
+  --tw-translate-y: --value(
+    --translate-*,
+    --spacing-*,
+    --spacing(),
+    --fraction(),
+    [length-percentage]
+  );
   translate: var(--tw-translate-x) var(--tw-translate-y);
 }
 
@@ -7348,24 +7693,28 @@ CSS Color 5 relative-color operation.
 }
 
 @stillwind-utility -translate-y-* {
-  --tw-translate-y: calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1);
+  --tw-translate-y: calc(
+    --value(--translate-*, --spacing-*, --spacing(), [length-percentage]) * -1
+  );
   translate: var(--tw-translate-x) var(--tw-translate-y);
 }
 
 @stillwind-utility -translate-y-* {
-  --tw-translate-y: calc(--value(--spacing-*, --spacing(), --fraction(), [length-percentage]) * -1);
+  --tw-translate-y: calc(
+    --value(--translate-*, --spacing-*, --spacing(), --fraction(), [length-percentage]) * -1
+  );
   translate: var(--tw-translate-x) var(--tw-translate-y);
 }
 
 @stillwind-arbitrary-property --tw-translate-z;
 
 @stillwind-utility translate-z-* {
-  --tw-translate-z: --value(--spacing-*, --spacing(), [length]);
+  --tw-translate-z: --value(--translate-*, --spacing-*, --spacing(), [length]);
   translate: var(--tw-translate-x) var(--tw-translate-y) var(--tw-translate-z);
 }
 
 @stillwind-utility -translate-z-* {
-  --tw-translate-z: calc(--value(--spacing-*, --spacing(), [length]) * -1);
+  --tw-translate-z: calc(--value(--translate-*, --spacing-*, --spacing(), [length]) * -1);
   translate: var(--tw-translate-x) var(--tw-translate-y) var(--tw-translate-z);
 }
 
@@ -7863,6 +8212,10 @@ CSS Color 5 relative-color operation.
   animation: none;
 }
 
+@stillwind-utility animate {
+  animation: --value(--animate);
+}
+
 /* prettier-ignore */
 @stillwind-utility animate-* {
   animation: --value(--animate-*, [animation]);
@@ -7978,6 +8331,11 @@ CSS Color 5 relative-color operation.
 }
 
 @stillwind-arbitrary-property --tw-ease;
+
+@stillwind-utility ease {
+  --tw-ease: --value(--ease);
+  transition-timing-function: --value(--ease);
+}
 
 @stillwind-utility ease-initial {
   --tw-ease: initial;
@@ -8326,177 +8684,205 @@ CSS Color 5 relative-color operation.
 @stillwind-arbitrary-property scroll-margin;
 
 @stillwind-utility scroll-m-* {
-  scroll-margin: --value(--spacing-*, --spacing(), [length]);
+  scroll-margin: --value(--scroll-margin-*, --spacing-*, --spacing(), [length]);
 }
 
 @stillwind-utility -scroll-m-* {
-  scroll-margin: calc(--value(--spacing-*, --spacing(), [length]) * -1);
+  scroll-margin: calc(--value(--scroll-margin-*, --spacing-*, --spacing(), [length]) * -1);
 }
 
 @stillwind-arbitrary-property scroll-margin-inline;
 
 @stillwind-utility scroll-mx-* {
-  scroll-margin-inline: --value(--spacing-*, --spacing(), [length]);
+  scroll-margin-inline: --value(--scroll-margin-*, --spacing-*, --spacing(), [length]);
 }
 
 @stillwind-utility -scroll-mx-* {
-  scroll-margin-inline: calc(--value(--spacing-*, --spacing(), [length]) * -1);
+  scroll-margin-inline: calc(--value(--scroll-margin-*, --spacing-*, --spacing(), [length]) * -1);
 }
 
 @stillwind-arbitrary-property scroll-margin-block;
 
 @stillwind-utility scroll-my-* {
-  scroll-margin-block: --value(--spacing-*, --spacing(), [length]);
+  scroll-margin-block: --value(--scroll-margin-*, --spacing-*, --spacing(), [length]);
 }
 
 @stillwind-utility -scroll-my-* {
-  scroll-margin-block: calc(--value(--spacing-*, --spacing(), [length]) * -1);
+  scroll-margin-block: calc(--value(--scroll-margin-*, --spacing-*, --spacing(), [length]) * -1);
 }
 
 @stillwind-arbitrary-property scroll-margin-inline-start;
 
 @stillwind-utility scroll-ms-* {
-  scroll-margin-inline-start: --value(--spacing-*, --spacing(), [length]);
+  scroll-margin-inline-start: --value(--scroll-margin-*, --spacing-*, --spacing(), [length]);
 }
 
 @stillwind-utility -scroll-ms-* {
-  scroll-margin-inline-start: calc(--value(--spacing-*, --spacing(), [length]) * -1);
+  scroll-margin-inline-start: calc(
+    --value(--scroll-margin-*, --spacing-*, --spacing(), [length]) * -1
+  );
 }
 
 @stillwind-arbitrary-property scroll-margin-inline-end;
 
 @stillwind-utility scroll-me-* {
-  scroll-margin-inline-end: --value(--spacing-*, --spacing(), [length]);
+  scroll-margin-inline-end: --value(--scroll-margin-*, --spacing-*, --spacing(), [length]);
 }
 
 @stillwind-utility -scroll-me-* {
-  scroll-margin-inline-end: calc(--value(--spacing-*, --spacing(), [length]) * -1);
+  scroll-margin-inline-end: calc(
+    --value(--scroll-margin-*, --spacing-*, --spacing(), [length]) * -1
+  );
 }
 
 @stillwind-arbitrary-property scroll-margin-block-start;
 
 @stillwind-utility scroll-mbs-* {
-  scroll-margin-block-start: --value(--spacing-*, --spacing(), [length]);
+  scroll-margin-block-start: --value(--scroll-margin-*, --spacing-*, --spacing(), [length]);
 }
 
 @stillwind-utility -scroll-mbs-* {
-  scroll-margin-block-start: calc(--value(--spacing-*, --spacing(), [length]) * -1);
+  scroll-margin-block-start: calc(
+    --value(--scroll-margin-*, --spacing-*, --spacing(), [length]) * -1
+  );
 }
 
 @stillwind-arbitrary-property scroll-margin-block-end;
 
 @stillwind-utility scroll-mbe-* {
-  scroll-margin-block-end: --value(--spacing-*, --spacing(), [length]);
+  scroll-margin-block-end: --value(--scroll-margin-*, --spacing-*, --spacing(), [length]);
 }
 
 @stillwind-utility -scroll-mbe-* {
-  scroll-margin-block-end: calc(--value(--spacing-*, --spacing(), [length]) * -1);
+  scroll-margin-block-end: calc(
+    --value(--scroll-margin-*, --spacing-*, --spacing(), [length]) * -1
+  );
 }
 
 @stillwind-arbitrary-property scroll-margin-top;
 
 @stillwind-utility scroll-mt-* {
-  scroll-margin-top: --value(--spacing-*, --spacing(), [length]);
+  scroll-margin-top: --value(--scroll-margin-*, --spacing-*, --spacing(), [length]);
 }
 
 @stillwind-utility -scroll-mt-* {
-  scroll-margin-top: calc(--value(--spacing-*, --spacing(), [length]) * -1);
+  scroll-margin-top: calc(--value(--scroll-margin-*, --spacing-*, --spacing(), [length]) * -1);
 }
 
 @stillwind-arbitrary-property scroll-margin-right;
 
 @stillwind-utility scroll-mr-* {
-  scroll-margin-right: --value(--spacing-*, --spacing(), [length]);
+  scroll-margin-right: --value(--scroll-margin-*, --spacing-*, --spacing(), [length]);
 }
 
 @stillwind-utility -scroll-mr-* {
-  scroll-margin-right: calc(--value(--spacing-*, --spacing(), [length]) * -1);
+  scroll-margin-right: calc(--value(--scroll-margin-*, --spacing-*, --spacing(), [length]) * -1);
 }
 
 @stillwind-arbitrary-property scroll-margin-bottom;
 
 @stillwind-utility scroll-mb-* {
-  scroll-margin-bottom: --value(--spacing-*, --spacing(), [length]);
+  scroll-margin-bottom: --value(--scroll-margin-*, --spacing-*, --spacing(), [length]);
 }
 
 @stillwind-utility -scroll-mb-* {
-  scroll-margin-bottom: calc(--value(--spacing-*, --spacing(), [length]) * -1);
+  scroll-margin-bottom: calc(--value(--scroll-margin-*, --spacing-*, --spacing(), [length]) * -1);
 }
 
 @stillwind-arbitrary-property scroll-margin-left;
 
 @stillwind-utility scroll-ml-* {
-  scroll-margin-left: --value(--spacing-*, --spacing(), [length]);
+  scroll-margin-left: --value(--scroll-margin-*, --spacing-*, --spacing(), [length]);
 }
 
 @stillwind-utility -scroll-ml-* {
-  scroll-margin-left: calc(--value(--spacing-*, --spacing(), [length]) * -1);
+  scroll-margin-left: calc(--value(--scroll-margin-*, --spacing-*, --spacing(), [length]) * -1);
 }
 
 @stillwind-arbitrary-property scroll-padding;
 
 @stillwind-utility scroll-p-* {
-  scroll-padding: --value(--spacing-*, --spacing(), [length-percentage]);
+  scroll-padding: --value(--scroll-padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property scroll-padding-inline;
 
 @stillwind-utility scroll-px-* {
-  scroll-padding-inline: --value(--spacing-*, --spacing(), [length-percentage]);
+  scroll-padding-inline: --value(--scroll-padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property scroll-padding-block;
 
 @stillwind-utility scroll-py-* {
-  scroll-padding-block: --value(--spacing-*, --spacing(), [length-percentage]);
+  scroll-padding-block: --value(--scroll-padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property scroll-padding-inline-start;
 
 @stillwind-utility scroll-ps-* {
-  scroll-padding-inline-start: --value(--spacing-*, --spacing(), [length-percentage]);
+  scroll-padding-inline-start: --value(
+    --scroll-padding-*,
+    --spacing-*,
+    --spacing(),
+    [length-percentage]
+  );
 }
 
 @stillwind-arbitrary-property scroll-padding-inline-end;
 
 @stillwind-utility scroll-pe-* {
-  scroll-padding-inline-end: --value(--spacing-*, --spacing(), [length-percentage]);
+  scroll-padding-inline-end: --value(
+    --scroll-padding-*,
+    --spacing-*,
+    --spacing(),
+    [length-percentage]
+  );
 }
 
 @stillwind-arbitrary-property scroll-padding-block-start;
 
 @stillwind-utility scroll-pbs-* {
-  scroll-padding-block-start: --value(--spacing-*, --spacing(), [length-percentage]);
+  scroll-padding-block-start: --value(
+    --scroll-padding-*,
+    --spacing-*,
+    --spacing(),
+    [length-percentage]
+  );
 }
 
 @stillwind-arbitrary-property scroll-padding-block-end;
 
 @stillwind-utility scroll-pbe-* {
-  scroll-padding-block-end: --value(--spacing-*, --spacing(), [length-percentage]);
+  scroll-padding-block-end: --value(
+    --scroll-padding-*,
+    --spacing-*,
+    --spacing(),
+    [length-percentage]
+  );
 }
 
 @stillwind-arbitrary-property scroll-padding-top;
 
 @stillwind-utility scroll-pt-* {
-  scroll-padding-top: --value(--spacing-*, --spacing(), [length-percentage]);
+  scroll-padding-top: --value(--scroll-padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property scroll-padding-right;
 
 @stillwind-utility scroll-pr-* {
-  scroll-padding-right: --value(--spacing-*, --spacing(), [length-percentage]);
+  scroll-padding-right: --value(--scroll-padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property scroll-padding-bottom;
 
 @stillwind-utility scroll-pb-* {
-  scroll-padding-bottom: --value(--spacing-*, --spacing(), [length-percentage]);
+  scroll-padding-bottom: --value(--scroll-padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property scroll-padding-left;
 
 @stillwind-utility scroll-pl-* {
-  scroll-padding-left: --value(--spacing-*, --spacing(), [length-percentage]);
+  scroll-padding-left: --value(--scroll-padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 /* MARK: Scrollbar Width, Color, and Gutter */
@@ -8525,7 +8911,7 @@ CSS Color 5 relative-color operation.
 @stillwind-utility scrollbar-thumb-* {
   --tw-scrollbar-thumb: --compat-color(
     --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --alpha(--modifier(--opacity-*))
   );
   scrollbar-color: var(--tw-scrollbar-thumb) var(--tw-scrollbar-track);
 }
@@ -8538,7 +8924,7 @@ CSS Color 5 relative-color operation.
 @stillwind-utility scrollbar-track-* {
   --tw-scrollbar-track: --compat-color(
     --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --alpha(--modifier(--opacity-*))
   );
   scrollbar-color: var(--tw-scrollbar-thumb) var(--tw-scrollbar-track);
 }
@@ -8587,13 +8973,13 @@ CSS Color 5 relative-color operation.
 
 @stillwind-utility caret-* {
   caret-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--caret-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
 @stillwind-utility caret-* {
-  caret-color: --value(--color-*, current, inherit, transparent);
+  caret-color: --value(--caret-color-*, --color-*, current, inherit, transparent);
 }
 
 /* MARK: `accent-color` */
@@ -8606,13 +8992,13 @@ CSS Color 5 relative-color operation.
 
 @stillwind-utility accent-* {
   accent-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--accent-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
 @stillwind-utility accent-* {
-  accent-color: --value(--color-*, current, inherit, transparent);
+  accent-color: --value(--accent-color-*, --color-*, current, inherit, transparent);
 }
 
 /* MARK: `color-scheme` */
@@ -8689,13 +9075,13 @@ CSS Color 5 relative-color operation.
 
 @stillwind-utility fill-* {
   fill: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--fill-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
 @stillwind-utility fill-* {
-  fill: --value(--color-*, current, inherit, transparent);
+  fill: --value(--fill-*, --color-*, current, inherit, transparent);
 }
 
 /* MARK: `stroke` */
@@ -8706,10 +9092,10 @@ CSS Color 5 relative-color operation.
   stroke: none;
 }
 
-@stillwind-utility stroke-* {
+@stillwind-utility stroke-* (exclusive) {
   stroke: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--stroke-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -8718,14 +9104,14 @@ An untyped variable selects the earliest registered branch that accepts it. Keep
 color branch before the stroke-width branch so `stroke-(--x)` sets the stroke, as in
 Tailwind.
 */
-@stillwind-utility stroke-* {
-  stroke: --value(--color-*, current, inherit, transparent, [color]);
+@stillwind-utility stroke-* (exclusive) {
+  stroke: --value(--stroke-*, --color-*, current, inherit, transparent, [color]);
 }
 
 @stillwind-arbitrary-property stroke-width;
 
-@stillwind-utility stroke-* {
-  stroke-width: --value(integer, [length-percentage]);
+@stillwind-utility stroke-* (exclusive) {
+  stroke-width: --value(--stroke-width-*, integer, [length-percentage]);
 }
 
 
@@ -11532,20 +11918,27 @@ after all built-in utilities, matching Tailwind's unknown-property bucket.
 @stillwind-arbitrary-property *;
 
 /*
-The property-initials slot inserts declarations for selected builtin registrations.
-Each element and the listed pseudo-elements receive their own fallback values in the
-queried compatibility environments; a root-only reset would allow inherited state to
-reach descendants. Keep this declaration slot inside the selector rule.
+The property-initials slots insert declarations for selected builtin registrations and
+for the project's own `@property` rules. In the queried compatibility environments, the
+document root or a shadow host receives the initial values of inherited properties. Each
+element and the listed pseudo-elements receive their own values of the other properties;
+a root-only reset would allow inherited state to reach descendants. Keep these
+declaration slots inside the selector rules.
 */
 
 @layer properties {
   @supports (((-webkit-hyphens: none)) and (not (margin-trim: block))) or
     ((-moz-orient: inline) and (not (color: rgb(from red r g b)))) {
+    :root,
+    :host {
+      @stillwind-slot property-initials inherited;
+    }
+
     *,
     ::before,
     ::after,
     ::backdrop {
-      @stillwind-slot property-initials;
+      @stillwind-slot property-initials non-inherited;
     }
   }
 }

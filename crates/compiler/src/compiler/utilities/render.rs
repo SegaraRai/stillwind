@@ -155,6 +155,7 @@ fn render_utility_steps(
     let mut media = Vec::new();
     let mut containers = Vec::new();
     let mut supports = Vec::new();
+    let mut layers = Vec::new();
     let mut starting_style = false;
     let mut conditions = Vec::new();
     for (index, &application) in applications.iter().enumerate() {
@@ -211,6 +212,9 @@ fn render_utility_steps(
             VariantStep::StartingStyle => {
                 starting_style = true;
             }
+            VariantStep::Layer(name) => {
+                layers.push(name);
+            }
             VariantStep::Scope(_) => {
                 return render_scoped_utility_steps(
                     class_selector,
@@ -247,6 +251,9 @@ fn render_utility_steps(
     }
     if starting_style {
         rule = format_args!("@starting-style{{{rule}}}").to_lean_string();
+    }
+    for name in layers.into_iter().rev() {
+        rule = format_args!("@layer {name}{{{rule}}}").to_lean_string();
     }
     if let Some(container) = &utility.container {
         rule = format_args!("@container {container}{{{rule}}}").to_lean_string();
@@ -411,7 +418,8 @@ fn document_rule_target<'a>(steps: &[VariantStep<'a>]) -> Option<(usize, &'a str
             | VariantStep::Container(_)
             | VariantStep::Supports(_)
             | VariantStep::Scope(_)
-            | VariantStep::StartingStyle => return None,
+            | VariantStep::StartingStyle
+            | VariantStep::Layer(_) => return None,
         };
         Some((!selector_uses_subject(selector)).then_some((index, selector)))
     })?
@@ -436,6 +444,7 @@ fn nesting_parent(
                     | VariantStep::Supports(_)
                     | VariantStep::Scope(_)
                     | VariantStep::StartingStyle
+                    | VariantStep::Layer(_)
             )
         });
     if substituted && selector_list_branches(target).len() > 1 {

@@ -12,16 +12,20 @@ use std::fmt::Write;
 
 use lean_string::{LeanStr, LeanString, ToLeanStr, ToLeanString};
 
-use stillwind_css::{CssOutputNode, CssOutputTemplate, ValueType, custom_property_usage};
+use stillwind_css::{
+    CssOutputNode, CssOutputTemplate, ValueType, custom_property_references, custom_property_usage,
+};
 use stillwind_design_system::{
-    CssSourceGraph, ThemeIndex, ThemeValueRole, stillwind_omit_token_prefixes,
+    CssSourceGraph, ThemeIndex, ThemeValue, ThemeValueRole, stillwind_omit_token_prefixes,
     stillwind_property_definitions,
 };
 use stillwind_diagnostics::CompileDiagnostic;
 use stillwind_source::Span;
 
-use super::super::keyframes::extract_authored_keyframes;
-use super::super::properties::{PropertyOutput, render_used_properties};
+use super::super::keyframes::{extract_authored_keyframes, keyframes_rules, referenced_keyframes};
+use super::super::properties::{
+    PropertyOutput, authored_property_initials, render_used_properties,
+};
 use super::super::theme_prefix::{check_theme_prefix, prefixed_references, rewrite_generated_css};
 use super::authored::render_authored;
 use super::emit::resolve_origin;
@@ -43,8 +47,9 @@ pub(super) struct SupportSelection<'a> {
     /// Selected indices in `theme.values()`, deduplicated and sorted numerically.
     /// Theme definitions determine the order in which these indices are emitted.
     tokens: BTreeSet<usize>,
-    /// First whitespace-delimited words of selected animation-token values, in
-    /// required-token order. Duplicate names are retained.
+    /// Names of the selected theme keyframes: the first whitespace-delimited words of
+    /// selected animation-token values in required-token order, with duplicates, and then
+    /// the names that generated `animation` declarations contain.
     animations: Vec<LeanStr>,
     /// Only [`CssOutputNode::Theme`] nodes, in depth-first source order across
     /// group and style children; no output wrappers are retained here.
@@ -107,7 +112,16 @@ impl<'a> SupportSelection<'a> {
         }) {
             return Err(CompileDiagnostic::UnknownRequiredProperty { name: name.clone() });
         }
-        let required = theme.values_required_by(&used, false, stillwind_omit_token_prefixes(theme));
+        let mut definitions = Vec::new();
+        collect_theme_nodes(&template.nodes, &mut definitions);
+        let frames = definitions
+            .iter()
+            .filter_map(|definition| match definition {
+                CssOutputNode::Theme { keyframes, .. } => Some(keyframes.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let (animations, required) = select_keyframes(theme, &frames, &mut used);
         check_theme_prefix(required.iter().copied(), theme, options)?;
         let tokens = theme
             .values()
@@ -120,38 +134,12 @@ impl<'a> SupportSelection<'a> {
                     .then_some(index)
             })
             .collect();
-        // A named token of a namespace that holds animations starts with the name of
-        // the `@keyframes` rule it runs.
-        let animations: Vec<LeanStr> = required
-            .iter()
-            .filter(|token| {
-                token.role == ThemeValueRole::Token && matches!(
-                    theme.namespaces().classify(&token.name.value),
-                    Some((namespace, Some(_))) if namespace.types.contains(&ValueType::Animation)
-                )
-            })
-            .filter_map(|token| {
-                token
-                    .value
-                    .value
-                    .split_whitespace()
-                    .next()
-                    .map(LeanStr::from)
-            })
-            .collect();
-        let mut definitions = Vec::new();
-        collect_theme_nodes(&template.nodes, &mut definitions);
-        // Include selected theme values and frames in registration demand even when
-        // their slots are conditional: placement does not remove their dependencies.
+        // Include selected theme values in registration demand even when their slots are
+        // conditional: placement does not remove their dependencies.
         let mut declarations = LeanString::new();
         for token in &required {
             if let Some(value) = resolve_theme_value(theme, &token.value.value)? {
                 let _ = write!(declarations, "{}:{value};", token.name.value);
-            }
-        }
-        for definition in &definitions {
-            if let CssOutputNode::Theme { keyframes, .. } = definition {
-                used.push_str(&extract_authored_keyframes(keyframes, &animations));
             }
         }
         let mut property_usage = custom_property_usage(&used).map_err(|error| {
@@ -164,7 +152,10 @@ impl<'a> SupportSelection<'a> {
             .map_err(|error| CompileDiagnostic::PropertyUsageParse {
                 detail: error.0.to_lean_str(),
             })?;
-        let properties = render_used_properties(theme, &property_usage, options, &explicit);
+        let mut properties = render_used_properties(theme, &property_usage, options, &explicit);
+        if document {
+            properties.authored_initials = authored_property_initials(theme);
+        }
         Ok(Self {
             theme,
             options,
@@ -322,6 +313,76 @@ impl<'a> SupportSelection<'a> {
         }
         Ok(output)
     }
+}
+
+/// Selects the theme keyframes that the generated CSS `used` runs and appends them to it.
+///
+/// `frames` holds the `@keyframes` rules of each theme node. Returns the names of the
+/// selected keyframes and the theme values that `used` requires with them.
+fn select_keyframes<'a>(
+    theme: &'a ThemeIndex,
+    frames: &[&str],
+    used: &mut LeanString,
+) -> (Vec<LeanStr>, Vec<&'a ThemeValue>) {
+    let omitted = stillwind_omit_token_prefixes(theme);
+    let mut references = custom_property_references(used);
+    let required = theme.values_required_by_references(
+        references.clone(),
+        &|condition| used.contains(condition),
+        omitted,
+    );
+    let mut animations = theme_animations(theme, &required);
+    let rules = frames
+        .iter()
+        .flat_map(|frames| keyframes_rules(frames))
+        .collect::<Vec<_>>();
+    let unselected = rules
+        .iter()
+        .map(|rule| rule.name)
+        .filter(|name| !animations.iter().any(|selected| selected == name));
+    let named = referenced_keyframes(used, unselected);
+    animations.extend(named);
+    let selected = rules
+        .iter()
+        .filter(|rule| animations.iter().any(|name| name == rule.name))
+        .map(|rule| rule.css)
+        .collect::<LeanString>();
+    if selected.is_empty() {
+        return (animations, required);
+    }
+    // The values that selected keyframes refer to are required like those of any other
+    // generated rule.
+    references.extend(custom_property_references(&selected));
+    used.push_str(&selected);
+    let required = theme.values_required_by_references(
+        references,
+        &|condition| used.contains(condition),
+        omitted,
+    );
+    (animations, required)
+}
+
+/// Returns the names of the `@keyframes` rules that the animation tokens in `required`
+/// run. A named token of a namespace that holds animations starts with the name.
+fn theme_animations(theme: &ThemeIndex, required: &[&ThemeValue]) -> Vec<LeanStr> {
+    required
+        .iter()
+        .filter(|token| {
+            token.role == ThemeValueRole::Token
+                && matches!(
+                    theme.namespaces().classify(&token.name.value),
+                    Some((namespace, Some(_))) if namespace.types.contains(&ValueType::Animation)
+                )
+        })
+        .filter_map(|token| {
+            token
+                .value
+                .value
+                .split_whitespace()
+                .next()
+                .map(LeanStr::from)
+        })
+        .collect()
 }
 
 fn resolve_theme_value(

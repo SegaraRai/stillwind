@@ -309,6 +309,8 @@ an asset while keeping its role, declare the replacement in another `@theme asse
 block. Namespace resets affect only their block's role: `@theme { --*: initial; }`
 keeps assets, and `@theme asset { --*: initial; }` keeps design tokens.
 
+A namespace reset keeps the tokens of the narrower namespaces that
+`@stillwind-theme-exclude` names, so `--text-*: initial` keeps `--text-shadow-sm`.
 `--name: initial` removes one definition, as in Tailwind: `@theme { --radius-sm: initial; }`
 removes `--radius-sm`, so `rounded-sm` no longer resolves. Like a namespace reset, it
 affects only its block's role, and an `@theme default` reset keeps an ordinary
@@ -327,6 +329,42 @@ Assets are excluded from theme namespaces, `--value()` token selection, `theme()
 available to ordinary CSS variable references. Declaration policies, including length
 unit checks through known variables, retain their existing behavior. An asset does
 not declare an `@property` registration.
+
+`static` can be combined with `inline`. Utilities then contain the value, and the
+stylesheet also declares the token. A `@theme reference` block declares nothing. A
+`var()` reference to one of its tokens has the value of the token as fallback, as in
+`var(--color-brand, red)`.
+
+The `keyframes` slot receives an `@keyframes` rule of a `@theme` block when an emitted
+animation token runs it, or when an `animation` or `animation-name` declaration names it.
+`animate-[spin_1s]` and the utilities of `@theme inline` animations therefore keep their
+keyframes. Tokens that a selected rule refers to are declared.
+
+## Build-time functions
+
+`--theme()`, `theme()` with a custom property, `--alpha()`, and the scale functions such
+as `--spacing()` are replaced during compilation. The position decides what a token
+reference becomes:
+
+| Position                                                             | `--theme(--x)` | `theme(--x)` |
+| -------------------------------------------------------------------- | -------------- | ------------ |
+| Declaration in authored CSS, a definition body, or a `@theme` block  | `var(--x)`     | `var(--x)`   |
+| Arbitrary value of a candidate                                       | `var(--x)`     | The value    |
+| Condition of `@media`, `@container`, `@custom-media`, or `@supports` | The value      | The value    |
+
+Conditions include those of variant definitions, arbitrary variants, and plugins. A token
+of an `@theme inline` block and a reference with the `inline` keyword, such as
+`--theme(--x inline)`, become the value in every position. The values of tokens are
+resolved once, when the design system loads. When a condition uses a token such as
+`--breakpoint-md`, `var()` references in its value to other tokens become their values.
+
+An opacity modifier applies to the token and not to the fallback: `--theme(--x / 0.5)`
+and `--theme(--x / 50%)` mix 50%. A declaration whose functions have no value is
+left out, and so is a rule whose condition has none. The fallback `initial` is written as
+is in a declaration, and removes a `@theme` token.
+
+A `color-mix()` of a runtime color in a style rule receives a fallback for older browsers
+and moves into an `@supports` rule, in authored CSS and in utilities.
 
 ## Skipped statements
 
@@ -395,6 +433,14 @@ The leftmost variant of a sequence is the outermost one, so `@variant dark:hover
 puts the `dark` media query around the `:hover` rule. Nested blocks expand inside the
 rules of the enclosing sequences. A `@variant`
 statement without a block stays in the output unchanged.
+
+Outside a style rule, a `@variant` block without `@slot` wraps its rules in the same way,
+including inside `@layer` and `@media`: `@variant dark { :root { --surface: black; } }`.
+A selector variant writes `&` there, which matches the scoping root. A block with `@slot`
+defines a variant instead.
+
+`@apply` with one dashed name, such as `@apply --card;`, applies a CSS mixin and stays in
+the output unchanged. `@apply` also works in an `@page` rule.
 
 ## Utility bodies
 
@@ -480,13 +526,45 @@ only the shadow. Arbitrary values, variables, and definitions without the descri
 are not affected. `@utility` and `@stillwind-utility` accept it.
 
 A candidate is static when a definition without `*` has its complete name, including a
-leading `-` and the modifier. Then only such definitions apply, as Tailwind parses a
-candidate with a static utility only as that utility: `@utility shadow-lg { ... }`
-replaces the package's `shadow-*` for `shadow-lg`. CSS escapes in a definition name are
-decoded, so `@utility tab-1\/2` defines the static utility `tab-1/2`.
+leading `-` and the modifier. As in Tailwind, the candidate also remains functional, so
+`@utility text-sm { color: red; }` adds to the package's `text-*`. The static and the
+functional declarations are ordered like the declarations of two utilities, so the font
+size of `text-sm` keeps its place before `leading-6`. `utilityOrder` decides which
+declaration of the same property wins:
+
+- `"authored"` compares the source positions of the two definition names. `@utility p-4 {
+  padding: 3px; }` after the import of the package overrides the padding of `p-*`, and
+  the other declarations of `p-*` still apply.
+- `"tailwind"` sorts two rules as Tailwind does: by the properties that they set, and the
+  static ones first when the properties are the same. The padding of `p-*` wins.
+
+`overridden-definition` reports a static definition that loses. An
+exact definition of the package replaces the package's own wildcard definitions. CSS
+escapes in a definition name are decoded, so `@utility tab-1\/2` defines the static
+utility `tab-1/2`.
 
 A definition only adds to a utility. `@stillwind-undef-utility` removes definitions, as
 [Registry contexts](#registry-contexts) describes.
+
+## Functional utility values
+
+A declaration of a `@utility` body that reads `--modifier()` is left out when the
+candidate has no modifier, and the other declarations still apply. A modifier that no
+declaration accepts makes the candidate unknown. The package definitions of one name
+divide their candidates by the presence of the modifier instead.
+
+`--default(<value>)` in the domain list of `--value()` or `--modifier()` applies when the
+candidate has no value or no modifier. `@utility tabs-* { tab-size: --value(integer,
+--default(4)); }` also defines `tabs`. A value that matches no other domain does not use
+the default.
+
+The bare type `ratio` accepts two integers such as `4/3`, which a candidate writes as a
+value and a modifier. The hint types include `vector`, `generic-name`, `absolute-size`,
+and `relative-size`. `[*]` accepts every value and every type hint.
+
+A token name can contain an escaped character. `--spacing-1\.5` and `--spacing-1_5` are
+the token of `p-1.5`, and `--spacing-1\/2` is the token of `p-1/2`. The package utilities
+try such a token before the fraction `1/2`.
 
 ## Registry contexts
 
@@ -545,6 +623,11 @@ A pattern is `*`, an exact name, or a prefix followed by `*`. `duration-*` match
 definition `duration-*` and the exact names that start with `duration-`, such as
 `duration-initial` and a plugin's `duration-300`. It does not match `-duration-*`,
 because a pattern for negative names starts with `-`.
+
+An exact name also removes that name from the earlier wildcard definitions that match it.
+After `@stillwind-undef-utility shadow-lg;`, `shadow-*` accepts neither `shadow-lg` nor
+`shadow-lg/50`, and it still accepts `shadow-md`. A name with a modifier, such as
+`w-1\/2`, removes only the candidate with that modifier.
 
 Compilation does not request a candidate of a dynamic family from the host when a
 `default` undefinition matches its name.
@@ -805,8 +888,9 @@ another namespace with a scale in the same way. Tailwind multiplies every plain 
 
 `scale(px: 1px)` also declares fixed captures. Both `--value(--spacing())` and
 `--value(--spacing-*)` try named tokens before fixed captures and numeric multiples.
-Fixed captures require an active scale token and participate in completion and
-canonical replacements. A later namespace declaration replaces its types and scale.
+Fixed captures do not require an active scale token, so `p-px` resolves after
+`--spacing: initial`, as in Tailwind. They participate in completion and canonical
+replacements. A later namespace declaration replaces its types and scale.
 `@stillwind-theme-exclude --font-* --font-weight-*;` excludes a narrower namespace
 from the wider namespace's `--value()` patterns.
 
@@ -895,6 +979,12 @@ removes `source(none)` when candidates are supplied explicitly, and resolves onl
 recorded resource placeholders against the fixture's virtual base.
 Inside support conditions, equal-valued `background` and `background-image`
 tests are equivalent for this comparison; ordinary declarations have no such exception.
+
+The parity check compares the cases that define utilities in both `utilityOrder` modes,
+and the other cases in the default mode. It fails for every other difference. `intended-differences.ts` lists the
+fixture candidates for which Stillwind generates different CSS by design, with the reason
+and the expected Stillwind CSS. The check also fails when such an output changes or
+becomes equal to Tailwind's.
 
 The comparison retains layer bodies and conditions, property registrations,
 fallbacks, importance, selectors, keyframe contents, and interfering declaration

@@ -8,6 +8,10 @@
   animation: none;
 }
 
+@stillwind-utility animate {
+  animation: --value(--animate);
+}
+
 /* prettier-ignore */
 @stillwind-utility animate-* {
   animation: --value(--animate-*, [animation]);
@@ -123,6 +127,11 @@
 }
 
 @stillwind-arbitrary-property --tw-ease;
+
+@stillwind-utility ease {
+  --tw-ease: --value(--ease);
+  transition-timing-function: --value(--ease);
+}
 
 @stillwind-utility ease-initial {
   --tw-ease: initial;

@@ -159,11 +159,19 @@
 @stillwind-arbitrary-property text-indent;
 
 @stillwind-utility indent-* {
-  text-indent: --value(--spacing-*, --spacing(), --fraction(), [length-percentage]);
+  text-indent: --value(
+    --text-indent-*,
+    --spacing-*,
+    --spacing(),
+    --fraction(),
+    [length-percentage]
+  );
 }
 
 @stillwind-utility -indent-* {
-  text-indent: calc(--value(--spacing-*, --spacing(), --fraction(), [length-percentage]) * -1);
+  text-indent: calc(
+    --value(--text-indent-*, --spacing-*, --spacing(), --fraction(), [length-percentage]) * -1
+  );
 }
 
 /* MARK: `vertical-align` */
@@ -227,6 +235,16 @@ Tailwind.
   font-family: --value(--font-*);
 }
 
+@stillwind-utility font-* {
+  font-family: --value(--font-*);
+  font-feature-settings: --stillwind-theme-suffix(--font-*, --font-feature-settings);
+}
+
+@stillwind-utility font-* {
+  font-family: --value(--font-*);
+  font-variation-settings: --stillwind-theme-suffix(--font-*, --font-variation-settings);
+}
+
 @stillwind-arbitrary-property font-feature-settings;
 
 @stillwind-utility font-features-* {
@@ -241,13 +259,13 @@ color branch before the font-size branches so `text-(--x)` sets the color, as in
 Tailwind.
 */
 @stillwind-utility text-* (exclusive) {
-  color: --value(--color-*, current, inherit, transparent);
+  color: --value(--text-color-*, --color-*, current, inherit, transparent);
 }
 
 @stillwind-utility text-* (exclusive) {
   color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--text-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -266,6 +284,16 @@ Tailwind.
 @stillwind-utility text-* (exclusive) {
   font-size: --value(--text-*);
   line-height: var(--tw-leading, --stillwind-theme-suffix(--text-*, --line-height));
+}
+
+@stillwind-utility text-* (exclusive) {
+  font-size: --value(--text-*);
+  letter-spacing: var(--tw-tracking, --stillwind-theme-suffix(--text-*, --letter-spacing));
+}
+
+@stillwind-utility text-* (exclusive) {
+  font-size: --value(--text-*);
+  font-weight: var(--tw-font-weight, --stillwind-theme-suffix(--text-*, --font-weight));
 }
 
 @stillwind-utility text-* (exclusive) {
@@ -457,15 +485,15 @@ Tailwind.
 
 @stillwind-utility placeholder-* (tw-sort: placeholder-color) {
   &::placeholder {
-    color: --value(--color-*, current, inherit, transparent, [color]);
+    color: --value(--placeholder-color-*, --color-*, current, inherit, transparent, [color]);
   }
 }
 
 @stillwind-utility placeholder-* (tw-sort: placeholder-color) {
   &::placeholder {
     color: --compat-color(
-      --value(--color-*, current, inherit, transparent, [color]),
-      --alpha(--modifier())
+      --value(--placeholder-color-*, --color-*, current, inherit, transparent, [color]),
+      --alpha(--modifier(--opacity-*))
     );
   }
 }
@@ -635,17 +663,28 @@ Tailwind.
 }
 
 @stillwind-utility decoration-* (exclusive) {
+  text-decoration-thickness: --value(--text-decoration-thickness-*);
+}
+
+@stillwind-utility decoration-* (exclusive) {
   text-decoration-thickness: calc(--value(integer) * 1px);
 }
 
 @stillwind-utility decoration-* (exclusive) {
-  text-decoration-color: --value(--color-*, current, inherit, transparent, [color]);
+  text-decoration-color: --value(
+    --text-decoration-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility decoration-* (exclusive) {
   text-decoration-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--text-decoration-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 

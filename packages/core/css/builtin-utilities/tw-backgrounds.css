@@ -4,14 +4,21 @@
 
 @stillwind-arbitrary-property background-color;
 
-@stillwind-utility bg-* {
-  background-color: --value(--color-*, current, inherit, transparent, [color]);
+@stillwind-utility bg-* (exclusive) {
+  background-color: --value(
+    --background-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
-@stillwind-utility bg-* {
+@stillwind-utility bg-* (exclusive) {
   background-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -24,8 +31,8 @@
   background-image: none;
 }
 
-@stillwind-utility bg-* {
-  background-image: --value([image], [url]);
+@stillwind-utility bg-* (exclusive) {
+  background-image: --value(--background-image-*, [image], [url]);
 }
 
 /* MARK: `background-image` with gradients */
@@ -295,8 +302,8 @@ their stops. Without color stop utilities, the value is the complete argument li
 
 @stillwind-arbitrary-property --tw-gradient-via;
 
-@stillwind-utility via-* (tw-sort: --tw-gradient-via) {
-  --tw-gradient-via: --value(--color-*, current, inherit, transparent);
+@stillwind-utility via-* (exclusive, tw-sort: --tw-gradient-via) {
+  --tw-gradient-via: --value(--background-color-*, --color-*, current, inherit, transparent);
   --tw-gradient-via-stops:
     var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position),
     var(--tw-gradient-via) var(--tw-gradient-via-position),
@@ -304,10 +311,10 @@ their stops. Without color stop utilities, the value is the complete argument li
   --tw-gradient-stops: var(--tw-gradient-via-stops);
 }
 
-@stillwind-utility via-* (tw-sort: --tw-gradient-via) {
+@stillwind-utility via-* (exclusive, tw-sort: --tw-gradient-via) {
   --tw-gradient-via: --compat-color(
-    --value(--color-*, current, inherit, transparent),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent),
+    --alpha(--modifier(--opacity-*))
   );
   --tw-gradient-via-stops:
     var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position),
@@ -318,15 +325,21 @@ their stops. Without color stop utilities, the value is the complete argument li
 
 @stillwind-arbitrary-property --tw-gradient-via-position;
 
-@stillwind-utility via-* {
-  --tw-gradient-via-position: --value(--spacing-*, --spacing(), percentage, [length-percentage]);
+@stillwind-utility via-* (exclusive) {
+  --tw-gradient-via-position: --value(
+    --gradient-color-stop-positions-*,
+    --spacing-*,
+    --spacing(),
+    percentage,
+    [length-percentage]
+  );
 }
 
 @stillwind-arbitrary-property --tw-gradient-stops;
 @stillwind-arbitrary-property --tw-gradient-from;
 
-@stillwind-utility from-* (tw-sort: --tw-gradient-from) {
-  --tw-gradient-from: --value(--color-*, current, inherit, transparent);
+@stillwind-utility from-* (exclusive, tw-sort: --tw-gradient-from) {
+  --tw-gradient-from: --value(--background-color-*, --color-*, current, inherit, transparent);
   --tw-gradient-stops: var(
     --tw-gradient-via-stops,
     var(--tw-gradient-position),
@@ -335,10 +348,10 @@ their stops. Without color stop utilities, the value is the complete argument li
   );
 }
 
-@stillwind-utility from-* (tw-sort: --tw-gradient-from) {
+@stillwind-utility from-* (exclusive, tw-sort: --tw-gradient-from) {
   --tw-gradient-from: --compat-color(
-    --value(--color-*, current, inherit, transparent),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent),
+    --alpha(--modifier(--opacity-*))
   );
   --tw-gradient-stops: var(
     --tw-gradient-via-stops,
@@ -350,14 +363,20 @@ their stops. Without color stop utilities, the value is the complete argument li
 
 @stillwind-arbitrary-property --tw-gradient-from-position;
 
-@stillwind-utility from-* {
-  --tw-gradient-from-position: --value(--spacing-*, --spacing(), percentage, [length-percentage]);
+@stillwind-utility from-* (exclusive) {
+  --tw-gradient-from-position: --value(
+    --gradient-color-stop-positions-*,
+    --spacing-*,
+    --spacing(),
+    percentage,
+    [length-percentage]
+  );
 }
 
 @stillwind-arbitrary-property --tw-gradient-to;
 
-@stillwind-utility to-* (tw-sort: --tw-gradient-to) {
-  --tw-gradient-to: --value(--color-*, current, inherit, transparent);
+@stillwind-utility to-* (exclusive, tw-sort: --tw-gradient-to) {
+  --tw-gradient-to: --value(--background-color-*, --color-*, current, inherit, transparent);
   --tw-gradient-stops: var(
     --tw-gradient-via-stops,
     var(--tw-gradient-position),
@@ -366,10 +385,10 @@ their stops. Without color stop utilities, the value is the complete argument li
   );
 }
 
-@stillwind-utility to-* (tw-sort: --tw-gradient-to) {
+@stillwind-utility to-* (exclusive, tw-sort: --tw-gradient-to) {
   --tw-gradient-to: --compat-color(
-    --value(--color-*, current, inherit, transparent),
-    --alpha(--modifier())
+    --value(--background-color-*, --color-*, current, inherit, transparent),
+    --alpha(--modifier(--opacity-*))
   );
   --tw-gradient-stops: var(
     --tw-gradient-via-stops,
@@ -381,8 +400,14 @@ their stops. Without color stop utilities, the value is the complete argument li
 
 @stillwind-arbitrary-property --tw-gradient-to-position;
 
-@stillwind-utility to-* {
-  --tw-gradient-to-position: --value(--spacing-*, --spacing(), percentage, [length-percentage]);
+@stillwind-utility to-* (exclusive) {
+  --tw-gradient-to-position: --value(
+    --gradient-color-stop-positions-*,
+    --spacing-*,
+    --spacing(),
+    percentage,
+    [length-percentage]
+  );
 }
 
 /* MARK: `background-size` */
@@ -405,7 +430,7 @@ their stops. Without color stop utilities, the value is the complete argument li
   background-size: --value([bg-size]);
 }
 
-@stillwind-utility bg-* {
+@stillwind-utility bg-* (exclusive) {
   background-size: --value([bg-size], [length]);
 }
 
@@ -489,7 +514,7 @@ their stops. Without color stop utilities, the value is the complete argument li
   background-position: right top;
 }
 
-@stillwind-utility bg-* {
+@stillwind-utility bg-* (exclusive) {
   background-position: --value([percentage], [position]);
 }
 

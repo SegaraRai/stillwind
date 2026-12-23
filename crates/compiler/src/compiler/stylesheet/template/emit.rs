@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use cssparser::{Parser, Token};
-use lean_string::{LeanString, ToLeanString};
+use lean_string::{LeanString, ToLeanStr, ToLeanString};
 
 use stillwind_css::{CssBanner, CssOutputNode, CssOutputTemplate};
 use stillwind_design_system::{CssSourceGraph, ThemeIndex};
@@ -159,6 +159,7 @@ impl Context<'_> {
     /// Returns malformed authored registration requests, unresolved theme references,
     /// or conditional-lowering errors. Counters may already have advanced on failure;
     /// no partial mapped output is returned.
+    #[allow(clippy::too_many_lines)] // One match keeps each template node with its emission.
     fn nodes_in_context(
         &mut self,
         nodes: &[CssOutputNode],
@@ -219,6 +220,9 @@ impl Context<'_> {
                         (header.clone()).into()
                     };
                     let body = self.nodes(children)?;
+                    let Some(header) = lower_group_header(header, self.theme)? else {
+                        continue;
+                    };
                     if !self.document && body.css.trim().is_empty() && is_layer(&header) {
                         output.text(&header, resolve_origin(self.sources, *origin));
                         output.text(";", None);
@@ -271,6 +275,30 @@ impl Context<'_> {
         }
         Ok(output)
     }
+}
+
+/// Replaces the build-time functions in the condition of an at-rule header, as
+/// [`ThemeIndex::lower_css_functions`] does. Returns `None` when a function has no value,
+/// so the caller omits the rule.
+///
+/// # Errors
+///
+/// Returns a malformed theme reference with its byte offset in `header`.
+fn lower_group_header(
+    header: LeanString,
+    theme: &ThemeIndex,
+) -> Result<Option<LeanString>, CompileDiagnostic> {
+    let statement = format_args!("{header};").to_lean_string();
+    let lowered = theme.lower_css_functions(&statement).map_err(|error| {
+        CompileDiagnostic::InvalidThemeReference {
+            offset: error.offset(),
+            detail: error.to_lean_str(),
+        }
+    })?;
+    Ok(match lowered {
+        None => Some(header),
+        Some(lowered) => lowered.strip_suffix(';').map(LeanString::from),
+    })
 }
 
 /// Looks up a span's retained source buffer without changing its byte range.

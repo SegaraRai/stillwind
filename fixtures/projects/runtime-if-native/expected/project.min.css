@@ -34,7 +34,7 @@
 }
 .authored {
   display: grid;
-  @supports (x: revert-rule) and (--t0yb4:) {
+  @supports (x: revert-rule) and (--w1yws:) {
     & {
       display: if(style(--enabled): flex;else: revert-rule);
     }
@@ -43,7 +43,7 @@
 }
 .negated {
   display: grid;
-  @supports (x: revert-rule) and (--d9qip:) {
+  @supports (x: revert-rule) and (--9tnnx:) {
     & {
       display: if(style(--enabled): revert-rule;else: flex);
     }
@@ -51,7 +51,7 @@
 }
 .compared {
   display: grid;
-  @supports (x: revert-rule) and (--w1yws:) {
+  @supports (x: revert-rule) and (--1tv7u:) {
     & {
       display: if(style(--mode: compact): flex;else: revert-rule);
     }

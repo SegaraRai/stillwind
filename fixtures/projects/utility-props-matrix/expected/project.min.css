@@ -256,7 +256,15 @@
     background-color: var(--color-muted);
   }
 }
-@layer properties;
+@layer properties {
+  @supports (((-webkit-hyphens: none)) and (not (margin-trim: block))) or
+    ((-moz-orient: inline) and (not (color: rgb(from red r g b)))) {
+    :root,
+    :host {
+      --authored-progress: 1;
+    }
+  }
+}
 @property --authored-progress {
   syntax: "<number>";
   inherits: true;

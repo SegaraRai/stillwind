@@ -1,10 +1,12 @@
 /*! stillwind | MIT License | https://stillwind.dev */
 /*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
 /*
-The property-initials slot inserts declarations for selected builtin registrations.
-Each element and the listed pseudo-elements receive their own fallback values in the
-queried compatibility environments; a root-only reset would allow inherited state to
-reach descendants. Keep this declaration slot inside the selector rule.
+The property-initials slots insert declarations for selected builtin registrations and
+for the project's own `@property` rules. In the queried compatibility environments, the
+document root or a shadow host receives the initial values of inherited properties. Each
+element and the listed pseudo-elements receive their own values of the other properties;
+a root-only reset would allow inherited state to reach descendants. Keep these
+declaration slots inside the selector rules.
 */
 
 @layer properties {

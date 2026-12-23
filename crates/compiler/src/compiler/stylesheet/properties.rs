@@ -17,7 +17,7 @@
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
-use lean_string::{LeanStr, LeanString, ToLeanString};
+use lean_string::{LeanStr, LeanString, ToLeanStr, ToLeanString};
 
 use stillwind_css::{CustomPropertyUsage, PropertyInheritance};
 use stillwind_design_system::{ThemeIndex, stillwind_property_definitions};
@@ -36,6 +36,10 @@ pub(super) struct PropertyOutput {
     /// Fallback declarations of `@stillwind-property` registrations in the same
     /// selected order, without a selector.
     pub(super) initials: Vec<PropertyInitial>,
+    /// Fallback declarations of the project's `@property` rules in source order. A
+    /// template without a slot for them omits them instead of failing, because the rules
+    /// themselves do not depend on a slot.
+    pub(super) authored_initials: Vec<PropertyInitial>,
 }
 
 impl PropertyOutput {
@@ -47,18 +51,38 @@ impl PropertyOutput {
         text
     }
 
-    /// Concatenates the fallback declarations that `inheritance` selects, in registry
-    /// order.
+    /// Concatenates the fallback declarations that `inheritance` selects: those of the
+    /// registry in registry order, and then those of the project.
     pub(super) fn initials(&self, inheritance: PropertyInheritance) -> LeanString {
         self.initials
             .iter()
+            .chain(&self.authored_initials)
             .filter(|initial| inheritance.includes(initial.inherits))
             .map(|initial| initial.declaration.as_str())
             .collect()
     }
 }
 
-/// The fallback declaration of one selected `@stillwind-property` registration.
+/// Returns the fallback declarations of the `@property` rules in the authored CSS of
+/// `theme`.
+pub(super) fn authored_property_initials(theme: &ThemeIndex) -> Vec<PropertyInitial> {
+    theme
+        .document_properties()
+        .iter()
+        .map(|property| PropertyInitial {
+            declaration: format_args!(
+                "{}:{};",
+                property.name,
+                property.initial_value.as_deref().unwrap_or("initial")
+            )
+            .to_lean_str(),
+            inherits: property.inherits,
+        })
+        .collect()
+}
+
+/// The fallback declaration of one selected `@stillwind-property` registration or of one
+/// authored `@property` rule.
 pub(super) struct PropertyInitial {
     /// `name:value;`, where the value is the registered initial value or `initial`.
     pub(super) declaration: LeanStr,
@@ -197,5 +221,6 @@ pub(super) fn render_used_properties(
         registrations: (output).into(),
         location_registration,
         initials: stillwind_initials,
+        authored_initials: Vec::new(),
     }
 }

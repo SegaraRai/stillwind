@@ -10,13 +10,13 @@
 
 @stillwind-utility fill-* {
   fill: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--fill-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
 @stillwind-utility fill-* {
-  fill: --value(--color-*, current, inherit, transparent);
+  fill: --value(--fill-*, --color-*, current, inherit, transparent);
 }
 
 /* MARK: `stroke` */
@@ -27,10 +27,10 @@
   stroke: none;
 }
 
-@stillwind-utility stroke-* {
+@stillwind-utility stroke-* (exclusive) {
   stroke: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--stroke-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
@@ -39,12 +39,12 @@ An untyped variable selects the earliest registered branch that accepts it. Keep
 color branch before the stroke-width branch so `stroke-(--x)` sets the stroke, as in
 Tailwind.
 */
-@stillwind-utility stroke-* {
-  stroke: --value(--color-*, current, inherit, transparent, [color]);
+@stillwind-utility stroke-* (exclusive) {
+  stroke: --value(--stroke-*, --color-*, current, inherit, transparent, [color]);
 }
 
 @stillwind-arbitrary-property stroke-width;
 
-@stillwind-utility stroke-* {
-  stroke-width: --value(integer, [length-percentage]);
+@stillwind-utility stroke-* (exclusive) {
+  stroke-width: --value(--stroke-width-*, integer, [length-percentage]);
 }

@@ -9,11 +9,11 @@
 }
 
 @stillwind-utility m-* {
-  margin: --value(--spacing-*, --spacing(), [length-percentage]);
+  margin: --value(--margin-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility -m-* {
-  margin: calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1);
+  margin: calc(--value(--margin-*, --spacing-*, --spacing(), [length-percentage]) * -1);
 }
 
 @stillwind-utility space-x-0 (tw-sort: row-gap) {
@@ -36,10 +36,11 @@
   :where(& > :not(:last-child)) {
     --tw-space-x-reverse: 0;
     margin-inline-start: calc(
-      --value(--spacing-*, --spacing(), [length-percentage]) * var(--tw-space-x-reverse)
+      --value(--space-*, --spacing-*, --spacing(), [length-percentage]) * var(--tw-space-x-reverse)
     );
     margin-inline-end: calc(
-      --value(--spacing-*, --spacing(), [length-percentage]) * calc(1 - var(--tw-space-x-reverse))
+      --value(--space-*, --spacing-*, --spacing(), [length-percentage]) *
+        calc(1 - var(--tw-space-x-reverse))
     );
   }
 }
@@ -56,10 +57,11 @@
   :where(& > :not(:last-child)) {
     --tw-space-x-reverse: 0;
     margin-inline-start: calc(
-      calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1) * var(--tw-space-x-reverse)
+      calc(--value(--space-*, --spacing-*, --spacing(), [length-percentage]) * -1) *
+        var(--tw-space-x-reverse)
     );
     margin-inline-end: calc(
-      calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1) *
+      calc(--value(--space-*, --spacing-*, --spacing(), [length-percentage]) * -1) *
         calc(1 - var(--tw-space-x-reverse))
     );
   }
@@ -72,11 +74,11 @@
 }
 
 @stillwind-utility mx-* {
-  margin-inline: --value(--spacing-*, --spacing(), [length-percentage]);
+  margin-inline: --value(--margin-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility -mx-* {
-  margin-inline: calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1);
+  margin-inline: calc(--value(--margin-*, --spacing-*, --spacing(), [length-percentage]) * -1);
 }
 
 @stillwind-utility space-y-0 (tw-sort: column-gap) {
@@ -99,10 +101,11 @@
   :where(& > :not(:last-child)) {
     --tw-space-y-reverse: 0;
     margin-block-start: calc(
-      --value(--spacing-*, --spacing(), [length-percentage]) * var(--tw-space-y-reverse)
+      --value(--space-*, --spacing-*, --spacing(), [length-percentage]) * var(--tw-space-y-reverse)
     );
     margin-block-end: calc(
-      --value(--spacing-*, --spacing(), [length-percentage]) * calc(1 - var(--tw-space-y-reverse))
+      --value(--space-*, --spacing-*, --spacing(), [length-percentage]) *
+        calc(1 - var(--tw-space-y-reverse))
     );
   }
 }
@@ -119,10 +122,11 @@
   :where(& > :not(:last-child)) {
     --tw-space-y-reverse: 0;
     margin-block-start: calc(
-      calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1) * var(--tw-space-y-reverse)
+      calc(--value(--space-*, --spacing-*, --spacing(), [length-percentage]) * -1) *
+        var(--tw-space-y-reverse)
     );
     margin-block-end: calc(
-      calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1) *
+      calc(--value(--space-*, --spacing-*, --spacing(), [length-percentage]) * -1) *
         calc(1 - var(--tw-space-y-reverse))
     );
   }
@@ -135,11 +139,11 @@
 }
 
 @stillwind-utility my-* {
-  margin-block: --value(--spacing-*, --spacing(), [length-percentage]);
+  margin-block: --value(--margin-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility -my-* {
-  margin-block: calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1);
+  margin-block: calc(--value(--margin-*, --spacing-*, --spacing(), [length-percentage]) * -1);
 }
 
 @stillwind-arbitrary-property margin-inline-start;
@@ -149,11 +153,13 @@
 }
 
 @stillwind-utility ms-* {
-  margin-inline-start: --value(--spacing-*, --spacing(), [length-percentage]);
+  margin-inline-start: --value(--margin-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility -ms-* {
-  margin-inline-start: calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1);
+  margin-inline-start: calc(
+    --value(--margin-*, --spacing-*, --spacing(), [length-percentage]) * -1
+  );
 }
 
 @stillwind-arbitrary-property margin-inline-end;
@@ -163,11 +169,11 @@
 }
 
 @stillwind-utility me-* {
-  margin-inline-end: --value(--spacing-*, --spacing(), [length-percentage]);
+  margin-inline-end: --value(--margin-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility -me-* {
-  margin-inline-end: calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1);
+  margin-inline-end: calc(--value(--margin-*, --spacing-*, --spacing(), [length-percentage]) * -1);
 }
 
 @stillwind-arbitrary-property margin-block-start;
@@ -177,11 +183,11 @@
 }
 
 @stillwind-utility mbs-* {
-  margin-block-start: --value(--spacing-*, --spacing(), [length-percentage]);
+  margin-block-start: --value(--margin-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility -mbs-* {
-  margin-block-start: calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1);
+  margin-block-start: calc(--value(--margin-*, --spacing-*, --spacing(), [length-percentage]) * -1);
 }
 
 @stillwind-arbitrary-property margin-block-end;
@@ -191,11 +197,11 @@
 }
 
 @stillwind-utility mbe-* {
-  margin-block-end: --value(--spacing-*, --spacing(), [length-percentage]);
+  margin-block-end: --value(--margin-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility -mbe-* {
-  margin-block-end: calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1);
+  margin-block-end: calc(--value(--margin-*, --spacing-*, --spacing(), [length-percentage]) * -1);
 }
 
 @stillwind-arbitrary-property margin-top;
@@ -205,11 +211,11 @@
 }
 
 @stillwind-utility mt-* {
-  margin-top: --value(--spacing-*, --spacing(), [length-percentage]);
+  margin-top: --value(--margin-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility -mt-* {
-  margin-top: calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1);
+  margin-top: calc(--value(--margin-*, --spacing-*, --spacing(), [length-percentage]) * -1);
 }
 
 @stillwind-arbitrary-property margin-right;
@@ -219,11 +225,11 @@
 }
 
 @stillwind-utility mr-* {
-  margin-right: --value(--spacing-*, --spacing(), [length-percentage]);
+  margin-right: --value(--margin-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility -mr-* {
-  margin-right: calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1);
+  margin-right: calc(--value(--margin-*, --spacing-*, --spacing(), [length-percentage]) * -1);
 }
 
 @stillwind-arbitrary-property margin-bottom;
@@ -233,11 +239,11 @@
 }
 
 @stillwind-utility mb-* {
-  margin-bottom: --value(--spacing-*, --spacing(), [length-percentage]);
+  margin-bottom: --value(--margin-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility -mb-* {
-  margin-bottom: calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1);
+  margin-bottom: calc(--value(--margin-*, --spacing-*, --spacing(), [length-percentage]) * -1);
 }
 
 @stillwind-arbitrary-property margin-left;
@@ -247,11 +253,11 @@
 }
 
 @stillwind-utility ml-* {
-  margin-left: --value(--spacing-*, --spacing(), [length-percentage]);
+  margin-left: --value(--margin-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility -ml-* {
-  margin-left: calc(--value(--spacing-*, --spacing(), [length-percentage]) * -1);
+  margin-left: calc(--value(--margin-*, --spacing-*, --spacing(), [length-percentage]) * -1);
 }
 
 @stillwind-utility aspect-auto {
@@ -336,8 +342,8 @@
 }
 
 @stillwind-utility size-* (tw-sort: size) {
-  width: --value(--spacing-*, --spacing(), [length-percentage]);
-  height: --value(--spacing-*, --spacing(), [length-percentage]);
+  width: --value(--size-*, --spacing-*, --spacing(), [length-percentage]);
+  height: --value(--size-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility size-* (tw-sort: size) {
@@ -353,6 +359,7 @@
 
 @stillwind-utility h-* {
   height: --value(
+    --height-*,
     --spacing-*,
     --spacing(),
     --container-*,
@@ -364,7 +371,7 @@
 }
 
 @stillwind-utility h-* {
-  height: --value(--spacing-*, --spacing(), [length-percentage]);
+  height: --value(--height-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility max-h-none {
@@ -373,6 +380,8 @@
 
 @stillwind-utility max-h-* {
   max-height: --value(
+    --max-height-*,
+    --height-*,
     --spacing-*,
     --spacing(),
     --container-*,
@@ -383,11 +392,13 @@
 }
 
 @stillwind-utility max-h-* {
-  max-height: --value(--spacing-*, --spacing(), [length-percentage]);
+  max-height: --value(--max-height-*, --height-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-utility min-h-* {
   min-height: --value(
+    --min-height-*,
+    --height-*,
     --spacing-*,
     --spacing(),
     --container-*,
@@ -399,7 +410,7 @@
 }
 
 @stillwind-utility min-h-* {
-  min-height: --value(--spacing-*, --spacing(), [length-percentage]);
+  min-height: --value(--min-height-*, --height-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 /* MARK: `width`, `max-width`, and `min-width` */
@@ -410,6 +421,7 @@
 
 @stillwind-utility w-* {
   width: --value(
+    --width-*,
     --spacing-*,
     --spacing(),
     --container-*,
@@ -421,11 +433,15 @@
 }
 
 @stillwind-utility w-* {
-  width: --value(--spacing-*, --spacing(), [length-percentage]);
+  width: --value(--width-*, --spacing-*, --spacing(), --container-*, [length-percentage]);
 }
 
 @stillwind-utility max-w-none {
   max-width: none;
+}
+
+@stillwind-utility max-w-screen-* {
+  max-width: --value(--breakpoint-*);
 }
 
 @stillwind-utility max-w-* {
@@ -441,11 +457,12 @@
 }
 
 @stillwind-utility max-w-* {
-  max-width: --value(--spacing-*, --spacing(), [length-percentage]);
+  max-width: --value(--max-width-*, --spacing-*, --spacing(), --container-*, [length-percentage]);
 }
 
 @stillwind-utility min-w-* {
   min-width: --value(
+    --min-width-*,
     --spacing-*,
     --spacing(),
     --container-*,
@@ -457,7 +474,7 @@
 }
 
 @stillwind-utility min-w-* {
-  min-width: --value(--spacing-*, --spacing(), [length-percentage]);
+  min-width: --value(--min-width-*, --spacing-*, --spacing(), --container-*, [length-percentage]);
 }
 
 /* MARK: `padding` */
@@ -465,67 +482,67 @@
 @stillwind-arbitrary-property padding;
 
 @stillwind-utility p-* {
-  padding: --value(--spacing-*, --spacing(), [length-percentage]);
+  padding: --value(--padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property padding-inline;
 
 @stillwind-utility px-* {
-  padding-inline: --value(--spacing-*, --spacing(), [length-percentage]);
+  padding-inline: --value(--padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property padding-block;
 
 @stillwind-utility py-* {
-  padding-block: --value(--spacing-*, --spacing(), [length-percentage]);
+  padding-block: --value(--padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property padding-inline-start;
 
 @stillwind-utility ps-* {
-  padding-inline-start: --value(--spacing-*, --spacing(), [length-percentage]);
+  padding-inline-start: --value(--padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property padding-inline-end;
 
 @stillwind-utility pe-* {
-  padding-inline-end: --value(--spacing-*, --spacing(), [length-percentage]);
+  padding-inline-end: --value(--padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property padding-block-start;
 
 @stillwind-utility pbs-* {
-  padding-block-start: --value(--spacing-*, --spacing(), [length-percentage]);
+  padding-block-start: --value(--padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property padding-block-end;
 
 @stillwind-utility pbe-* {
-  padding-block-end: --value(--spacing-*, --spacing(), [length-percentage]);
+  padding-block-end: --value(--padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property padding-top;
 
 @stillwind-utility pt-* {
-  padding-top: --value(--spacing-*, --spacing(), [length-percentage]);
+  padding-top: --value(--padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property padding-right;
 
 @stillwind-utility pr-* {
-  padding-right: --value(--spacing-*, --spacing(), [length-percentage]);
+  padding-right: --value(--padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property padding-bottom;
 
 @stillwind-utility pb-* {
-  padding-bottom: --value(--spacing-*, --spacing(), [length-percentage]);
+  padding-bottom: --value(--padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 @stillwind-arbitrary-property padding-left;
 
 @stillwind-utility pl-* {
-  padding-left: --value(--spacing-*, --spacing(), [length-percentage]);
+  padding-left: --value(--padding-*, --spacing-*, --spacing(), [length-percentage]);
 }
 
 /* MARK: `block-size` and `inline-size` */

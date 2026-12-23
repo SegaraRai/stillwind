@@ -303,7 +303,7 @@
 
 @stillwind-utility border {
   border-style: var(--tw-border-style);
-  border-width: 1px;
+  border-width: --theme(--default-border-width inline, 1px);
 }
 
 @stillwind-utility border-0 {
@@ -315,13 +315,18 @@
 
 @stillwind-utility border-* (exclusive) {
   border-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--border-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
 @stillwind-utility border-* (exclusive) {
-  border-color: --value(--color-*, current, inherit, transparent);
+  border-color: --value(--border-color-*, --color-*, current, inherit, transparent);
+}
+
+@stillwind-utility border-* (exclusive) {
+  border-style: var(--tw-border-style);
+  border-width: --value(--border-width-*, [line-width]);
 }
 
 @stillwind-utility border-* (exclusive) {
@@ -329,30 +334,30 @@
   border-width: calc(--value(integer) * 1px);
 }
 
-@stillwind-utility border-* (exclusive) {
-  border-style: var(--tw-border-style);
-  border-width: --value([line-width]);
-}
-
 @stillwind-arbitrary-property border-inline-width;
 @stillwind-arbitrary-property border-inline-style;
 
 @stillwind-utility border-x {
   border-inline-style: var(--tw-border-style);
-  border-inline-width: 1px;
+  border-inline-width: --theme(--default-border-width inline, 1px);
 }
 
 @stillwind-arbitrary-property border-inline-color;
 
 @stillwind-utility border-x-* (exclusive) {
-  border-inline-color: --value(--color-*, current, inherit, transparent, [color]);
+  border-inline-color: --value(--border-color-*, --color-*, current, inherit, transparent, [color]);
 }
 
 @stillwind-utility border-x-* (exclusive) {
   border-inline-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--border-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
+}
+
+@stillwind-utility border-x-* (exclusive) {
+  border-inline-style: var(--tw-border-style);
+  border-inline-width: --value(--border-width-*, [line-width]);
 }
 
 @stillwind-utility border-x-* (exclusive) {
@@ -360,30 +365,30 @@
   border-inline-width: calc(--value(integer) * 1px);
 }
 
-@stillwind-utility border-x-* (exclusive) {
-  border-inline-style: var(--tw-border-style);
-  border-inline-width: --value([line-width]);
-}
-
 @stillwind-arbitrary-property border-block-width;
 @stillwind-arbitrary-property border-block-style;
 
 @stillwind-utility border-y {
   border-block-style: var(--tw-border-style);
-  border-block-width: 1px;
+  border-block-width: --theme(--default-border-width inline, 1px);
 }
 
 @stillwind-arbitrary-property border-block-color;
 
 @stillwind-utility border-y-* (exclusive) {
-  border-block-color: --value(--color-*, current, inherit, transparent, [color]);
+  border-block-color: --value(--border-color-*, --color-*, current, inherit, transparent, [color]);
 }
 
 @stillwind-utility border-y-* (exclusive) {
   border-block-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--border-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
+}
+
+@stillwind-utility border-y-* (exclusive) {
+  border-block-style: var(--tw-border-style);
+  border-block-width: --value(--border-width-*, [line-width]);
 }
 
 @stillwind-utility border-y-* (exclusive) {
@@ -391,30 +396,37 @@
   border-block-width: calc(--value(integer) * 1px);
 }
 
-@stillwind-utility border-y-* (exclusive) {
-  border-block-style: var(--tw-border-style);
-  border-block-width: --value([line-width]);
-}
-
 @stillwind-arbitrary-property border-inline-start-width;
 @stillwind-arbitrary-property border-inline-start-style;
 
 @stillwind-utility border-s {
   border-inline-start-style: var(--tw-border-style);
-  border-inline-start-width: 1px;
+  border-inline-start-width: --theme(--default-border-width inline, 1px);
 }
 
 @stillwind-arbitrary-property border-inline-start-color;
 
 @stillwind-utility border-s-* (exclusive) {
-  border-inline-start-color: --value(--color-*, current, inherit, transparent, [color]);
+  border-inline-start-color: --value(
+    --border-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility border-s-* (exclusive) {
   border-inline-start-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--border-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
+}
+
+@stillwind-utility border-s-* (exclusive) {
+  border-inline-start-style: var(--tw-border-style);
+  border-inline-start-width: --value(--border-width-*, [line-width]);
 }
 
 @stillwind-utility border-s-* (exclusive) {
@@ -422,30 +434,37 @@
   border-inline-start-width: calc(--value(integer) * 1px);
 }
 
-@stillwind-utility border-s-* (exclusive) {
-  border-inline-start-style: var(--tw-border-style);
-  border-inline-start-width: --value([line-width]);
-}
-
 @stillwind-arbitrary-property border-inline-end-width;
 @stillwind-arbitrary-property border-inline-end-style;
 
 @stillwind-utility border-e {
   border-inline-end-style: var(--tw-border-style);
-  border-inline-end-width: 1px;
+  border-inline-end-width: --theme(--default-border-width inline, 1px);
 }
 
 @stillwind-arbitrary-property border-inline-end-color;
 
 @stillwind-utility border-e-* (exclusive) {
-  border-inline-end-color: --value(--color-*, current, inherit, transparent, [color]);
+  border-inline-end-color: --value(
+    --border-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility border-e-* (exclusive) {
   border-inline-end-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--border-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
+}
+
+@stillwind-utility border-e-* (exclusive) {
+  border-inline-end-style: var(--tw-border-style);
+  border-inline-end-width: --value(--border-width-*, [line-width]);
 }
 
 @stillwind-utility border-e-* (exclusive) {
@@ -453,30 +472,37 @@
   border-inline-end-width: calc(--value(integer) * 1px);
 }
 
-@stillwind-utility border-e-* (exclusive) {
-  border-inline-end-style: var(--tw-border-style);
-  border-inline-end-width: --value([line-width]);
-}
-
 @stillwind-arbitrary-property border-block-start-width;
 @stillwind-arbitrary-property border-block-start-style;
 
 @stillwind-utility border-bs {
   border-block-start-style: var(--tw-border-style);
-  border-block-start-width: 1px;
+  border-block-start-width: --theme(--default-border-width inline, 1px);
 }
 
 @stillwind-arbitrary-property border-block-start-color;
 
 @stillwind-utility border-bs-* (exclusive) {
-  border-block-start-color: --value(--color-*, current, inherit, transparent, [color]);
+  border-block-start-color: --value(
+    --border-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility border-bs-* (exclusive) {
   border-block-start-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--border-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
+}
+
+@stillwind-utility border-bs-* (exclusive) {
+  border-block-start-style: var(--tw-border-style);
+  border-block-start-width: --value(--border-width-*, [line-width]);
 }
 
 @stillwind-utility border-bs-* (exclusive) {
@@ -484,30 +510,37 @@
   border-block-start-width: calc(--value(integer) * 1px);
 }
 
-@stillwind-utility border-bs-* (exclusive) {
-  border-block-start-style: var(--tw-border-style);
-  border-block-start-width: --value([line-width]);
-}
-
 @stillwind-arbitrary-property border-block-end-width;
 @stillwind-arbitrary-property border-block-end-style;
 
 @stillwind-utility border-be {
   border-block-end-style: var(--tw-border-style);
-  border-block-end-width: 1px;
+  border-block-end-width: --theme(--default-border-width inline, 1px);
 }
 
 @stillwind-arbitrary-property border-block-end-color;
 
 @stillwind-utility border-be-* (exclusive) {
-  border-block-end-color: --value(--color-*, current, inherit, transparent, [color]);
+  border-block-end-color: --value(
+    --border-color-*,
+    --color-*,
+    current,
+    inherit,
+    transparent,
+    [color]
+  );
 }
 
 @stillwind-utility border-be-* (exclusive) {
   border-block-end-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--border-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
+}
+
+@stillwind-utility border-be-* (exclusive) {
+  border-block-end-style: var(--tw-border-style);
+  border-block-end-width: --value(--border-width-*, [line-width]);
 }
 
 @stillwind-utility border-be-* (exclusive) {
@@ -515,30 +548,30 @@
   border-block-end-width: calc(--value(integer) * 1px);
 }
 
-@stillwind-utility border-be-* (exclusive) {
-  border-block-end-style: var(--tw-border-style);
-  border-block-end-width: --value([line-width]);
-}
-
 @stillwind-arbitrary-property border-top-width;
 @stillwind-arbitrary-property border-top-style;
 
 @stillwind-utility border-t {
   border-top-style: var(--tw-border-style);
-  border-top-width: 1px;
+  border-top-width: --theme(--default-border-width inline, 1px);
 }
 
 @stillwind-arbitrary-property border-top-color;
 
 @stillwind-utility border-t-* (exclusive) {
-  border-top-color: --value(--color-*, current, inherit, transparent, [color]);
+  border-top-color: --value(--border-color-*, --color-*, current, inherit, transparent, [color]);
 }
 
 @stillwind-utility border-t-* (exclusive) {
   border-top-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--border-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
+}
+
+@stillwind-utility border-t-* (exclusive) {
+  border-top-style: var(--tw-border-style);
+  border-top-width: --value(--border-width-*, [line-width]);
 }
 
 @stillwind-utility border-t-* (exclusive) {
@@ -546,30 +579,30 @@
   border-top-width: calc(--value(integer) * 1px);
 }
 
-@stillwind-utility border-t-* (exclusive) {
-  border-top-style: var(--tw-border-style);
-  border-top-width: --value([line-width]);
-}
-
 @stillwind-arbitrary-property border-right-width;
 @stillwind-arbitrary-property border-right-style;
 
 @stillwind-utility border-r {
   border-right-style: var(--tw-border-style);
-  border-right-width: 1px;
+  border-right-width: --theme(--default-border-width inline, 1px);
 }
 
 @stillwind-arbitrary-property border-right-color;
 
 @stillwind-utility border-r-* (exclusive) {
-  border-right-color: --value(--color-*, current, inherit, transparent, [color]);
+  border-right-color: --value(--border-color-*, --color-*, current, inherit, transparent, [color]);
 }
 
 @stillwind-utility border-r-* (exclusive) {
   border-right-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--border-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
+}
+
+@stillwind-utility border-r-* (exclusive) {
+  border-right-style: var(--tw-border-style);
+  border-right-width: --value(--border-width-*, [line-width]);
 }
 
 @stillwind-utility border-r-* (exclusive) {
@@ -577,30 +610,30 @@
   border-right-width: calc(--value(integer) * 1px);
 }
 
-@stillwind-utility border-r-* (exclusive) {
-  border-right-style: var(--tw-border-style);
-  border-right-width: --value([line-width]);
-}
-
 @stillwind-arbitrary-property border-bottom-width;
 @stillwind-arbitrary-property border-bottom-style;
 
 @stillwind-utility border-b {
   border-bottom-style: var(--tw-border-style);
-  border-bottom-width: 1px;
+  border-bottom-width: --theme(--default-border-width inline, 1px);
 }
 
 @stillwind-arbitrary-property border-bottom-color;
 
 @stillwind-utility border-b-* (exclusive) {
-  border-bottom-color: --value(--color-*, current, inherit, transparent, [color]);
+  border-bottom-color: --value(--border-color-*, --color-*, current, inherit, transparent, [color]);
 }
 
 @stillwind-utility border-b-* (exclusive) {
   border-bottom-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--border-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
+}
+
+@stillwind-utility border-b-* (exclusive) {
+  border-bottom-style: var(--tw-border-style);
+  border-bottom-width: --value(--border-width-*, [line-width]);
 }
 
 @stillwind-utility border-b-* (exclusive) {
@@ -608,40 +641,35 @@
   border-bottom-width: calc(--value(integer) * 1px);
 }
 
-@stillwind-utility border-b-* (exclusive) {
-  border-bottom-style: var(--tw-border-style);
-  border-bottom-width: --value([line-width]);
-}
-
 @stillwind-arbitrary-property border-left-width;
 @stillwind-arbitrary-property border-left-style;
 
 @stillwind-utility border-l {
   border-left-style: var(--tw-border-style);
-  border-left-width: 1px;
+  border-left-width: --theme(--default-border-width inline, 1px);
 }
 
 @stillwind-arbitrary-property border-left-color;
 
 @stillwind-utility border-l-* (exclusive) {
-  border-left-color: --value(--color-*, current, inherit, transparent, [color]);
+  border-left-color: --value(--border-color-*, --color-*, current, inherit, transparent, [color]);
 }
 
 @stillwind-utility border-l-* (exclusive) {
   border-left-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--border-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
 @stillwind-utility border-l-* (exclusive) {
   border-left-style: var(--tw-border-style);
-  border-left-width: calc(--value(integer) * 1px);
+  border-left-width: --value(--border-width-*, [line-width]);
 }
 
 @stillwind-utility border-l-* (exclusive) {
   border-left-style: var(--tw-border-style);
-  border-left-width: --value([line-width]);
+  border-left-width: calc(--value(integer) * 1px);
 }
 
 @stillwind-utility border-dashed {
@@ -680,8 +708,12 @@
   :where(& > :not(:last-child)) {
     --tw-divide-x-reverse: 0;
     border-inline-style: var(--tw-border-style);
-    border-inline-start-width: calc(1px * var(--tw-divide-x-reverse));
-    border-inline-end-width: calc(1px * calc(1 - var(--tw-divide-x-reverse)));
+    border-inline-start-width: calc(
+      --theme(--default-border-width inline, 1px) * var(--tw-divide-x-reverse)
+    );
+    border-inline-end-width: calc(
+      --theme(--default-border-width inline, 1px) * calc(1 - var(--tw-divide-x-reverse))
+    );
   }
 }
 
@@ -738,8 +770,12 @@
     --tw-divide-y-reverse: 0;
     border-bottom-style: var(--tw-border-style);
     border-top-style: var(--tw-border-style);
-    border-top-width: calc(1px * var(--tw-divide-y-reverse));
-    border-bottom-width: calc(1px * calc(1 - var(--tw-divide-y-reverse)));
+    border-top-width: calc(
+      --theme(--default-border-width inline, 1px) * var(--tw-divide-y-reverse)
+    );
+    border-bottom-width: calc(
+      --theme(--default-border-width inline, 1px) * calc(1 - var(--tw-divide-y-reverse))
+    );
   }
 }
 
@@ -835,15 +871,22 @@
 
 @stillwind-utility divide-* (tw-sort: divide-color) {
   :where(& > :not(:last-child)) {
-    border-color: --value(--color-*, current, inherit, transparent);
+    border-color: --value(
+      --divide-color-*,
+      --border-color-*,
+      --color-*,
+      current,
+      inherit,
+      transparent
+    );
   }
 }
 
 @stillwind-utility divide-* (tw-sort: divide-color) {
   :where(& > :not(:last-child)) {
     border-color: --compat-color(
-      --value(--color-*, current, inherit, transparent),
-      --alpha(--modifier())
+      --value(--divide-color-*, --border-color-*, --color-*, current, inherit, transparent),
+      --alpha(--modifier(--opacity-*))
     );
   }
 }
@@ -854,7 +897,7 @@
 
 @stillwind-utility outline {
   outline-style: var(--tw-outline-style);
-  outline-width: 1px;
+  outline-width: --theme(--default-outline-width inline, 1px);
 }
 
 @stillwind-utility outline-0 {
@@ -866,13 +909,18 @@
 
 @stillwind-utility outline-* (exclusive) {
   outline-color: --compat-color(
-    --value(--color-*, current, inherit, transparent, [color]),
-    --alpha(--modifier())
+    --value(--outline-color-*, --color-*, current, inherit, transparent, [color]),
+    --alpha(--modifier(--opacity-*))
   );
 }
 
 @stillwind-utility outline-* (exclusive) {
-  outline-color: --value(--color-*, current, inherit, transparent);
+  outline-color: --value(--outline-color-*, --color-*, current, inherit, transparent);
+}
+
+@stillwind-utility outline-* (exclusive) {
+  outline-style: var(--tw-outline-style);
+  outline-width: --value(--outline-width-*, [line-width]);
 }
 
 @stillwind-utility outline-* (exclusive) {
@@ -911,11 +959,6 @@ An untyped variable selects the earliest registered branch that accepts it. Keep
 width branch after the outline color branches so `outline-(--x)` sets the color, as in
 Tailwind.
 */
-@stillwind-utility outline-* (exclusive) {
-  outline-style: var(--tw-outline-style);
-  outline-width: --value([line-width]);
-}
-
 @stillwind-utility outline-dashed {
   --tw-outline-style: dashed;
   outline-style: dashed;

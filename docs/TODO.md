@@ -19,9 +19,6 @@ production builds before updating these fixtures.
 
 The compatibility baseline is Tailwind CSS 4.3.5. These contracts still need work:
 
-- Built-in color utilities resolve numeric alpha modifiers without looking up
-  `--opacity-*` tokens. Define named opacity support and verify its precedence
-  against numeric modifiers, including inline theme values and canonicalization.
 - Arbitrary breakpoint variants such as `max-[64rem]:flex` and selector variants
   such as `[&_::before]:flex` remain unchanged instead of using the named or child
   variants that Tailwind suggests. Verify equivalent output before adding replacements.
