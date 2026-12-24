@@ -78,6 +78,45 @@ fn an_exact_definition_adds_to_the_functional_definitions_of_its_candidate() {
 }
 
 #[test]
+fn escaped_wildcards_read_and_reset_namespaces() {
+    let theme = project(
+        r"@theme { --tone-a: red; --color-brand: red; }
+@theme { --color-\*: initial; }
+@utility tone-* { color: --value(--tone-\*); }
+@utility any-* { top: --value([\*]); }",
+    );
+    assert_css_eq!(
+        resolve_utility("tone-a", &theme).unwrap().declaration,
+        "color: var(--tone-a);"
+    );
+    assert_css_eq!(
+        resolve_utility("any-[7]", &theme).unwrap().declaration,
+        "top: 7;"
+    );
+    assert!(resolve_utility("bg-brand", &theme).is_none());
+}
+
+#[test]
+fn functions_name_the_type_of_values_with_variables() {
+    let theme = project("");
+    for (candidate, property) in [
+        ("text-[clamp(1rem,var(--x),3rem)]", "font-size"),
+        ("text-[--spacing(2)]", "font-size"),
+        ("text-[rgb(var(--x))]", "color"),
+        ("text-[var(--x)]", "color"),
+        ("mask-[cover]", "mask-size"),
+        ("mask-[linear-gradient(var(--x),red)]", "mask-image"),
+        ("mask-(--x)", "mask-image"),
+    ] {
+        let declaration = resolve_utility(candidate, &theme).unwrap().declaration;
+        assert!(
+            declaration.starts_with(&format!("{property}:")),
+            "{candidate}: {declaration}"
+        );
+    }
+}
+
+#[test]
 fn a_default_value_keeps_the_position_of_its_definition() {
     let theme = project("@utility tabs-* { tab-size: --value(integer, --default(4)); }");
     let bare = resolve_utility("tabs", &theme).unwrap();
@@ -184,7 +223,7 @@ fn resolves_user_utilities_with_the_same_value_domains_as_built_ins() {
 @utility -rail-* { inline-size: calc(--value(--spacing()) * -1); }
 @utility offset-* { inset: --value-map(auto: auto, full: 100%); }
 @utility -offset-* { inset: calc(--value-map(full: 100%) * -1); }
-@utility mask-* { mask-size: --value([length]); }
+@utility stencil-* { mask-size: --value([length]); }
 @utility alpha-* { opacity: --modifier(); }",
     )
     .unwrap();
@@ -212,7 +251,7 @@ fn resolves_user_utilities_with_the_same_value_domains_as_built_ins() {
         "inset: -100%;"
     );
     assert_css_eq!(
-        resolve_utility("mask-[length:12px]", &theme)
+        resolve_utility("stencil-[length:12px]", &theme)
             .unwrap()
             .declaration,
         "mask-size: 12px;"

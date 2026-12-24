@@ -19,7 +19,7 @@ use lightningcss::values::color::{CssColor, SRGB};
 use stillwind_source::JoinText;
 
 use crate::functions::find_css_functions;
-use crate::lists::split_top_level;
+use crate::lists::{split_top_level, whitespace_separated_ranges};
 use crate::parser::{closer, consume_css_block, validate_css_syntax};
 
 /// Rewrites box-shadow colors with a custom-property override and CSS Color 5
@@ -39,8 +39,8 @@ pub fn shadow_with_color_fallback(
 /// additionally converted to Tailwind's relative-color fallback.
 ///
 /// Returns `None` when any shadow cannot be parsed or serialized. An omitted color
-/// uses the parser's default color; the whole list is rewritten or no result is
-/// returned.
+/// uses the parser's default color, and a final `var()` after the offsets is the color.
+/// The whole list is rewritten or no result is returned.
 #[must_use]
 pub fn shadow_with_color_override(
     value: &str,
@@ -65,15 +65,38 @@ fn rewrite_shadow_color(
     color_property: &str,
     alpha: Option<&str>,
 ) -> Option<LeanString> {
-    let shadow = BoxShadow::parse_string(value).ok()?;
-    if let Some((base, color)) = trailing_top_level_css_component(value)
-        && CssColor::parse_string(color).is_ok()
+    let trailing = trailing_top_level_css_component(value);
+    // The shadow parser rejects `var()`, so a color stands in for a final one.
+    let variable = trailing.filter(|(_, color)| is_variable(color));
+    let shadow = match variable {
+        Some((base, _)) => {
+            BoxShadow::parse_string(&format_args!("{base} red").to_lean_string()).ok()?
+        }
+        None => BoxShadow::parse_string(value).ok()?,
+    };
+    if let Some((base, color)) = trailing
+        && (variable.is_some() || CssColor::parse_string(color).is_ok())
     {
         let fallback = alpha.map_or_else(
             || color.to_lean_string(),
             |alpha| format_args!("oklab(from {color} l a b / {alpha})").to_lean_string(),
         );
         return Some(format_args!("{base} var({color_property}, {fallback})").to_lean_string());
+    }
+
+    let has_color = whitespace_separated_ranges(value)
+        .into_iter()
+        .any(|range| CssColor::parse_string(&value[range]).is_ok());
+    if !has_color {
+        // The shadow uses the browser's default color.
+        let fallback = alpha.map_or_else(
+            || "currentcolor".to_lean_string(),
+            |alpha| {
+                format_args!("color-mix(in oklab, currentcolor {alpha}, transparent)")
+                    .to_lean_string()
+            },
+        );
+        return Some(format_args!("{value} var({color_property}, {fallback})").to_lean_string());
     }
 
     // The fallback remains grammar-driven for shadows whose color is not written as the
@@ -104,6 +127,13 @@ fn rewrite_shadow_color(
         |alpha| format_args!("oklab(from {color} l a b / {alpha})").to_lean_string(),
     );
     Some(format_args!("{without_color} var({color_property}, {fallback})").to_lean_string())
+}
+
+/// Whether `value` is one `var()` function.
+fn is_variable(value: &str) -> bool {
+    find_css_functions(value, &["var"], 0)
+        .first()
+        .is_some_and(|function| function.start == 0 && function.end == Some(value.len()))
 }
 
 /// Converts a fully determined CSS color to sRGB components in the inclusive range

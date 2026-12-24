@@ -38,7 +38,7 @@ fn builtin_value_properties_enforce_units_once_under_the_receiving_property() {
         ("mask-t-from-[13px]", "mask-image"),
         ("mask-linear-from-[13px]", "mask-image"),
         ("mask-radial-from-[13px]", "mask-image"),
-        ("mask-radial-at-[13px_20px]", "mask-position"),
+        ("mask-radial-at-[13px_20px]", "mask-image"),
         ("[--tw-mask-radial-position:13px_20px]", "mask-image"),
         ("shadow-[0_0_13px_red]", "box-shadow"),
         ("shadow-test", "box-shadow"),

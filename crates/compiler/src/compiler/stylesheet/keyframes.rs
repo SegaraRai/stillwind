@@ -51,15 +51,9 @@ pub(in crate::compiler) fn extract_authored_keyframes(css: &str, names: &[LeanSt
         .collect()
 }
 
-/// Returns the `names` that a declaration of `animation` or `animation-name` in `css`
-/// contains, as Tailwind selects the keyframes of a theme.
-///
-/// A name in a `var()` fallback counts, so an animation that refers to an undeclared
-/// token selects its keyframes.
-pub(in crate::compiler) fn referenced_keyframes<'a>(
-    css: &str,
-    names: impl IntoIterator<Item = &'a str>,
-) -> Vec<LeanStr> {
+/// Whether `value`, an `animation` or `animation-name` value, contains the keyframes name
+/// `name` in any of its animations, also in the arguments of a function such as `var()`.
+pub(in crate::compiler) fn animation_names_keyframes(value: &str, name: &str) -> bool {
     fn contains_ident(parser: &mut Parser<'_>, name: &str) -> bool {
         let mut found = false;
         while let Ok(token) = parser.next() {
@@ -77,6 +71,18 @@ pub(in crate::compiler) fn referenced_keyframes<'a>(
         }
         found
     }
+    contains_ident(&mut Parser::new(value), name)
+}
+
+/// Returns the `names` that a declaration of `animation` or `animation-name` in `css`
+/// contains, as Tailwind selects the keyframes of a theme.
+///
+/// A name in a `var()` fallback counts, so an animation that refers to an undeclared
+/// token selects its keyframes.
+pub(in crate::compiler) fn referenced_keyframes<'a>(
+    css: &str,
+    names: impl IntoIterator<Item = &'a str>,
+) -> Vec<LeanStr> {
     fn collect<'a>(css: &'a str, nodes: &[CssNode], values: &mut Vec<&'a str>) {
         for node in nodes {
             if let CssNodeKind::Declaration { property, value } = &node.kind
@@ -104,7 +110,7 @@ pub(in crate::compiler) fn referenced_keyframes<'a>(
         .filter(|name| {
             values
                 .iter()
-                .any(|value| contains_ident(&mut Parser::new(value), name))
+                .any(|value| animation_names_keyframes(value, name))
         })
         .map(LeanStr::from)
         .collect()
@@ -113,6 +119,21 @@ pub(in crate::compiler) fn referenced_keyframes<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_stands_anywhere_in_each_animation_of_a_list() {
+        for (value, expected) in [
+            ("500ms both fade-in, 1s linear slide", true),
+            ("1s slide, var(--x, fade-in 1s)", true),
+            ("1s fade-in-up, 'fade-in'", false),
+        ] {
+            assert_eq!(
+                animation_names_keyframes(value, "fade-in"),
+                expected,
+                "{value}"
+            );
+        }
+    }
 
     #[test]
     fn animation_declarations_select_keyframes_by_name() {

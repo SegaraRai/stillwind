@@ -759,7 +759,10 @@
 }
 
 @stillwind-utility mask-linear-* {
-  mask-image: linear-gradient(--value([linear-gradient-arguments]));
+  mask-image: var(--tw-mask-linear), var(--tw-mask-radial), var(--tw-mask-conic);
+  mask-composite: intersect;
+  --tw-mask-linear: linear-gradient(var(--tw-mask-linear-stops, var(--tw-mask-linear-position)));
+  --tw-mask-linear-position: --value([linear-gradient-position], [linear-gradient-arguments]);
 }
 
 @stillwind-utility mask-linear-* {
@@ -910,7 +913,10 @@
 }
 
 @stillwind-utility mask-radial-* {
-  mask-image: radial-gradient(--value([radial-gradient-arguments]));
+  mask-image: var(--tw-mask-linear), var(--tw-mask-radial), var(--tw-mask-conic);
+  mask-composite: intersect;
+  --tw-mask-radial: radial-gradient(var(--tw-mask-radial-stops, var(--tw-mask-radial-size)));
+  --tw-mask-radial-size: --value([*]);
 }
 
 @stillwind-arbitrary-property --tw-mask-radial-from-position;
@@ -1023,7 +1029,10 @@
 }
 
 @stillwind-utility mask-conic-* {
-  mask-image: conic-gradient(--value([conic-gradient-arguments]));
+  mask-image: var(--tw-mask-linear), var(--tw-mask-radial), var(--tw-mask-conic);
+  mask-composite: intersect;
+  --tw-mask-conic: conic-gradient(var(--tw-mask-conic-stops, var(--tw-mask-conic-position)));
+  --tw-mask-conic-position: --value([angle], [conic-gradient-position], [conic-gradient-arguments]);
 }
 
 @stillwind-utility mask-conic-* {
@@ -1213,8 +1222,21 @@
   mask-image: none;
 }
 
+/*
+An untyped variable selects the earliest registered branch that accepts it. Keep this
+branch before the size and position branches so `mask-(--x)` sets the image, as in
+Tailwind.
+*/
 @stillwind-utility mask-* {
-  mask-image: --value([image]);
+  mask-image: --value([image], [url]);
+}
+
+@stillwind-utility mask-* {
+  mask-size: --value([bg-size], [length]);
+}
+
+@stillwind-utility mask-* {
+  mask-position: --value([position]);
 }
 
 /* MARK: `mask-composite` */
@@ -1346,7 +1368,7 @@
 }
 
 @stillwind-utility mask-radial-at-* {
-  mask-position: --value([position]);
+  --tw-mask-radial-position: --value([position]);
 }
 
 @stillwind-utility mask-right {

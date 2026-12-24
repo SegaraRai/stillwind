@@ -16,7 +16,7 @@
 use std::cmp::Ordering;
 use std::collections::HashSet;
 
-use cssparser::Token;
+use cssparser::{Parser, Token};
 use lean_string::{LeanStr, LeanString, ToLeanStr, ToLeanString};
 
 use stillwind_css::{
@@ -803,7 +803,11 @@ pub(in crate::evaluation) fn resolve_css_utility_branches<'a>(
             .iter()
             .flat_map(|(_, _, domains, _, _)| domains.iter().copied())
             .collect::<Vec<_>>();
-        if stands_for_any_type(&arbitrary) || arbitrary_check == ArbitraryValueCheck::WellFormed {
+        if let Some(selected) = infer_function_value_type(&arbitrary, &available, theme) {
+            branches.retain(|(_, _, domains, _, _)| domains.contains(&selected));
+        } else if stands_for_any_type(&arbitrary)
+            || arbitrary_check == ArbitraryValueCheck::WellFormed
+        {
             // A `var()` reference or CSS-wide keyword selects one definition instead
             // of setting every property that accepts it: `border-(--x)` must not set
             // both border-width and border-color. Emission order can give every
@@ -1161,6 +1165,91 @@ fn stands_for_any_type(value: &str) -> bool {
             value.trim(),
             "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "revert-rule"
         )
+}
+
+/// Chooses the value type of an unhinted arbitrary value that contains `var()` inside
+/// another function or starts with a build-time function, as Tailwind does: the function
+/// names the type, so `clamp(1rem, var(--x), 3rem)` and `--spacing(2)` are lengths and
+/// `rgb(var(--x))` is a color.
+///
+/// Returns `None` for another value without `var()`, for a value that starts with `var()`, and
+/// for a function that names no type in `available`.
+fn infer_function_value_type(
+    value: &str,
+    available: &[ValueType],
+    theme: &ThemeIndex,
+) -> Option<ValueType> {
+    const COLORS: [&str; 14] = [
+        "rgb",
+        "rgba",
+        "hsl",
+        "hsla",
+        "hwb",
+        "color",
+        "lab",
+        "lch",
+        "oklab",
+        "oklch",
+        "light-dark",
+        "color-mix",
+        "contrast-color",
+        "device-cmyk",
+    ];
+    const MATH: [&str; 19] = [
+        "calc", "min", "max", "clamp", "mod", "rem", "sin", "cos", "tan", "asin", "acos", "atan",
+        "atan2", "pow", "sqrt", "hypot", "log", "exp", "round",
+    ];
+    const IMAGES: [&str; 11] = [
+        "url",
+        "element",
+        "image",
+        "cross-fade",
+        "image-set",
+        "linear-gradient",
+        "radial-gradient",
+        "conic-gradient",
+        "repeating-linear-gradient",
+        "repeating-radial-gradient",
+        "repeating-conic-gradient",
+    ];
+    if !value.contains("var(") && !value.starts_with("--") {
+        return None;
+    }
+    let mut parser = Parser::new(value);
+    let Ok(Token::Function(name)) = parser.next() else {
+        return None;
+    };
+    let names = |functions: &[&str]| {
+        functions
+            .iter()
+            .any(|function| name.eq_ignore_ascii_case(function))
+    };
+    let scale = theme
+        .namespaces()
+        .scales()
+        .any(|namespace| name.strip_prefix("--") == Some(namespace.name.as_str()));
+    let types: &[ValueType] = if names(&COLORS) || names(&["--alpha"]) {
+        &[ValueType::Color]
+    } else if names(&IMAGES) {
+        &[ValueType::Image, ValueType::Url]
+    } else if scale || names(&MATH) {
+        &[
+            ValueType::Percentage,
+            ValueType::Position,
+            ValueType::Length,
+            ValueType::LengthPercentage,
+            ValueType::LineWidth,
+            ValueType::Number,
+            ValueType::Angle,
+            ValueType::Time,
+        ]
+    } else {
+        return None;
+    };
+    types
+        .iter()
+        .copied()
+        .find(|value_type| available.contains(value_type))
 }
 
 /// Chooses the value type an unhinted arbitrary value most likely means.

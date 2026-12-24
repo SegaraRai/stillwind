@@ -5023,6 +5023,18 @@ Tailwind.
 @stillwind-utility shadow-* (exclusive) {
   --tw-shadow-alpha: --alpha(--modifier(--opacity-*));
   --tw-shadow: --stillwind-builtin-shadow-color(
+    [shadow],
+    --tw-shadow-color,
+    --alpha(--modifier(--opacity-*))
+  );
+  box-shadow:
+    var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow),
+    var(--tw-ring-shadow), var(--tw-shadow);
+}
+
+@stillwind-utility shadow-* (exclusive) {
+  --tw-shadow-alpha: --alpha(--modifier(--opacity-*));
+  --tw-shadow: --stillwind-builtin-shadow-color(
     --shadow-*,
     --tw-shadow-color,
     --alpha(--modifier(--opacity-*))
@@ -5127,20 +5139,6 @@ width branch after the ring color branches so `ring-(--x)` sets the color, as in
     var(--tw-ring-shadow), var(--tw-shadow);
 }
 
-@stillwind-arbitrary-property --tw-ring-offset-width;
-
-@stillwind-utility ring-offset-* (exclusive) {
-  --tw-ring-offset-width: --value(--ring-offset-width-*, [length]);
-  --tw-ring-offset-shadow: var(--tw-ring-inset,) 0 0 0 var(--tw-ring-offset-width)
-    var(--tw-ring-offset-color);
-}
-
-@stillwind-utility ring-offset-* (exclusive) {
-  --tw-ring-offset-width: calc(--value(integer) * 1px);
-  --tw-ring-offset-shadow: var(--tw-ring-inset,) 0 0 0 var(--tw-ring-offset-width)
-    var(--tw-ring-offset-color);
-}
-
 @stillwind-arbitrary-property --tw-ring-offset-color;
 
 @stillwind-utility ring-offset-* (exclusive) {
@@ -5159,6 +5157,25 @@ width branch after the ring color branches so `ring-(--x)` sets the color, as in
     --value(--ring-offset-color-*, --color-*, current, inherit, transparent, [color]),
     --alpha(--modifier(--opacity-*))
   );
+}
+
+/*
+An untyped variable selects the earliest registered branch that accepts it. Keep the
+width branches after the color branches so `ring-offset-(--x)` sets the color, as in
+Tailwind.
+*/
+@stillwind-arbitrary-property --tw-ring-offset-width;
+
+@stillwind-utility ring-offset-* (exclusive) {
+  --tw-ring-offset-width: --value(--ring-offset-width-*, [length]);
+  --tw-ring-offset-shadow: var(--tw-ring-inset,) 0 0 0 var(--tw-ring-offset-width)
+    var(--tw-ring-offset-color);
+}
+
+@stillwind-utility ring-offset-* (exclusive) {
+  --tw-ring-offset-width: calc(--value(integer) * 1px);
+  --tw-ring-offset-shadow: var(--tw-ring-inset,) 0 0 0 var(--tw-ring-offset-width)
+    var(--tw-ring-offset-color);
 }
 
 @stillwind-arbitrary-property --tw-inset-ring-shadow;
@@ -5184,7 +5201,7 @@ width branch after the ring color branches so `ring-(--x)` sets the color, as in
 }
 
 @stillwind-utility inset-ring-* (exclusive) {
-  --tw-inset-ring-shadow: inset 0 0 0 --value(--ring-width-*)
+  --tw-inset-ring-shadow: inset 0 0 0 --value(--ring-width-*, [length])
     var(--tw-inset-ring-color, currentcolor);
   box-shadow:
     var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow),
@@ -5229,12 +5246,24 @@ width branch after the ring color branches so `ring-(--x)` sets the color, as in
 }
 
 /*
-Theme inset shadows already contain `inset`, while arbitrary shadows receive it here.
-Keep this branch before the inset shadow color branches so `inset-shadow-(--x)` sets the
+Theme inset shadows already contain `inset`, while each shadow of an arbitrary list
+receives it from the `inset [shadow]` domain. Keep this branch before the inset shadow color branches so `inset-shadow-(--x)` sets the
 shadow.
 */
 @stillwind-utility inset-shadow-* (exclusive) {
-  --tw-inset-shadow: inset --stillwind-builtin-shadow-color([shadow], --tw-inset-shadow-color);
+  --tw-inset-shadow: --stillwind-builtin-shadow-color(inset [shadow], --tw-inset-shadow-color);
+  box-shadow:
+    var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow),
+    var(--tw-ring-shadow), var(--tw-shadow);
+}
+
+@stillwind-utility inset-shadow-* (exclusive) {
+  --tw-inset-shadow-alpha: --alpha(--modifier(--opacity-*));
+  --tw-inset-shadow: --stillwind-builtin-shadow-color(
+    inset [shadow],
+    --tw-inset-shadow-color,
+    --alpha(--modifier(--opacity-*))
+  );
   box-shadow:
     var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow),
     var(--tw-ring-shadow), var(--tw-shadow);
@@ -5401,6 +5430,21 @@ CSS Color 5 relative-color operation.
 @stillwind-utility drop-shadow-* (exclusive) {
   --tw-drop-shadow-size: drop-shadow(
     --stillwind-builtin-shadow-color([shadow], --tw-drop-shadow-color)
+  );
+  --tw-drop-shadow: var(--tw-drop-shadow-size);
+  filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,)
+    var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,)
+    var(--tw-drop-shadow,);
+}
+
+@stillwind-utility drop-shadow-* (exclusive) {
+  --tw-drop-shadow-alpha: --alpha(--modifier(--opacity-*));
+  --tw-drop-shadow-size: drop-shadow(
+    --stillwind-builtin-shadow-color(
+      [shadow],
+      --tw-drop-shadow-color,
+      --alpha(--modifier(--opacity-*))
+    )
   );
   --tw-drop-shadow: var(--tw-drop-shadow-size);
   filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,)
@@ -6050,6 +6094,15 @@ CSS Color 5 relative-color operation.
 
 @stillwind-utility text-shadow-* (exclusive) {
   text-shadow: --stillwind-builtin-shadow-color([shadow], --tw-text-shadow-color);
+}
+
+@stillwind-utility text-shadow-* (exclusive) {
+  --tw-text-shadow-alpha: --alpha(--modifier(--opacity-*));
+  text-shadow: --stillwind-builtin-shadow-color(
+    [shadow],
+    --tw-text-shadow-color,
+    --alpha(--modifier(--opacity-*))
+  );
 }
 
 @stillwind-utility text-shadow-* (exclusive) {
@@ -6851,7 +6904,10 @@ CSS Color 5 relative-color operation.
 }
 
 @stillwind-utility mask-linear-* {
-  mask-image: linear-gradient(--value([linear-gradient-arguments]));
+  mask-image: var(--tw-mask-linear), var(--tw-mask-radial), var(--tw-mask-conic);
+  mask-composite: intersect;
+  --tw-mask-linear: linear-gradient(var(--tw-mask-linear-stops, var(--tw-mask-linear-position)));
+  --tw-mask-linear-position: --value([linear-gradient-position], [linear-gradient-arguments]);
 }
 
 @stillwind-utility mask-linear-* {
@@ -7002,7 +7058,10 @@ CSS Color 5 relative-color operation.
 }
 
 @stillwind-utility mask-radial-* {
-  mask-image: radial-gradient(--value([radial-gradient-arguments]));
+  mask-image: var(--tw-mask-linear), var(--tw-mask-radial), var(--tw-mask-conic);
+  mask-composite: intersect;
+  --tw-mask-radial: radial-gradient(var(--tw-mask-radial-stops, var(--tw-mask-radial-size)));
+  --tw-mask-radial-size: --value([*]);
 }
 
 @stillwind-arbitrary-property --tw-mask-radial-from-position;
@@ -7115,7 +7174,10 @@ CSS Color 5 relative-color operation.
 }
 
 @stillwind-utility mask-conic-* {
-  mask-image: conic-gradient(--value([conic-gradient-arguments]));
+  mask-image: var(--tw-mask-linear), var(--tw-mask-radial), var(--tw-mask-conic);
+  mask-composite: intersect;
+  --tw-mask-conic: conic-gradient(var(--tw-mask-conic-stops, var(--tw-mask-conic-position)));
+  --tw-mask-conic-position: --value([angle], [conic-gradient-position], [conic-gradient-arguments]);
 }
 
 @stillwind-utility mask-conic-* {
@@ -7305,8 +7367,21 @@ CSS Color 5 relative-color operation.
   mask-image: none;
 }
 
+/*
+An untyped variable selects the earliest registered branch that accepts it. Keep this
+branch before the size and position branches so `mask-(--x)` sets the image, as in
+Tailwind.
+*/
 @stillwind-utility mask-* {
-  mask-image: --value([image]);
+  mask-image: --value([image], [url]);
+}
+
+@stillwind-utility mask-* {
+  mask-size: --value([bg-size], [length]);
+}
+
+@stillwind-utility mask-* {
+  mask-position: --value([position]);
 }
 
 /* MARK: `mask-composite` */
@@ -7438,7 +7513,7 @@ CSS Color 5 relative-color operation.
 }
 
 @stillwind-utility mask-radial-at-* {
-  mask-position: --value([position]);
+  --tw-mask-radial-position: --value([position]);
 }
 
 @stillwind-utility mask-right {

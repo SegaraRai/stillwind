@@ -558,6 +558,9 @@ candidate has no value or no modifier. `@utility tabs-* { tab-size: --value(inte
 --default(4)); }` also defines `tabs`. A value that matches no other domain does not use
 the default.
 
+The wildcard can be escaped, as formatters write it: `--value(--tab-size-\*)`,
+`--value([\*])`, and the reset `--tab-size-\*: initial` mean the same as without `\`.
+
 The bare type `ratio` accepts two integers such as `4/3`, which a candidate writes as a
 value and a modifier. The hint types include `vector`, `generic-name`, `absolute-size`,
 and `relative-size`. `[*]` accepts every value and every type hint.
@@ -898,7 +901,8 @@ A utility without a capture reads the bare token of a namespace. With
 `@utility rounded { border-radius: --value(--radius); }`, `rounded` uses `--radius`, and
 it does not resolve when `--radius` is not defined. `--value(--backdrop-blur, --blur)`
 tries the tokens in order. `--stillwind-builtin-shadow-color(--shadow, …)` reads the
-bare `--shadow` token in the same way.
+bare `--shadow` token in the same way. Its first argument can also be `[shadow]` for an
+arbitrary value, or `inset [shadow]` to add `inset` to each shadow of that value.
 
 The `integer`, `number`, and `percentage` domains accept an inclusive range after the
 name. `--value(percentage [50,200])` accepts `font-stretch-150%` and rejects

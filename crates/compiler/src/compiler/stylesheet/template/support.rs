@@ -22,7 +22,10 @@ use stillwind_design_system::{
 use stillwind_diagnostics::CompileDiagnostic;
 use stillwind_source::Span;
 
-use super::super::keyframes::{extract_authored_keyframes, keyframes_rules, referenced_keyframes};
+use super::super::keyframes::{
+    KeyframesRule, animation_names_keyframes, extract_authored_keyframes, keyframes_rules,
+    referenced_keyframes,
+};
 use super::super::properties::{
     PropertyOutput, authored_property_initials, render_used_properties,
 };
@@ -47,9 +50,9 @@ pub(super) struct SupportSelection<'a> {
     /// Selected indices in `theme.values()`, deduplicated and sorted numerically.
     /// Theme definitions determine the order in which these indices are emitted.
     tokens: BTreeSet<usize>,
-    /// Names of the selected theme keyframes: the first whitespace-delimited words of
-    /// selected animation-token values in required-token order, with duplicates, and then
-    /// the names that generated `animation` declarations contain.
+    /// Names of the selected theme keyframes: those that the values of selected animation
+    /// tokens contain, in rule order, and then those that generated `animation`
+    /// declarations contain.
     animations: Vec<LeanStr>,
     /// Only [`CssOutputNode::Theme`] nodes, in depth-first source order across
     /// group and style children; no output wrappers are retained here.
@@ -331,11 +334,11 @@ fn select_keyframes<'a>(
         &|condition| used.contains(condition),
         omitted,
     );
-    let mut animations = theme_animations(theme, &required);
     let rules = frames
         .iter()
         .flat_map(|frames| keyframes_rules(frames))
         .collect::<Vec<_>>();
+    let mut animations = theme_animations(theme, &required, &rules);
     let unselected = rules
         .iter()
         .map(|rule| rule.name)
@@ -362,10 +365,14 @@ fn select_keyframes<'a>(
     (animations, required)
 }
 
-/// Returns the names of the `@keyframes` rules that the animation tokens in `required`
-/// run. A named token of a namespace that holds animations starts with the name.
-fn theme_animations(theme: &ThemeIndex, required: &[&ThemeValue]) -> Vec<LeanStr> {
-    required
+/// Returns the names of the `rules` that the animation tokens in `required` run. The value
+/// of such a token can list several animations, and a name can stand anywhere in each.
+fn theme_animations(
+    theme: &ThemeIndex,
+    required: &[&ThemeValue],
+    rules: &[KeyframesRule<'_>],
+) -> Vec<LeanStr> {
+    let values = required
         .iter()
         .filter(|token| {
             token.role == ThemeValueRole::Token
@@ -374,14 +381,17 @@ fn theme_animations(theme: &ThemeIndex, required: &[&ThemeValue]) -> Vec<LeanStr
                     Some((namespace, Some(_))) if namespace.types.contains(&ValueType::Animation)
                 )
         })
-        .filter_map(|token| {
-            token
-                .value
-                .value
-                .split_whitespace()
-                .next()
-                .map(LeanStr::from)
+        .map(|token| token.value.value.as_str())
+        .collect::<Vec<_>>();
+    rules
+        .iter()
+        .map(|rule| rule.name)
+        .filter(|name| {
+            values
+                .iter()
+                .any(|value| animation_names_keyframes(value, name))
         })
+        .map(LeanStr::from)
         .collect()
 }
 

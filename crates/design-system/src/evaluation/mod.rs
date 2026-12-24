@@ -53,7 +53,7 @@ pub use variants::{
 };
 
 pub(crate) use programs::UtilityPrograms;
-pub(crate) use values::{color_fallback, default_domain_value};
+pub(crate) use values::{color_fallback, default_domain_value, unescaped_wildcards};
 
 #[cfg(test)]
 mod tests;

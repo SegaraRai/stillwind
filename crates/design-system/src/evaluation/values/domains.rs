@@ -176,6 +176,23 @@ pub(crate) fn default_domain_value(domains: &str) -> Option<&str> {
         .filter(|value| !value.is_empty())
 }
 
+/// Replaces `\*` with `*` in the arguments of the `--value()` and `--modifier()` calls of
+/// `body`. Formatters escape the wildcard, as in `--value(--tab-size-\*, [\*])`.
+pub(crate) fn unescaped_wildcards(body: &str) -> LeanString {
+    let mut output = body.to_lean_string();
+    if !body.contains("\\*") {
+        return output;
+    }
+    for call in find_css_functions(body, &["--value", "--modifier"], 0)
+        .into_iter()
+        .rev()
+    {
+        let arguments = output[call.arguments.clone()].replace("\\*", "*");
+        output.replace_range(call.arguments, &arguments);
+    }
+    output
+}
+
 /// A `--value(...)` domain that accepts a bare number: `integer`, `number`, or
 /// `percentage`. The domain can end with an inclusive range, such as
 /// `percentage [50,200]` or `integer [1,∞]`, which limits the number without its `%`.
@@ -468,7 +485,7 @@ pub fn placeholder_namespaces(body: &str, function: &str) -> Vec<LeanStr> {
 pub fn unresolvable_value_namespaces(body: &str, theme: &ThemeIndex) -> Vec<LeanStr> {
     let mut patterns = Vec::new();
     let mut resolves = false;
-    let mut body = body.to_lean_string();
+    let mut body = unescaped_wildcards(body);
     let _ = expand_placeholder(&mut body, "--value", |domains| {
         for domain in split_top_level(domains, |token| matches!(token, Token::Comma)) {
             let domain = domain.trim();

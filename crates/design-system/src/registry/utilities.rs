@@ -26,7 +26,7 @@ use stillwind_css::{
 };
 
 use crate::ThemeIndex;
-use crate::evaluation::{default_domain_value, named_domain_values};
+use crate::evaluation::{default_domain_value, named_domain_values, unescaped_wildcards};
 
 /// Where a definition comes from. Lint checks the declarations that a definition
 /// emits when the definition is the user's own, or when the lint settings select its
@@ -348,7 +348,7 @@ fn parse_utility_definition(header: &str, body: &str) -> Option<CustomUtility> {
     Some(CustomUtility {
         banners,
         name,
-        body: strip_css_comments(&body).trim().into(),
+        body: unescaped_wildcards(strip_css_comments(&body).trim()).into(),
         position: None,
         tw_sort,
         role,

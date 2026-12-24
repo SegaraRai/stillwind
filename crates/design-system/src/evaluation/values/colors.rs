@@ -8,6 +8,7 @@ use lean_string::{LeanString, ToLeanString};
 use stillwind_css::{
     find_css_functions, shadow_with_color_fallback, shadow_with_color_override, split_top_level,
 };
+use stillwind_source::JoinText;
 
 use super::super::context::EvaluationContext;
 use super::super::stillwind::COMPAT_COLOR_MODERN_SPACE;
@@ -233,7 +234,8 @@ fn contains_current_color(value: &str) -> bool {
 ///
 /// The first argument names the theme namespace whose token value is read, such as
 /// `--shadow-*`, or the bare token that a utility without a capture reads, such as
-/// `--shadow`. The second argument names the color property that will hold the result,
+/// `--shadow`. `[shadow]` reads an arbitrary value instead, and `inset [shadow]` adds
+/// `inset` to each shadow of its list. The second argument names the color property that will hold the result,
 /// and the optional third is an alpha override. The property name must be a custom
 /// property, because the generated function replaces that property inside the shadow.
 pub(in crate::evaluation) fn resolve_shadow_color(
@@ -247,24 +249,35 @@ pub(in crate::evaluation) fn resolve_shadow_color(
         [domain, color_property, alpha] => (*domain, *color_property, Some(alpha.trim())),
         _ => return None,
     };
-    // Whether the value is the authored shadow or the value of a theme token, such as
-    // `--shadow-surface: var(--surface-shadow)`. A theme branch that receives `(--x)`
-    // fails here, so `inset-shadow-(--x)` reaches the `[shadow]` branch that adds `inset`.
-    let (value, variable_passes) = if domain.trim() == "[shadow]" {
-        (resolve_value_domains(domain, capture, theme)?, true)
+    let domain = domain.trim();
+    let inset = domain.strip_prefix("inset ").map(str::trim_start);
+    let value = if inset.unwrap_or(domain) == "[shadow]" {
+        let value = resolve_value_domains("[shadow]", capture, theme)?;
+        if inset.is_some() {
+            split_top_level(&value, |token| matches!(token, Token::Comma))
+                .into_iter()
+                .map(|shadow| format_args!("inset {}", shadow.trim()).to_lean_string())
+                .collect::<Vec<_>>()
+                .join_text(", ")
+                .into()
+        } else {
+            value
+        }
     } else {
-        let pattern = domain.trim().strip_prefix("--")?;
+        // A theme branch reads tokens only, so an arbitrary value reaches the `[shadow]`
+        // branch.
+        let pattern = domain.strip_prefix("--")?;
         match (pattern.strip_suffix("-*"), capture) {
-            (Some(name), Some(capture)) => (
-                theme_value_literal(theme.namespaces().get(name)?, capture, theme)?,
-                theme.token_in(name, capture).is_some(),
-            ),
-            (None, None) => (bare_token_literal(pattern, theme)?, true),
+            (Some(name), Some(capture)) => {
+                theme.token_in(name, capture)?;
+                theme_value_literal(theme.namespaces().get(name)?, capture, theme)?
+            }
+            (None, None) => bare_token_literal(pattern, theme)?,
             _ => return None,
         }
     };
     // A variable hides the shadow's color, so it has no color to override.
-    if variable_passes && is_single_var_reference(&value) {
+    if is_single_var_reference(value.strip_prefix("inset ").unwrap_or(&value)) {
         return Some(value.into());
     }
     let color_property = color_property.trim();

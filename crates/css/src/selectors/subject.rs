@@ -5,7 +5,7 @@ use cssparser::{ParseError, Parser, Token};
 use lean_string::LeanString;
 
 use super::element::selector_is_element_condition;
-use super::list::{selector_list_branches, split_pseudo_element};
+use super::list::{selector_has_pseudo_element, selector_list_branches, split_pseudo_element};
 use crate::functions::find_css_functions;
 use crate::lists::split_top_level;
 use crate::parser::{consume_css_block, validate_css_syntax};
@@ -25,11 +25,33 @@ pub fn wrapped_subject_condition(selector: &str) -> Option<LeanString> {
 /// `:is(.group:hover &)`, binds each branch of `parent` separately. A pseudo-element
 /// at the end of a branch moves outside the wrapper, so `.x::before` gives
 /// `:is(.group:hover .x)::before`. `:is()` cannot contain a pseudo-element, so
-/// `:is(.group:hover .x::before)` would never match. Other templates are bound as
-/// [`instantiate_selector`] binds them.
+/// `:is(.group:hover .x::before)` would never match.
+///
+/// Other templates bind a list as CSS nesting does: `:is(...)` groups the branches, so
+/// `&:focus` with `.x:hover, .x:active` gives `:is(.x:hover,.x:active):focus`. A branch
+/// with a pseudo-element cannot stand in `:is()` and is bound on its own.
 pub fn instantiate_variant_selector(template: &str, parent: &str) -> LeanString {
     if !is_wrapped_subject(template) {
-        return instantiate_selector(template, parent);
+        let branches = selector_list_branches(parent);
+        if branches.len() < 2 || template.trim() == "&" {
+            return instantiate_selector(template, parent);
+        }
+        let (pseudo_elements, elements): (Vec<&str>, Vec<&str>) = branches
+            .into_iter()
+            .partition(|branch| selector_has_pseudo_element(branch));
+        let grouped = match elements.as_slice() {
+            [] => None,
+            [branch] => Some((*branch).to_owned()),
+            _ => Some(format!(":is({})", elements.join(","))),
+        };
+        return grouped
+            .iter()
+            .map(String::as_str)
+            .chain(pseudo_elements)
+            .map(|parent| instantiate_selector(template, parent).to_string())
+            .collect::<Vec<_>>()
+            .join(",")
+            .into();
     }
     let branches = selector_list_branches(parent)
         .into_iter()
@@ -377,6 +399,10 @@ mod tests {
                 "{parent}"
             );
         }
+        assert_eq!(
+            instantiate_variant_selector("&:focus", ".x:hover, .x:active, .x::before"),
+            ":is(.x:hover,.x:active):focus,.x::before:focus"
+        );
         assert_eq!(
             instantiate_variant_selector("& > *", ".x::before"),
             ".x::before > *"

@@ -192,7 +192,11 @@ pub(crate) fn extract_theme_declarations(
         tokens.push(ThemeValue {
             banners: banners.clone(),
             name: Spanned::new(
-                name.to_lean_str(),
+                // Formatters write the wildcard of a reset as `--color-\*`.
+                name.strip_suffix("\\*").map_or_else(
+                    || name.to_lean_str(),
+                    |prefix| format_args!("{prefix}*").to_lean_str(),
+                ),
                 Span::new(file, offset(name_start)?, offset(name_start + name.len())?),
             ),
             value: Spanned::new(

@@ -36,7 +36,7 @@ pub use domains::{
 pub use token_values::{ThemeValueMismatch, theme_value_mismatch};
 
 pub(crate) use colors::color_fallback;
-pub(crate) use domains::default_domain_value;
+pub(crate) use domains::{default_domain_value, unescaped_wildcards};
 
 pub(super) use domains::{
     named_value_source, reads_fraction, resolve_value_domains, theme_domain_pattern,

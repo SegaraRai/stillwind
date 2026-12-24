@@ -18,8 +18,8 @@ use lean_string::{LeanStr, LeanString, ToLeanString};
 
 use stillwind_css::{
     CssBanner, CssNode, CssNodeKind, PREVIEW_SLOT, PREVIEW_SLOT_RULE, fold_nested_host_conditions,
-    hoist_pseudo_element_conditions, normalize_scopes, parse_structure, selector_selects_host,
-    split_top_level, whitespace_separated_ranges,
+    hoist_pseudo_element_conditions, important_declarations, normalize_scopes, parse_structure,
+    selector_selects_host, split_top_level, whitespace_separated_ranges,
 };
 use stillwind_design_system::{
     RuntimeCondition, ThemeIndex, VariantApplication, VariantContext, compare_variant_sequences,
@@ -330,7 +330,15 @@ fn expand_application<'a>(
         stack.push(utility.candidate.clone());
         let expanded = expand_applications(&body, theme, required_properties, identifiers, stack);
         stack.pop();
-        let body = expanded?;
+        let mut expanded = expanded?;
+        // The priority of the candidate also applies to the declarations of the utilities
+        // that its body applies.
+        if expanded != body
+            && parse_candidate(&utility.candidate).is_some_and(|candidate| candidate.important)
+        {
+            expanded = important_declarations(&expanded);
+        }
+        let body = expanded;
         let body = if let Some(selector) = &utility.selector {
             format_args!("{selector}{{{body}}}").to_lean_string()
         } else {
@@ -749,6 +757,19 @@ mod tests {
                 DEFAULT_HASH_LENGTH,
             ),
         )
+    }
+
+    #[test]
+    fn the_priority_of_an_application_reaches_the_utilities_that_it_applies() {
+        let source = css_source(
+            FileId(1),
+            "@utility outer { @apply inner!; } @utility inner { @apply leaf; top: 0; } \
+             @utility leaf { &:hover { color: red; } }",
+        )
+        .unwrap();
+        let theme = read_theme(&source);
+        let css = expand(".a { @apply outer; }", &theme, &mut Vec::new()).unwrap();
+        assert_eq!(css.matches("!important").count(), 2, "{css}");
     }
 
     #[test]
