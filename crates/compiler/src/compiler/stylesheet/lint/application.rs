@@ -9,7 +9,7 @@ use std::ops::Range;
 use lean_string::{LeanStr, LeanString, ToLeanStr, ToLeanString};
 
 use stillwind_css::{
-    declaration_ranges, properties_interfere_in, property_covers, reads_written_value,
+    declaration_ranges, is_important, properties_interfere_in, property_covers, reads_written_value,
 };
 use stillwind_design_system::VariantContext;
 use stillwind_diagnostics::{
@@ -25,7 +25,9 @@ use crate::compiler::utilities::{
     CompiledUtility, marker_use_finding, resolve_utility_targets, unresolved_lint_kind,
     unresolved_utility_finding, utility_name,
 };
-use crate::utility_conflicts::{PropertyPairs, conflict_notes, conflict_policy, describe_overlaps};
+use crate::utility_conflicts::{
+    PropertyPairs, adjusts_variable, conflict_notes, conflict_policy, describe_overlaps,
+};
 
 /// Checks the `candidates` of one `@apply` statement, which are byte ranges of the
 /// checker's source.
@@ -216,7 +218,8 @@ fn check_canonical_group(checker: &mut Checker<'_>, candidates: &[Range<usize>])
 /// shorthand and a property that it covers do not compete. A logical property and a
 /// physical property compete only when they set one physical side in one of the
 /// configured writing modes. Candidates do not compete when either utility name matches
-/// an ignored utility glob.
+/// an ignored utility glob, or when the later one in the output only adjusts a custom
+/// property that the other one reads.
 fn check_pairs(checker: &mut Checker<'_>, resolved: &[(Range<usize>, Vec<CompiledUtility>)]) {
     let duplicate = checker.enabled(LintKind::DuplicateUtility);
     let conflict = checker.enabled(LintKind::ConflictingUtilities);
@@ -289,6 +292,15 @@ fn overlapping_properties(
         }) {
             let a_declarations = declarations(&a.declaration);
             let b_declarations = declarations(&b.declaration);
+            let (adjuster, target) = if a
+                .order
+                .compare(&a.candidate, &b.order, &b.candidate)
+                .is_gt()
+            {
+                (&a_declarations, &b_declarations)
+            } else {
+                (&b_declarations, &a_declarations)
+            };
             for (ap, av) in &a_declarations {
                 for (bp, bv) in &b_declarations {
                     if !properties_interfere_in(ap, bp, &policy.writing_modes)
@@ -301,6 +313,15 @@ fn overlapping_properties(
                         || reads_written_value(bp, bv, ap, av, |name| {
                             custom_value(&a_declarations, name)
                         })
+                        || ap == bp
+                            && is_important(av) == is_important(bv)
+                            && adjusts_variable(
+                                ap,
+                                adjuster.iter().map(|(property, _)| property.as_str()),
+                                target
+                                    .iter()
+                                    .map(|(property, value)| (property.as_str(), *value)),
+                            )
                     {
                         continue;
                     }

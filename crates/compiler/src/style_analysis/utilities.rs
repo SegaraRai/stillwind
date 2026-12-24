@@ -4,6 +4,7 @@
 //! comparisons remain in [`super::properties`]; identical shared declarations are
 //! harmless.
 
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use stillwind_css::{properties_interfere_in, property_covers, reads_written_value};
@@ -14,7 +15,9 @@ use stillwind_diagnostics::{
 use super::composition::ResolvedSupply;
 use super::{DeclarationValue, ResolvedStyle, RuleContext, SupplyKind, UseId};
 use crate::compiler::utility_name;
-use crate::utility_conflicts::{PropertyPairs, conflict_notes, conflict_policy, describe_overlaps};
+use crate::utility_conflicts::{
+    PropertyPairs, adjusts_variable, conflict_notes, conflict_policy, describe_overlaps,
+};
 
 pub(super) fn check(style: &ResolvedStyle<'_>) -> Vec<LintFinding> {
     let settings = &style.root.lint_settings;
@@ -87,6 +90,7 @@ pub(super) fn check(style: &ResolvedStyle<'_>) -> Vec<LintFinding> {
                     declarations
                         .get(&previous.supply.site)
                         .map_or(&[][..], Vec::as_slice),
+                    output_precedence(current, previous),
                     &policy,
                 );
                 if overlaps.is_empty() {
@@ -141,9 +145,41 @@ fn declarations_by_site<'s, 'a>(
     declarations
 }
 
+/// Returns `Greater` when the CSS of the utility `current` comes later than the CSS of
+/// the utility `previous`, `Less` when it comes earlier, and `Equal` when the order is
+/// unknown, as for utilities under independent conditions.
+fn output_precedence(current: &ResolvedSupply<'_>, previous: &ResolvedSupply<'_>) -> Ordering {
+    let (
+        SupplyKind::Utility {
+            candidate, order, ..
+        },
+        SupplyKind::Utility {
+            candidate: previous_candidate,
+            order: previous_order,
+            ..
+        },
+    ) = (&current.supply.kind, &previous.supply.kind)
+    else {
+        return Ordering::Equal;
+    };
+    if current.shares_decisions(previous) {
+        order.compare(candidate, previous_order, previous_candidate)
+    } else if current.extends(previous) {
+        Ordering::Greater
+    } else if previous.extends(current) {
+        Ordering::Less
+    } else {
+        Ordering::Equal
+    }
+}
+
+/// Returns the competing properties of two utilities, as pairs of the `previous`
+/// property and the `current` property. `precedence` is the [`output_precedence`] of
+/// the two utilities.
 fn overlapping_properties(
     current: &[&ResolvedSupply<'_>],
     previous: &[&ResolvedSupply<'_>],
+    precedence: Ordering,
     policy: &ConflictingUtilitiesConfig,
 ) -> PropertyPairs {
     let mut overlaps = BTreeSet::new();
@@ -179,6 +215,13 @@ fn overlapping_properties(
                     && (property_covers(ap, bp) || property_covers(bp, ap))
                 || reads_site_value(ap, av, bp, bv, bc, previous)
                 || reads_site_value(bp, bv, ap, av, ac, current)
+                || ap == bp
+                    && ai == bi
+                    && match precedence {
+                        Ordering::Greater => adjusts_site(ap, current, previous, ac),
+                        Ordering::Less => adjusts_site(ap, previous, current, ac),
+                        Ordering::Equal => false,
+                    }
             {
                 continue;
             }
@@ -186,6 +229,37 @@ fn overlapping_properties(
         }
     }
     overlaps
+}
+
+/// Returns whether the utility of `adjuster` only adjusts the custom property `name`
+/// that the utility of `target` reads under `context`. The slices hold every declaration
+/// of their utility.
+fn adjusts_site(
+    name: &str,
+    adjuster: &[&ResolvedSupply<'_>],
+    target: &[&ResolvedSupply<'_>],
+    context: &RuleContext,
+) -> bool {
+    adjusts_variable(
+        name,
+        adjuster
+            .iter()
+            .filter_map(|supply| match &supply.supply.kind {
+                SupplyKind::Declaration { property, .. } => Some(property.as_str()),
+                _ => None,
+            }),
+        target
+            .iter()
+            .filter_map(|supply| match &supply.supply.kind {
+                SupplyKind::Declaration {
+                    property,
+                    value: DeclarationValue::Css(value),
+                    context: target_context,
+                    ..
+                } if target_context == context => Some((property.as_str(), value.as_str())),
+                _ => None,
+            }),
+    )
 }
 
 /// Returns whether the reader declaration computes the value of the writer declaration

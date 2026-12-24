@@ -8,6 +8,7 @@
 
 use lean_string::LeanStr;
 
+use stillwind_design_system::UtilityOrder;
 use stillwind_diagnostics::LintSettings;
 use stillwind_ir::ConditionalBranches;
 use stillwind_semantic::IdentityId;
@@ -137,6 +138,8 @@ pub(crate) enum SupplyKind {
         /// [`utility_family`](stillwind_design_system::utility_family). `None` for an
         /// arbitrary property.
         family: Option<LeanStr>,
+        /// Precedence among the utilities of one call that share their conditions.
+        order: UtilityOrder,
     },
     /// A resolved CSS or inline declaration.
     Declaration {

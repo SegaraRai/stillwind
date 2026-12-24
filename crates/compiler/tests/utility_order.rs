@@ -1,5 +1,7 @@
 //! Differential ordering against the pinned Tailwind compiler's unoptimized AST.
 
+use std::cmp::Ordering;
+
 use stillwind_compiler::{Compiler, CompilerOptions};
 use stillwind_design_system::{
     DesignSystemOptions, DesignSystemSnapshot, UtilityOrder, UtilityOrderMode, resolve_utility,
@@ -98,6 +100,54 @@ fn authored_order_groups_utilities_with_a_shared_name_by_property() {
         candidates.sort_by(|(a, left), (b, right)| left.compare(a, right, b));
         let actual: Vec<_> = candidates.iter().map(|(name, _)| *name).collect();
         assert_eq!(actual.join(" "), expected);
+    }
+}
+
+#[test]
+fn reverse_utilities_come_after_every_utility_that_resets_their_variable() {
+    let source = css_source(FileId(1), "").unwrap();
+    for utility_order in [UtilityOrderMode::Authored, UtilityOrderMode::Tailwind] {
+        let snapshot = DesignSystemSnapshot::from_source(
+            &source,
+            CssSourceName::from("test.css"),
+            DesignSystemOptions {
+                utility_order,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let order = |candidate: &str| {
+            resolve_utility(candidate, snapshot.theme())
+                .unwrap()
+                .unwrap()
+                .order
+        };
+        for (reverse, resets) in [
+            (
+                "space-x-reverse",
+                "space-x-0 space-x-4 space-x-[3px] -space-x-0 -space-x-4",
+            ),
+            (
+                "space-y-reverse",
+                "space-y-0 space-y-4 space-y-[3px] -space-y-0 -space-y-4",
+            ),
+            (
+                "divide-x-reverse",
+                "divide-x divide-x-2 divide-x-[3px] divide-x-[initial]",
+            ),
+            (
+                "divide-y-reverse",
+                "divide-y divide-y-2 divide-y-[3px] divide-y-[initial]",
+            ),
+        ] {
+            for reset in resets.split(' ') {
+                assert_eq!(
+                    order(reset).compare(reset, &order(reverse), reverse),
+                    Ordering::Less,
+                    "{reset} {reverse}"
+                );
+            }
+        }
     }
 }
 

@@ -107,6 +107,7 @@ impl CallEmitter<'_> {
                     candidate: utility.candidate.clone(),
                     contexts,
                     family: utility_family(&utility.candidate, self.theme),
+                    order: utility.order.clone(),
                 });
                 for finding in check(utility, &supplies, self.theme, &self.lint_settings, span) {
                     if !policy_findings.contains(&finding) {

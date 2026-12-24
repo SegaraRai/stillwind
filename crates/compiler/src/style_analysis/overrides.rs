@@ -70,6 +70,7 @@ pub(super) fn check(style: &ResolvedStyle<'_>) -> Vec<LintFinding> {
             candidate,
             contexts,
             family: Some(family),
+            ..
         } = &current.supply.kind
         else {
             continue;
@@ -79,6 +80,7 @@ pub(super) fn check(style: &ResolvedStyle<'_>) -> Vec<LintFinding> {
                 candidate: previous_candidate,
                 contexts: previous_contexts,
                 family: Some(previous_family),
+                ..
             } = &previous.supply.kind
             else {
                 continue;

@@ -26,12 +26,6 @@
 
 @stillwind-arbitrary-property --tw-space-x-reverse;
 
-@stillwind-utility space-x-reverse (tw-sort: row-gap) {
-  :where(& > :not(:last-child)) {
-    --tw-space-x-reverse: 1;
-  }
-}
-
 @stillwind-utility space-x-* (tw-sort: row-gap) {
   :where(& > :not(:last-child)) {
     --tw-space-x-reverse: 0;
@@ -75,6 +69,13 @@
   }
 }
 
+/* The utilities above reset the variable to 0, so this definition has to come after them. */
+@stillwind-utility space-x-reverse (tw-sort: row-gap) {
+  :where(& > :not(:last-child)) {
+    --tw-space-x-reverse: 1;
+  }
+}
+
 @stillwind-arbitrary-property margin-inline;
 
 @stillwind-utility mx-auto {
@@ -98,12 +99,6 @@
 }
 
 @stillwind-arbitrary-property --tw-space-y-reverse;
-
-@stillwind-utility space-y-reverse (tw-sort: column-gap) {
-  :where(& > :not(:last-child)) {
-    --tw-space-y-reverse: 1;
-  }
-}
 
 @stillwind-utility space-y-* (tw-sort: column-gap) {
   :where(& > :not(:last-child)) {
@@ -145,6 +140,13 @@
       calc(--value(--space-*, --spacing-*, --spacing(), [length-percentage]) * -1) *
         calc(1 - var(--tw-space-y-reverse))
     );
+  }
+}
+
+/* The utilities above reset the variable to 0, so this definition has to come after them. */
+@stillwind-utility space-y-reverse (tw-sort: column-gap) {
+  :where(& > :not(:last-child)) {
+    --tw-space-y-reverse: 1;
   }
 }
 

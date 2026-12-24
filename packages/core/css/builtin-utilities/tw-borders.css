@@ -728,12 +728,6 @@
 
 @stillwind-arbitrary-property --tw-divide-x-reverse;
 
-@stillwind-utility divide-x-reverse {
-  :where(& > :not(:last-child)) {
-    --tw-divide-x-reverse: 1;
-  }
-}
-
 @stillwind-arbitrary-property divide-x-width;
 
 @stillwind-utility divide-x-* (tw-sort: divide-x-width) {
@@ -756,6 +750,13 @@
     border-inline-style: var(--tw-border-style);
     border-inline-start-width: calc(--value(integer) * 1px * var(--tw-divide-x-reverse));
     border-inline-end-width: calc(--value(integer) * 1px * calc(1 - var(--tw-divide-x-reverse)));
+  }
+}
+
+/* The utilities above reset the variable to 0, so this definition has to come after them. */
+@stillwind-utility divide-x-reverse {
+  :where(& > :not(:last-child)) {
+    --tw-divide-x-reverse: 1;
   }
 }
 
@@ -785,12 +786,6 @@
 
 @stillwind-arbitrary-property --tw-divide-y-reverse;
 
-@stillwind-utility divide-y-reverse {
-  :where(& > :not(:last-child)) {
-    --tw-divide-y-reverse: 1;
-  }
-}
-
 @stillwind-arbitrary-property divide-y-width;
 
 @stillwind-utility divide-y-* (tw-sort: divide-y-width) {
@@ -815,6 +810,13 @@
     border-top-style: var(--tw-border-style);
     border-top-width: calc(--value(integer) * 1px * var(--tw-divide-y-reverse));
     border-bottom-width: calc(--value(integer) * 1px * calc(1 - var(--tw-divide-y-reverse)));
+  }
+}
+
+/* The utilities above reset the variable to 0, so this definition has to come after them. */
+@stillwind-utility divide-y-reverse {
+  :where(& > :not(:last-child)) {
+    --tw-divide-y-reverse: 1;
   }
 }
 

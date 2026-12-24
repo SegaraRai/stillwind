@@ -169,6 +169,43 @@ fn a_declaration_that_copies_the_written_custom_property_does_not_compete() {
 }
 
 #[test]
+fn a_later_utility_that_only_adjusts_a_variable_does_not_compete() {
+    let theme = concat!(
+        "@utility early {--rev:1} ",
+        "@utility gap {--rev:0;margin-left:calc(4px * var(--rev))} ",
+        "@utility wide {--rev:0;margin-left:calc(8px * var(--rev))} ",
+        "@utility unread {--rev:0;color:red} ",
+        "@utility late {--rev:1} ",
+        "@utility painted {--rev:1;color:blue} ",
+    );
+    for (code, conflicts) in [
+        ("const x=style('gap late');", false),
+        ("const x=style('late gap');", false),
+        ("const x=style('hover:gap hover:late');", false),
+        ("const x=style('gap! late!');", false),
+        ("const x=style(flag&&'gap late');", false),
+        // The conditional utility comes later than every unconditional one.
+        ("const x=style('gap',flag&&'early');", false),
+        ("const x=style(flag&&'early','gap');", false),
+        ("const x=style(flag&&'gap','late');", true),
+        // The order of independent conditions does not follow the utility order.
+        ("const x=style(flag&&'gap',other&&'late');", true),
+        ("const x=style('early gap');", true),
+        ("const x=style('gap! late');", true),
+        ("const x=style('gap wide');", true),
+        ("const x=style('gap painted');", true),
+        ("const x=style('unread late');", true),
+    ] {
+        assert_eq!(
+            kinds(code, theme, &CompilerOptions::default())
+                .contains(&LintKind::ConflictingUtilities),
+            conflicts,
+            "{code}"
+        );
+    }
+}
+
+#[test]
 fn logical_and_physical_utilities_compete_in_the_configured_writing_modes() {
     let theme = concat!(
         "@utility px4 {padding-inline:1rem} @utility pt2 {padding-top:0.5rem} ",

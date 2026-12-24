@@ -255,6 +255,7 @@ impl ResolvedSupply<'_> {
     pub(super) fn coexists(&self, other: &Self) -> bool {
         compatible(&self.decisions, &other.decisions)
     }
+
     /// Returns whether this supply requires every source decision of `other` and at
     /// least one more. Its CSS then follows the CSS of `other` within one call, because
     /// the CSS of an outer condition comes before the CSS of a condition inside it.
@@ -265,6 +266,17 @@ impl ResolvedSupply<'_> {
                 .iter()
                 .all(|decision| self.decisions.contains(decision))
     }
+
+    /// Returns whether both supplies require the same source decisions. Utilities of one
+    /// call then share a class, and their order in it follows the utility order.
+    pub(super) fn shares_decisions(&self, other: &Self) -> bool {
+        self.decisions.len() == other.decisions.len()
+            && other
+                .decisions
+                .iter()
+                .all(|decision| self.decisions.contains(decision))
+    }
+
     /// Returns whether both records describe the same original contribution.
     /// Different inherited paths and direct base identities do not change its origin.
     pub(super) fn same_supply(&self, other: &Self) -> bool {

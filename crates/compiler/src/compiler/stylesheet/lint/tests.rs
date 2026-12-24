@@ -246,6 +246,27 @@ fn a_utility_that_reads_a_variable_and_one_that_sets_it_do_not_compete() {
 }
 
 #[test]
+fn a_utility_that_adjusts_a_variable_of_another_one_does_not_compete() {
+    assert_eq!(
+        default_findings(
+            ".a { @apply space-x-4 space-x-reverse; } .b { @apply divide-y-reverse divide-y-2; } .c { @apply md:space-y-4! md:space-y-reverse!; }"
+        ),
+        []
+    );
+    for css in [
+        ".a { @apply space-x-4 space-x-8; }",
+        ".a { @apply space-x-4! space-x-reverse; }",
+    ] {
+        assert!(
+            default_findings(css)
+                .iter()
+                .any(|(kind, _, _)| *kind == LintKind::ConflictingUtilities),
+            "{css}"
+        );
+    }
+}
+
+#[test]
 fn conflict_findings_of_an_application_offer_a_named_logical_utility() {
     let options = CompilerOptions {
         lint: LintOverrides {

@@ -1176,12 +1176,6 @@ is itself the sort key.
 
 @stillwind-arbitrary-property --tw-space-x-reverse;
 
-@stillwind-utility space-x-reverse (tw-sort: row-gap) {
-  :where(& > :not(:last-child)) {
-    --tw-space-x-reverse: 1;
-  }
-}
-
 @stillwind-utility space-x-* (tw-sort: row-gap) {
   :where(& > :not(:last-child)) {
     --tw-space-x-reverse: 0;
@@ -1225,6 +1219,13 @@ is itself the sort key.
   }
 }
 
+/* The utilities above reset the variable to 0, so this definition has to come after them. */
+@stillwind-utility space-x-reverse (tw-sort: row-gap) {
+  :where(& > :not(:last-child)) {
+    --tw-space-x-reverse: 1;
+  }
+}
+
 @stillwind-arbitrary-property margin-inline;
 
 @stillwind-utility mx-auto {
@@ -1248,12 +1249,6 @@ is itself the sort key.
 }
 
 @stillwind-arbitrary-property --tw-space-y-reverse;
-
-@stillwind-utility space-y-reverse (tw-sort: column-gap) {
-  :where(& > :not(:last-child)) {
-    --tw-space-y-reverse: 1;
-  }
-}
 
 @stillwind-utility space-y-* (tw-sort: column-gap) {
   :where(& > :not(:last-child)) {
@@ -1295,6 +1290,13 @@ is itself the sort key.
       calc(--value(--space-*, --spacing-*, --spacing(), [length-percentage]) * -1) *
         calc(1 - var(--tw-space-y-reverse))
     );
+  }
+}
+
+/* The utilities above reset the variable to 0, so this definition has to come after them. */
+@stillwind-utility space-y-reverse (tw-sort: column-gap) {
+  :where(& > :not(:last-child)) {
+    --tw-space-y-reverse: 1;
   }
 }
 
@@ -4709,12 +4711,6 @@ their stops. Without color stop utilities, the value is the complete argument li
 
 @stillwind-arbitrary-property --tw-divide-x-reverse;
 
-@stillwind-utility divide-x-reverse {
-  :where(& > :not(:last-child)) {
-    --tw-divide-x-reverse: 1;
-  }
-}
-
 @stillwind-arbitrary-property divide-x-width;
 
 @stillwind-utility divide-x-* (tw-sort: divide-x-width) {
@@ -4737,6 +4733,13 @@ their stops. Without color stop utilities, the value is the complete argument li
     border-inline-style: var(--tw-border-style);
     border-inline-start-width: calc(--value(integer) * 1px * var(--tw-divide-x-reverse));
     border-inline-end-width: calc(--value(integer) * 1px * calc(1 - var(--tw-divide-x-reverse)));
+  }
+}
+
+/* The utilities above reset the variable to 0, so this definition has to come after them. */
+@stillwind-utility divide-x-reverse {
+  :where(& > :not(:last-child)) {
+    --tw-divide-x-reverse: 1;
   }
 }
 
@@ -4766,12 +4769,6 @@ their stops. Without color stop utilities, the value is the complete argument li
 
 @stillwind-arbitrary-property --tw-divide-y-reverse;
 
-@stillwind-utility divide-y-reverse {
-  :where(& > :not(:last-child)) {
-    --tw-divide-y-reverse: 1;
-  }
-}
-
 @stillwind-arbitrary-property divide-y-width;
 
 @stillwind-utility divide-y-* (tw-sort: divide-y-width) {
@@ -4796,6 +4793,13 @@ their stops. Without color stop utilities, the value is the complete argument li
     border-top-style: var(--tw-border-style);
     border-top-width: calc(--value(integer) * 1px * var(--tw-divide-y-reverse));
     border-bottom-width: calc(--value(integer) * 1px * calc(1 - var(--tw-divide-y-reverse)));
+  }
+}
+
+/* The utilities above reset the variable to 0, so this definition has to come after them. */
+@stillwind-utility divide-y-reverse {
+  :where(& > :not(:last-child)) {
+    --tw-divide-y-reverse: 1;
   }
 }
 

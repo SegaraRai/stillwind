@@ -4,13 +4,14 @@
 //! declarations of two utility candidates and pass the property pairs here.
 //! [`describe_overlaps`] formats the property list of the message, and
 //! [`conflict_notes`] explains the overlap from W3C Webref property data and the rule
-//! settings.
+//! settings. [`adjusts_variable`] recognizes a utility that is written to be combined
+//! with the other one.
 
 use std::collections::BTreeSet;
 
 use lean_string::{LeanStr, ToLeanStr};
 
-use stillwind_css::{property_covers, writing_mode_group};
+use stillwind_css::{custom_property_references, property_covers, writing_mode_group};
 use stillwind_diagnostics::{ConflictingUtilitiesConfig, LintConfig, LintKind, LintSettings};
 use stillwind_source::JoinText;
 
@@ -25,6 +26,29 @@ pub(crate) fn conflict_policy(settings: &LintSettings) -> ConflictingUtilitiesCo
 
 /// Competing declarations of two candidates, as `(previous property, current property)`.
 pub(crate) type PropertyPairs = BTreeSet<(LeanStr, LeanStr)>;
+
+/// Returns whether a utility only adjusts the custom property `name` of another utility,
+/// as `space-x-reverse` adjusts `--tw-space-x-reverse` of `space-x-4`.
+///
+/// This holds when every property in `adjuster` is a custom property, and a declaration
+/// in `target` other than that of `name` refers to `name`. `adjuster` must hold the
+/// properties of the utility that sets `name` last, and `target` the declarations of the
+/// other utility under the same selector and conditions, as properties and values. The
+/// caller must check that the CSS of the adjusting utility comes later with the same
+/// priority, because otherwise it has no effect.
+pub(crate) fn adjusts_variable<'a>(
+    name: &str,
+    adjuster: impl IntoIterator<Item = &'a str>,
+    target: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> bool {
+    name.starts_with("--")
+        && adjuster
+            .into_iter()
+            .all(|property| property.starts_with("--"))
+        && target.into_iter().any(|(property, value)| {
+            property != name && custom_property_references(value).contains(name)
+        })
+}
 
 /// Returns the property list of the message, with `a` for one property that both
 /// candidates set and `b and a` for interfering properties, in set order.

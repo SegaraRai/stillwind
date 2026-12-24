@@ -51,6 +51,12 @@ other utility sets to the value it writes, so the order does not change the resu
   `border-dashed` or `divide-dashed`
 - A font size utility, such as `text-sm`, and a `leading-*` utility
 
+A pair also does not conflict when one utility only sets custom properties that the
+other utility reads, and its CSS comes later. For example, `space-x-reverse` changes a
+custom property of `space-x-4`, so you can write `space-x-4 space-x-reverse`. The same
+applies to utilities that you define with `@utility`. If the CSS of the first utility
+comes earlier, the other utility resets the property, and the rule reports the pair.
+
 A physical utility and a logical utility conflict only when they set the same
 side in one of the writing modes that `writingModes` lists. By default, the rule
 checks horizontal writing modes only, so `px-2 pt-2` does not conflict, but
