@@ -219,8 +219,8 @@ fn expand_applications(
 }
 
 /// Returns the candidate ranges of an `@apply` statement that applies utilities. Returns
-/// `None` for another node and for a statement with one name that starts with `--`, such
-/// as `@apply --card;`, which applies a CSS mixin that browsers resolve.
+/// `None` for another node and for a statement whose names all start with `--`, such as
+/// `@apply --card;`, which applies CSS mixins that browsers resolve.
 pub(crate) fn apply_candidates(css: &str, node: &CssNode) -> Option<Vec<Range<usize>>> {
     let CssNodeKind::AtRule {
         name,
@@ -237,11 +237,11 @@ pub(crate) fn apply_candidates(css: &str, node: &CssNode) -> Option<Vec<Range<us
         .into_iter()
         .map(|range| prelude.start + range.start..prelude.start + range.end)
         .collect::<Vec<_>>();
-    let mixin = matches!(
-        candidates.as_slice(),
-        [name] if css[name.clone()].starts_with("--")
-    );
-    (!mixin).then_some(candidates)
+    let mixins = !candidates.is_empty()
+        && candidates
+            .iter()
+            .all(|name| css[name.clone()].starts_with("--"));
+    (!mixins).then_some(candidates)
 }
 
 /// Appends the range and candidate ranges of every `@apply` statement in `nodes` that
@@ -693,6 +693,11 @@ pub(in crate::compiler) fn render_authored_variant_steps(
                         gates,
                     ))
                 }
+                VariantStep::Declarations(declarations) => {
+                    let mut body = LeanString::new();
+                    prepend_missing_declarations(&mut body, declarations);
+                    Ok((body, gates))
+                }
                 VariantStep::Media(condition) => Ok((
                     format_args!("@media {condition}{{{body}}}").to_lean_string(),
                     gates,
@@ -770,6 +775,14 @@ mod tests {
         let theme = read_theme(&source);
         let css = expand(".a { @apply outer; }", &theme, &mut Vec::new()).unwrap();
         assert_eq!(css.matches("!important").count(), 2, "{css}");
+    }
+
+    #[test]
+    fn applications_of_only_mixins_stay_in_the_output() {
+        let theme = ThemeIndex::default();
+        for css in [".a{@apply --one --two;}", ".a{@apply --one() --two();}"] {
+            assert_eq!(expand(css, &theme, &mut Vec::new()).unwrap(), css);
+        }
     }
 
     #[test]

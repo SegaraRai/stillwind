@@ -9,6 +9,7 @@
 //! places, both documented on [`ValueType::accepts`]: a CSS-wide keyword and a `var()`
 //! reference are accepted without consulting the grammar.
 
+use cssparser::{Parser, Token};
 use lightningcss::properties::background::BackgroundSize;
 use lightningcss::properties::border::BorderSideWidth;
 use lightningcss::properties::box_shadow::BoxShadow;
@@ -59,6 +60,19 @@ const ABSOLUTE_SIZES: &[&str] = &[
     "xx-large",
     "xxx-large",
 ];
+
+/// Whether `value` is the number `0` or a length of zero with any sign.
+fn is_zero(value: &str) -> bool {
+    let mut parser = Parser::new(value);
+    let zero = match parser.next() {
+        Ok(Token::Number { value, .. }) => *value == 0.0,
+        Ok(Token::Dimension { value: number, .. }) => {
+            *number == 0.0 && ValueType::Length.accepts(value)
+        }
+        _ => false,
+    };
+    zero && parser.is_exhausted()
+}
 
 /// Whether `value`, without surrounding whitespace, is one of `keywords` in any case.
 fn is_keyword(value: &str, keywords: &[&str]) -> bool {
@@ -189,6 +203,8 @@ pub enum ValueType {
     AbsoluteSize,
     /// `relative-size`: `larger` or `smaller`.
     RelativeSize,
+    /// `zero`: the number `0` or a length of zero, such as `0px`.
+    Zero,
 }
 
 impl ValueType {
@@ -279,6 +295,7 @@ impl ValueType {
             "generic-name" => Some(Self::GenericName),
             "absolute-size" => Some(Self::AbsoluteSize),
             "relative-size" => Some(Self::RelativeSize),
+            "zero" => Some(Self::Zero),
             _ => None,
         }
     }
@@ -342,6 +359,7 @@ impl ValueType {
             Self::GenericName => "generic-name",
             Self::AbsoluteSize => "absolute-size",
             Self::RelativeSize => "relative-size",
+            Self::Zero => "zero",
         }
     }
 
@@ -388,6 +406,7 @@ impl ValueType {
             Self::AbsoluteSize => Some(&["absolute-size"]),
             Self::RelativeSize => Some(&["relative-size"]),
             Self::Vector
+            | Self::Zero
             | Self::Shadow
             | Self::Content
             | Self::LinearGradientArguments
@@ -456,6 +475,7 @@ impl ValueType {
                     == 3
                     && numbers.next().is_none()
             }
+            Self::Zero => is_zero(value),
             Self::GenericName => is_keyword(value, GENERIC_FAMILIES),
             Self::AbsoluteSize => is_keyword(value, ABSOLUTE_SIZES),
             Self::RelativeSize => is_keyword(value, &["larger", "smaller"]),
@@ -534,7 +554,12 @@ impl ValueType {
                 (Self::LengthPercentage, Self::Length | Self::Percentage)
                     | (Self::AnglePercentage, Self::Angle | Self::Percentage)
                     | (Self::NumberPercentage, Self::Number | Self::Percentage)
-                    | (Self::LineWidth, Self::Length)
+                    // Tailwind reads these hints as a width or a size.
+                    | (
+                        Self::LineWidth,
+                        Self::Length | Self::Number | Self::Percentage
+                    )
+                    | (Self::BackgroundSize, Self::Length)
                     | (Self::ZIndex, Self::Integer)
             )
     }

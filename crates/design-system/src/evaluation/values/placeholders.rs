@@ -20,10 +20,13 @@ use super::super::context::EvaluationContext;
 use super::arbitrary::alpha;
 use super::colors::{resolve_compat_color, resolve_shadow_color};
 use super::domains::{
-    default_domain_value, lists_ratio, resolve_value_domains, theme_domain_pattern,
+    NUMBER_STEP, bare_number, default_domain_value, lists_ratio, resolve_value_domains,
+    theme_domain_pattern,
 };
 use super::expansion::{expand_placeholders, matching_functions};
 use super::macros::{resolve_theme_suffix_placeholder, resolve_value_map_placeholder};
+use super::theme::PatternNamespace;
+use crate::ThemeIndex;
 
 // Order is semantic: replacements may introduce functions from later families.
 const PLACEHOLDERS: &[&str] = &[
@@ -114,12 +117,39 @@ fn resolve_value(
                 let Value::Named(modifier) = modifier else {
                     return None;
                 };
-                (capture.parse::<u16>().is_ok() && modifier.parse::<u16>().is_ok())
+                (bare_number(capture, 1.0).is_some() && bare_number(modifier, 1.0).is_some())
                     .then(|| format_args!("{capture}/{modifier}").to_lean_string())
             })
         })
         .flatten();
+    if fraction.is_none() && theme.requires_fraction() {
+        return None;
+    }
     resolve_value_domains(domains, fraction.as_deref().or(capture), theme)
+}
+
+/// Returns the opacity that the modifier `value` of an arbitrary property names: the
+/// token `--opacity-<value>`, or `value` as a percentage when it is a multiple of 0.25.
+/// Returns `None` for another modifier.
+pub(in crate::evaluation) fn named_opacity(value: &str, theme: &ThemeIndex) -> Option<String> {
+    let token = PatternNamespace::parse("opacity", theme)
+        .token(value, "", theme)
+        .map(ThemeIndex::token_text);
+    opacity_percentage(token.as_deref(), value)
+}
+
+/// Returns the opacity for the text `token` that refers to a theme token, or for the
+/// bare modifier `value` when no token matches it.
+fn opacity_percentage(token: Option<&str>, value: &str) -> Option<String> {
+    match token {
+        // The value of an inline token is a fraction, like an arbitrary value.
+        Some(token) => Some(
+            token
+                .parse::<f64>()
+                .map_or_else(|_| token.to_owned(), |value| format!("{}%", value * 100.0)),
+        ),
+        None => bare_number(value, NUMBER_STEP).map(|_| format!("{value}%")),
+    }
 }
 
 /// Resolves all placeholders in `body` for one candidate.
@@ -157,13 +187,7 @@ pub(in crate::evaluation) fn resolve_css_placeholders(
                 let token = (!domains.is_empty())
                     .then(|| resolve_value_domains(domains, Some(value), theme))
                     .flatten();
-                match token {
-                    // The value of an inline token is a fraction, like an arbitrary value.
-                    Some(token) => token
-                        .parse::<f64>()
-                        .map_or_else(|_| token.to_string(), |value| format!("{}%", value * 100.0)),
-                    None => value.parse::<f64>().ok().map(|value| format!("{value}%"))?,
-                }
+                opacity_percentage(token.as_deref(), value)?
             }
             Value::Arbitrary(value) => value.parse::<f64>().map_or_else(
                 |_| Some(value.to_string()),
@@ -207,18 +231,19 @@ pub(in crate::evaluation) fn resolve_css_placeholders(
             }
             "--modifier-map" => {
                 let modifier = modifier?;
-                let modifier = match modifier {
-                    Value::Named(value) | Value::Arbitrary(value) => value,
-                    Value::CssVariable(_) => return None,
-                };
-                let replacement = split_top_level(arguments, |token| matches!(token, Token::Comma))
-                    .into_iter()
-                    .find_map(|entry| {
+                let entries = split_top_level(arguments, |token| matches!(token, Token::Comma));
+                match modifier {
+                    Value::Named(modifier) => entries.into_iter().find_map(|entry| {
                         let (key, value) = entry.trim().split_once(':')?;
-                        (key.trim() == modifier).then(|| value.trim())
-                    })?
-                    .to_lean_str();
-                Some(replacement)
+                        (key.trim() == modifier).then(|| value.trim().to_lean_str())
+                    }),
+                    // The entry `[*]` accepts every arbitrary modifier as written.
+                    Value::Arbitrary(modifier) => entries
+                        .iter()
+                        .any(|entry| entry.trim() == "[*]")
+                        .then(|| modifier.clone()),
+                    Value::CssVariable(_) => None,
+                }
             }
             _ => None,
         },

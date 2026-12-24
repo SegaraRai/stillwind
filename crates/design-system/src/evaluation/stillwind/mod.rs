@@ -19,7 +19,7 @@ pub use metadata::{
 pub use registry::stillwind_definitions;
 
 pub(super) use metadata::{
-    COMPAT_COLOR_MODERN_SPACE, COMPAT_COLOR_SUPPORT, stillwind_markers,
-    stillwind_relationship_patterns,
+    COMPAT_COLOR_MODERN_SPACE, COMPAT_COLOR_SUPPORT, COMPAT_RELATIVE_COLOR_SUPPORT,
+    stillwind_markers, stillwind_relationship_patterns,
 };
 pub(super) use registry::{arbitrary_property_order, stillwind_variants};

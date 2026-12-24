@@ -39,6 +39,22 @@ impl BrowserTargets {
             .map(Self)
     }
 
+    /// Whether every target supports `oklab(from <color> l a b / <alpha>)`.
+    pub(crate) fn supports_relative_color(&self) -> bool {
+        !self.0.is_empty()
+            && self.0.iter().all(|target| {
+                let minimum = match target.browser {
+                    Browser::Android | Browser::Chrome | Browser::Edge => [119, 0, 0],
+                    Browser::Firefox => [128, 0, 0],
+                    Browser::Safari | Browser::Ios => [16, 4, 0],
+                    Browser::Opera => [105, 0, 0],
+                    Browser::Samsung => [25, 0, 0],
+                    Browser::Ie => return false,
+                };
+                target.version >= minimum
+            })
+    }
+
     /// Whether every target supports the generated two-color `color-mix()`.
     ///
     /// `current_color` includes color variables whose runtime value may be

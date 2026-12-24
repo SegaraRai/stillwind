@@ -662,7 +662,12 @@ mod tests {
                 "color",
                 "12px foo",
                 "[12px_foo]",
-                &["color", "length-percentage"],
+                &[
+                    "color",
+                    "length-percentage",
+                    "absolute-size",
+                    "relative-size",
+                ],
             ),
             ("[width:1/2]", "width:1/2;", "width", "1/2", "1/2", &[]),
             (

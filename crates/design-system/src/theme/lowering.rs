@@ -9,9 +9,11 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use cssparser::{ParseError, Parser, Token};
-use lean_string::{LeanStr, LeanString, ToLeanString};
+use lean_string::{LeanStr, LeanString, ToLeanStr, ToLeanString};
 
-use stillwind_css::{CssNode, CssNodeKind, parse_structure};
+use stillwind_css::{
+    CssNode, CssNodeKind, find_css_functions, parse_structure, split_once_top_level,
+};
 use stillwind_source::AsciiCase;
 
 use super::declarations::{ThemeValue, ThemeValueRole};
@@ -264,6 +266,28 @@ impl ThemeIndex {
             return Ok(None);
         }
         self.rewrite(css, ColorFallbacks::Disabled)
+    }
+
+    /// Replaces each `--stillwind-builtin-token(<name>, <default>)` in the package
+    /// definition `css` with the text that refers to the token, or with the default when
+    /// the token is not active. Unlike `--theme()`, the reference receives no fallback.
+    pub(crate) fn lower_builtin_tokens(&self, css: &str) -> LeanString {
+        let mut output = css.to_lean_string();
+        for call in find_css_functions(css, &["--stillwind-builtin-token"], 0)
+            .into_iter()
+            .rev()
+        {
+            let (name, default) =
+                split_once_top_level(&css[call.arguments], |token| matches!(token, Token::Comma));
+            let text = self.token_property(name.trim()).map_or_else(
+                || default.unwrap_or_default().trim().to_lean_str(),
+                token_text,
+            );
+            if let Some(end) = call.end {
+                output.replace_range(call.start..end, &text);
+            }
+        }
+        output
     }
 
     /// Replaces functions as [`Self::lower_css_functions`] does, and adds the fallbacks of

@@ -28,7 +28,6 @@ fn arbitrary_breakpoints_distinguish_value_sources_and_exclude_containers() {
         "screen-[calc(40rem_+_1px)]",
         "viewport-[900px]",
         "group-responsive-[900px]",
-        "max-[900px]/ignored",
         "[@media(width>=900px)]",
         "[@media(900px<width)]",
         "[@media(min-height:600px)]",

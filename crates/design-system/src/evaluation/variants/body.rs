@@ -15,7 +15,8 @@
 //!
 //! A selector rule may also declare properties of its own (for example a `group`
 //! variant that also sets a custom property). Those declarations are kept separate from
-//! the utility's declarations so the emitter can place them correctly.
+//! the utility's declarations so the emitter can place them correctly. Declarations of a
+//! rule without a direct slot, beside a rule that has one, apply on their own.
 
 use std::ops::Range;
 
@@ -81,7 +82,7 @@ struct DefinitionBody<'a> {
 impl DefinitionBody<'_> {
     /// Classifies `nodes`, which are all nodes of the text in `contents`.
     fn resolve(&self, nodes: &[CssNode], contents: Range<usize>) -> Option<VariantApplication> {
-        if !has_slot(nodes) || self.has_stray_text(nodes, contents) {
+        if nodes.is_empty() || self.has_stray_text(nodes, contents) {
             return None;
         }
         if !nodes.iter().all(is_block) {
@@ -199,16 +200,23 @@ impl DefinitionBody<'_> {
             let inner = self.resolve(&block.children, block.contents.clone())?;
             return Some(nest(outer, inner));
         }
-        let (_, declarations) = self.slot_and_declarations(&block.children)?;
-        selector_application(selector, declarations, self.scope)
+        let (slot, declarations) = self.slot_and_declarations(&block.children)?;
+        if slot {
+            return selector_application(selector, declarations, self.scope);
+        }
+        if declarations.is_empty() {
+            return None;
+        }
+        let outer = selector_application(selector, Vec::new(), self.scope)?;
+        Some(nest(outer, VariantApplication::Declarations(declarations)))
     }
 
     /// Resolves the contents of a rule that has `@slot` or declarations beside nested
     /// rules with slots, such as `@slot; &:hover { @slot; }`.
     ///
     /// The direct slot applies to `&` with the declarations of the contents, and each
-    /// nested rule adds its own applications after it. Returns `None` for declarations
-    /// without a direct slot, and for a nested rule without a slot.
+    /// nested rule adds its own applications after it. Declarations without a direct
+    /// slot become [`VariantApplication::Declarations`].
     fn resolve_mixed_contents(&self, nodes: &[CssNode]) -> Option<VariantApplication> {
         let (rules, statements): (Vec<&CssNode>, Vec<&CssNode>) =
             nodes.iter().partition(|node| is_block(node));
@@ -225,7 +233,7 @@ impl DefinitionBody<'_> {
                 }
             });
         } else if !declarations.is_empty() {
-            return None;
+            applications.push(VariantApplication::Declarations(declarations));
         }
         for rule in rules {
             applications.push(self.resolve(std::slice::from_ref(rule), rule.range.clone())?);
@@ -322,6 +330,7 @@ fn nest(outer: VariantApplication, inner: VariantApplication) -> VariantApplicat
                 .map(|inner| nest(outer.clone(), inner))
                 .collect(),
         ),
+        (outer, _) if ends_with_declarations(&outer) => outer,
         (outer, VariantApplication::SelectorTemplate(selector)) if selector == "&" => outer,
         (
             VariantApplication::SelectorTemplate(selector),
@@ -343,6 +352,18 @@ fn nest(outer: VariantApplication, inner: VariantApplication) -> VariantApplicat
             }
             VariantApplication::Sequence(sequence)
         }
+    }
+}
+
+/// Whether `application` replaces the declarations of the utility, so that no
+/// application can follow it.
+fn ends_with_declarations(application: &VariantApplication) -> bool {
+    match application {
+        VariantApplication::Declarations(_) => true,
+        VariantApplication::Sequence(children) => {
+            children.last().is_some_and(ends_with_declarations)
+        }
+        _ => false,
     }
 }
 
@@ -440,11 +461,40 @@ mod tests {
         ] {
             assert_eq!(resolve_variant_body(body), Some(expected), "{body}");
         }
-        for body in [
-            "@slot; .a { color: red; }",
-            "color: red; &:hover { @slot; }",
+        let declarations = || {
+            VariantApplication::Declarations(vec![VariantDeclaration {
+                property: "color".into(),
+                value: "red".into(),
+            }])
+        };
+        for (body, expected) in [
+            (
+                "@slot; & .a { color: red; }",
+                vec![
+                    selector("&"),
+                    VariantApplication::Sequence(vec![selector("& .a"), declarations()]),
+                ],
+            ),
+            (
+                "color: red; &:hover { @slot; }",
+                vec![declarations(), selector("&:hover")],
+            ),
+            (
+                "@media print { color: red; } @media screen { @slot; }",
+                vec![
+                    VariantApplication::Sequence(vec![
+                        VariantApplication::Media("print".into()),
+                        declarations(),
+                    ]),
+                    VariantApplication::Media("screen".into()),
+                ],
+            ),
         ] {
-            assert_eq!(resolve_variant_body(body), None, "{body}");
+            assert_eq!(
+                resolve_variant_body(body),
+                Some(VariantApplication::Compound(expected)),
+                "{body}"
+            );
         }
     }
 

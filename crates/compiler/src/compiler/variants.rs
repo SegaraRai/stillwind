@@ -78,6 +78,9 @@ pub(super) enum VariantStep<'a> {
         /// retained.
         condition: &'a str,
     },
+    /// Declarations that take the place of the rule's own. It is the last step of its
+    /// path.
+    Declarations(&'a [VariantDeclaration]),
     /// A CSS `@media` wrapper.
     Media(
         /// Query prelude without `@media` or braces; includes required condition
@@ -111,6 +114,12 @@ pub(super) enum VariantStep<'a> {
 /// compound application keep their written order, and later applications only multiply
 /// the paths. The Compound alternatives use an explicit stack; sequential children
 /// share this expansion.
+///
+/// The declarations of a variant such as `before` belong to the element that the variant
+/// selects, so they must not depend on later applications. When one follows, they get a
+/// path of their own that ends with [`VariantStep::Declarations`]: `before:hover` gives
+/// `&::before` with the declarations and `&::before:hover` without them. Such a path is not
+/// extended.
 pub(super) fn variant_paths(applications: &[VariantApplication]) -> Vec<Vec<VariantStep<'_>>> {
     let mut paths = vec![Vec::new()];
     for application in applications {
@@ -163,6 +172,9 @@ pub(super) fn variant_paths(applications: &[VariantApplication]) -> Vec<Vec<Vari
                     declarations,
                     condition,
                 },
+                VariantApplication::Declarations(declarations) => {
+                    VariantStep::Declarations(declarations)
+                }
                 VariantApplication::Media(condition) => VariantStep::Media(condition),
                 VariantApplication::Container(condition) => VariantStep::Container(condition),
                 VariantApplication::Supports(condition) => VariantStep::Supports(condition),
@@ -173,18 +185,53 @@ pub(super) fn variant_paths(applications: &[VariantApplication]) -> Vec<Vec<Vari
             };
             alternatives.push(vec![step]);
         }
-        paths = paths
-            .into_iter()
-            .flat_map(|path| {
-                alternatives.iter().map(move |step| {
-                    let mut path = path.clone();
-                    path.extend(step);
-                    path
-                })
-            })
-            .collect();
+        let mut extended = Vec::new();
+        for path in paths {
+            if matches!(path.last(), Some(VariantStep::Declarations(_))) {
+                extended.push(path);
+                continue;
+            }
+            let (declarations, path) = detach_declarations(path);
+            extended.extend(declarations);
+            extended.extend(alternatives.iter().map(|steps| {
+                let mut path = path.clone();
+                path.extend(steps);
+                path
+            }));
+        }
+        paths = extended;
     }
     paths
+}
+
+/// Separates the declarations of the last step of `path`. Returns the path that only has
+/// them, when the step declares any, and the path without them.
+fn detach_declarations(
+    mut path: Vec<VariantStep<'_>>,
+) -> (Option<Vec<VariantStep<'_>>>, Vec<VariantStep<'_>>) {
+    let (step, declarations) = match path.last() {
+        Some(VariantStep::SelectorRule {
+            selector,
+            declarations,
+        }) => (VariantStep::SelectorTemplate(selector), *declarations),
+        Some(VariantStep::SelectorMediaRule {
+            selector,
+            declarations,
+            condition,
+        }) => (
+            VariantStep::SelectorMedia {
+                selector,
+                condition,
+            },
+            *declarations,
+        ),
+        _ => return (None, path),
+    };
+    path.pop();
+    path.push(step);
+    let mut separate = path.clone();
+    separate.push(VariantStep::Declarations(declarations));
+    (Some(separate), path)
 }
 
 /// Whether every step of every path is a condition that can wrap a rule without a
@@ -421,6 +468,38 @@ mod tests {
     fn render_variant_path(body: &str, applications: &[VariantApplication]) -> LeanString {
         render_authored_variant_path(body, applications, &identifiers())
             .expect("the default generator cannot reject a name")
+    }
+
+    #[test]
+    fn variant_declarations_do_not_depend_on_later_variants() {
+        let content = [VariantDeclaration {
+            property: "content".into(),
+            value: "\"\"".into(),
+        }];
+        let before = VariantApplication::SelectorRule {
+            selector: "&::before".into(),
+            declarations: content.to_vec(),
+        };
+        let states = VariantApplication::Compound(vec![
+            VariantApplication::SelectorTemplate("&:hover".into()),
+            VariantApplication::Media("print".into()),
+        ]);
+        let paths = |applications: &[VariantApplication]| {
+            variant_paths(applications)
+                .iter()
+                .map(|path| {
+                    (
+                        path.len(),
+                        matches!(path.last(), Some(VariantStep::Declarations(_))),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(paths(std::slice::from_ref(&before)), [(1, false)]);
+        assert_eq!(
+            paths(&[before, states]),
+            [(2, true), (2, false), (2, false)]
+        );
     }
 
     #[test]

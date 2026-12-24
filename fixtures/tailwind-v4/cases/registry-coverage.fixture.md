@@ -277,7 +277,7 @@ decoration-slice decoration-clone
 ### Candidates
 
 ```text
--order-[var(--x)] -bg-linear-[125deg] -bg-linear-[1.3rad]
+-order-[var(--x)] -bg-linear-[125deg] -bg-linear-[1.3rad] -bg-linear-[to_bottom]
 ```
 
 ### Expected CSS

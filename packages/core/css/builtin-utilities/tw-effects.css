@@ -528,43 +528,31 @@ CSS Color 5 relative-color operation.
 }
 
 @stillwind-utility drop-shadow-* (exclusive) {
-  --tw-drop-shadow-size: drop-shadow(
-    --stillwind-builtin-shadow-color(--drop-shadow-*, --tw-drop-shadow-color)
+  --tw-drop-shadow-size: --stillwind-builtin-shadow-color(
+    drop-shadow --drop-shadow-*,
+    --tw-drop-shadow-color
   );
-  --tw-drop-shadow: drop-shadow(--value(--drop-shadow-*));
+  --tw-drop-shadow: --stillwind-builtin-shadow-color(drop-shadow --drop-shadow-*);
   filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,)
     var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,)
     var(--tw-drop-shadow,);
 }
 
 @stillwind-utility drop-shadow {
-  --tw-drop-shadow-size: drop-shadow(
-    --stillwind-builtin-shadow-color(--drop-shadow, --tw-drop-shadow-color)
+  --tw-drop-shadow-size: --stillwind-builtin-shadow-color(
+    drop-shadow --drop-shadow,
+    --tw-drop-shadow-color
   );
-  --tw-drop-shadow: drop-shadow(--value(--drop-shadow));
+  --tw-drop-shadow: --stillwind-builtin-shadow-color(drop-shadow --drop-shadow);
   filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,)
     var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,)
     var(--tw-drop-shadow,);
 }
 
 @stillwind-utility drop-shadow-* (exclusive) {
-  --tw-drop-shadow-size: drop-shadow(
-    --stillwind-builtin-shadow-color([shadow], --tw-drop-shadow-color)
-  );
-  --tw-drop-shadow: var(--tw-drop-shadow-size);
-  filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,)
-    var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,)
-    var(--tw-drop-shadow,);
-}
-
-@stillwind-utility drop-shadow-* (exclusive) {
-  --tw-drop-shadow-alpha: --alpha(--modifier(--opacity-*));
-  --tw-drop-shadow-size: drop-shadow(
-    --stillwind-builtin-shadow-color(
-      [shadow],
-      --tw-drop-shadow-color,
-      --alpha(--modifier(--opacity-*))
-    )
+  --tw-drop-shadow-size: --stillwind-builtin-shadow-color(
+    drop-shadow [shadow],
+    --tw-drop-shadow-color
   );
   --tw-drop-shadow: var(--tw-drop-shadow-size);
   filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,)
@@ -574,12 +562,23 @@ CSS Color 5 relative-color operation.
 
 @stillwind-utility drop-shadow-* (exclusive) {
   --tw-drop-shadow-alpha: --alpha(--modifier(--opacity-*));
-  --tw-drop-shadow-size: drop-shadow(
-    --stillwind-builtin-shadow-color(
-      --drop-shadow-*,
-      --tw-drop-shadow-color,
-      --alpha(--modifier(--opacity-*))
-    )
+  --tw-drop-shadow-size: --stillwind-builtin-shadow-color(
+    drop-shadow [shadow],
+    --tw-drop-shadow-color,
+    --alpha(--modifier(--opacity-*))
+  );
+  --tw-drop-shadow: var(--tw-drop-shadow-size);
+  filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,)
+    var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,)
+    var(--tw-drop-shadow,);
+}
+
+@stillwind-utility drop-shadow-* (exclusive) {
+  --tw-drop-shadow-alpha: --alpha(--modifier(--opacity-*));
+  --tw-drop-shadow-size: --stillwind-builtin-shadow-color(
+    drop-shadow --drop-shadow-*,
+    --tw-drop-shadow-color,
+    --alpha(--modifier(--opacity-*))
   );
   --tw-drop-shadow: var(--tw-drop-shadow-size);
   filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,)
@@ -589,14 +588,12 @@ CSS Color 5 relative-color operation.
 
 @stillwind-utility drop-shadow {
   --tw-drop-shadow-alpha: --alpha(--modifier(--opacity-*));
-  --tw-drop-shadow-size: drop-shadow(
-    --stillwind-builtin-shadow-color(
-      --drop-shadow,
-      --tw-drop-shadow-color,
-      --alpha(--modifier(--opacity-*))
-    )
+  --tw-drop-shadow-size: --stillwind-builtin-shadow-color(
+    drop-shadow --drop-shadow,
+    --tw-drop-shadow-color,
+    --alpha(--modifier(--opacity-*))
   );
-  --tw-drop-shadow: var(--tw-drop-shadow-size);
+  --tw-drop-shadow: --stillwind-builtin-shadow-color(drop-shadow --drop-shadow);
   filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,)
     var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,)
     var(--tw-drop-shadow,);
@@ -677,7 +674,7 @@ CSS Color 5 relative-color operation.
 }
 
 @stillwind-utility -hue-rotate-* {
-  --tw-hue-rotate: hue-rotate(calc(--value(--hue-rotate-*) * -1));
+  --tw-hue-rotate: hue-rotate(calc(--value(--hue-rotate-*, [angle]) * -1));
   filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,)
     var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,)
     var(--tw-drop-shadow,);
@@ -767,6 +764,17 @@ CSS Color 5 relative-color operation.
     var(--tw-drop-shadow,);
 }
 
+@stillwind-utility filter {
+  @stillwind-require-properties --tw-blur;
+  filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,)
+    var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,)
+    var(--tw-drop-shadow,);
+}
+
+@stillwind-utility filter-* {
+  filter: --value([*]);
+}
+
 @stillwind-utility filter-none {
   filter: none;
 }
@@ -777,6 +785,28 @@ CSS Color 5 relative-color operation.
 @stillwind-arbitrary-property backdrop-filter;
 
 @stillwind-arbitrary-property --tw-backdrop-blur;
+
+@stillwind-utility backdrop-filter {
+  @stillwind-require-properties --tw-backdrop-blur;
+  -webkit-backdrop-filter: var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,)
+    var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,)
+    var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,)
+    var(--tw-backdrop-sepia,);
+  backdrop-filter: var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,)
+    var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,)
+    var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,)
+    var(--tw-backdrop-sepia,);
+}
+
+@stillwind-utility backdrop-filter-none {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+@stillwind-utility backdrop-filter-* {
+  -webkit-backdrop-filter: --value([*]);
+  backdrop-filter: --value([*]);
+}
 
 @stillwind-utility backdrop-blur-none {
   --tw-backdrop-blur: ;
@@ -991,7 +1021,9 @@ CSS Color 5 relative-color operation.
 }
 
 @stillwind-utility -backdrop-hue-rotate-* {
-  --tw-backdrop-hue-rotate: hue-rotate(calc(--value(--backdrop-hue-rotate-*, --hue-rotate-*) * -1));
+  --tw-backdrop-hue-rotate: hue-rotate(
+    calc(--value(--backdrop-hue-rotate-*, --hue-rotate-*, [angle]) * -1)
+  );
   -webkit-backdrop-filter: var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,)
     var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,)
     var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,)

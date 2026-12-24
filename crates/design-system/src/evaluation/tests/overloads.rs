@@ -224,7 +224,8 @@ fn resolves_user_utilities_with_the_same_value_domains_as_built_ins() {
 @utility offset-* { inset: --value-map(auto: auto, full: 100%); }
 @utility -offset-* { inset: calc(--value-map(full: 100%) * -1); }
 @utility stencil-* { mask-size: --value([length]); }
-@utility alpha-* { opacity: --modifier(); }",
+@utility alpha-* { opacity: --modifier(); }
+@utility faded-* { color: --value(--color-*); opacity: --modifier(); }",
     )
     .unwrap();
     let theme = parse_fixture_theme(&source).unwrap();
@@ -257,11 +258,13 @@ fn resolves_user_utilities_with_the_same_value_domains_as_built_ins() {
         "mask-size: 12px;"
     );
     assert_css_eq!(
-        resolve_utility("alpha-brand/50", &theme)
+        resolve_utility("faded-brand/50", &theme)
             .unwrap()
             .declaration,
-        "opacity: 50;"
+        "color: var(--color-brand); opacity: 50;"
     );
+    // A definition that does not read the value would accept every value.
+    assert!(resolve_utility("alpha-brand/50", &theme).is_none());
 }
 
 #[test]
@@ -296,8 +299,8 @@ fn preserves_css_fallbacks_and_multiple_selector_targets() {
         FileId(1),
         None,
         None,
-        r#"@utility paint-* { color: red; color: color(display-p3 1 0 0); }
-@utility paint-* { &::before { content: "fallback"; } }"#,
+        r#"@utility paint-card { color: red; color: color(display-p3 1 0 0); }
+@utility paint-card { &::before { content: "fallback"; } }"#,
     )
     .unwrap();
     let theme = parse_fixture_theme(&source).unwrap();

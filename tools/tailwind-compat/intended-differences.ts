@@ -49,4 +49,17 @@ export const intendedDifferences: IntendedDifference[] = [
     reason: "A token keeps the priority that the stylesheet declares.",
     css: "@layer theme{:root,:host{--color-brand:red!important}}@layer utilities{.bg-brand{background-color:var(--color-brand)}}",
   },
+  {
+    name: "theme-namespaces.static-utility-tokens",
+    candidate: "perspective-origin-top",
+    reason:
+      "Tailwind also reads the token as a value of `perspective-*` and writes a position to `perspective`, which is invalid CSS.",
+    css: "@layer theme{:root,:host{--perspective-origin-top:10px 20px}}@layer utilities{.perspective-origin-top{perspective-origin:var(--perspective-origin-top)}}",
+  },
+  {
+    name: "variants.supports-operator-spacing",
+    candidate: "supports-[foo-not(display:grid)]:flex",
+    reason: "`@supports` with an unknown function is never true, so the variant is rejected.",
+    css: "",
+  },
 ];

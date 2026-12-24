@@ -100,9 +100,12 @@ fn resolves_every_upstream_static_variant_from_the_css_registry() {
 fn preserves_a_nested_selector_from_a_css_utility() {
     let resolved = resolve_utility("divide-x-[2px]", &theme()).unwrap();
 
-    assert_eq!(
-        resolved.declaration,
-        "border-inline-end-style:var(--tw-border-style);border-inline-end-width:2px;"
+    assert!(
+        resolved
+            .declaration
+            .contains_css("border-inline-start-width: calc(2px * var(--tw-divide-x-reverse));"),
+        "{}",
+        resolved.declaration
     );
     assert_eq!(
         resolved.selector.as_deref(),

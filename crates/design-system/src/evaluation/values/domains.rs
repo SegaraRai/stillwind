@@ -22,8 +22,8 @@ use super::expansion::expand_placeholder;
 use super::theme::{
     PatternNamespace, ViewportAxis, axis_size_value, bare_token_value, fraction_value, theme_value,
 };
-use crate::ThemeIndex;
 use crate::conditionals::accepts_runtime_value;
+use crate::{ThemeIndex, ThemeValue};
 
 /// Resolves the first matching domain in a comma-separated domain list.
 ///
@@ -138,6 +138,25 @@ fn multiplies_scale(domain: &str, capture: &str, theme: &ThemeIndex) -> bool {
     })
 }
 
+/// Returns the first active token that `capture` names in the `--value(...)` placeholders
+/// of `body`.
+pub(in crate::evaluation) fn body_token<'t>(
+    body: &str,
+    capture: &str,
+    theme: &'t ThemeIndex,
+) -> Option<&'t ThemeValue> {
+    find_css_functions(body, &["--value"], 0)
+        .into_iter()
+        .find_map(|call| {
+            split_top_level(&body[call.arguments], |token| matches!(token, Token::Comma))
+                .into_iter()
+                .find_map(|domain| {
+                    let (namespace, suffix) = theme_domain_pattern(domain.trim(), theme)?;
+                    namespace.token(capture, suffix, theme)
+                })
+        })
+}
+
 /// Whether `domain` is a theme namespace pattern with a token that `capture` names.
 fn names_token(domain: &str, capture: &str, theme: &ThemeIndex) -> bool {
     theme_domain_pattern(domain, theme)
@@ -176,18 +195,31 @@ pub(crate) fn default_domain_value(domains: &str) -> Option<&str> {
         .filter(|value| !value.is_empty())
 }
 
-/// Replaces `\*` with `*` in the arguments of the `--value()` and `--modifier()` calls of
-/// `body`. Formatters escape the wildcard, as in `--value(--tab-size-\*, [\*])`.
+/// Restores the wildcards in the arguments of the `--value()` and `--modifier()` calls of
+/// `body` that a formatter changed: `\*` becomes `*`, as in
+/// `--value(--tab-size-\*, [\*])`. `--text-* --line-height`, and its short form
+/// `--text --line-height`, become `--text-*--line-height`.
 pub(crate) fn unescaped_wildcards(body: &str) -> LeanString {
     let mut output = body.to_lean_string();
-    if !body.contains("\\*") {
+    if !body.contains("\\*") && !body.contains(" --") {
         return output;
     }
     for call in find_css_functions(body, &["--value", "--modifier"], 0)
         .into_iter()
         .rev()
     {
-        let arguments = output[call.arguments.clone()].replace("\\*", "*");
+        let unescaped = output[call.arguments.clone()].replace("\\*", "*");
+        let mut arguments = String::with_capacity(unescaped.len());
+        for (index, part) in unescaped.split(" --").enumerate() {
+            if index > 0 {
+                arguments.push_str(match arguments.bytes().last() {
+                    Some(b'*') => "--",
+                    Some(byte) if byte.is_ascii_alphanumeric() => "-*--",
+                    _ => " --",
+                });
+            }
+            arguments.push_str(part);
+        }
         output.replace_range(call.arguments, &arguments);
     }
     output
@@ -239,36 +271,37 @@ impl NumericDomain {
     }
 
     /// Returns the CSS value for `capture`, or `None` when the domain does not accept
-    /// it. The number must be written in decimal digits with an optional `-` and an
-    /// optional fraction, so `inf`, `NaN`, `+1`, and `1e3` are rejected. An integer
-    /// must have no fraction, and a percentage must end with `%`.
+    /// it. As in Tailwind, the number has no sign and is written in its shortest form, so
+    /// `-1`, `+1`, `.5`, `2.50`, and `1e3` are rejected. A `number` is a multiple of 0.25,
+    /// an integer has no fraction, and a percentage is an integer that ends with `%`.
     #[must_use]
     pub fn resolve(&self, capture: &str) -> Option<LeanStr> {
-        let digits = match self.kind {
-            NumericKind::Integer | NumericKind::Number => capture,
-            NumericKind::Percentage => capture.strip_suffix('%')?,
+        let (digits, step) = match self.kind {
+            NumericKind::Integer => (capture, 1.0),
+            NumericKind::Number => (capture, NUMBER_STEP),
+            NumericKind::Percentage => (capture.strip_suffix('%')?, 1.0),
         };
-        let (whole, fraction) = digits
-            .strip_prefix('-')
-            .unwrap_or(digits)
-            .split_once('.')
-            .map_or(
-                (digits.strip_prefix('-').unwrap_or(digits), None),
-                |(whole, fraction)| (whole, Some(fraction)),
-            );
-        let is_digits =
-            |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
-        if !is_digits(whole)
-            || fraction.is_some_and(|fraction| !is_digits(fraction))
-            || (self.kind == NumericKind::Integer && fraction.is_some())
-        {
-            return None;
-        }
-        let number = digits.parse::<f64>().ok()?;
+        let number = bare_number(digits, step)?;
         (self.min..=self.max)
             .contains(&number)
             .then(|| capture.to_lean_str())
     }
+}
+
+/// Step of the bare numbers that Tailwind accepts for spacing, `number`, and opacity.
+pub(in crate::evaluation) const NUMBER_STEP: f64 = 0.25;
+
+/// Returns the number that `digits` writes, or `None` unless it is a nonnegative multiple
+/// of `step` in its shortest decimal form.
+pub(in crate::evaluation) fn bare_number(digits: &str, step: f64) -> Option<f64> {
+    if !digits
+        .bytes()
+        .all(|byte| byte.is_ascii_digit() || byte == b'.')
+    {
+        return None;
+    }
+    let number = digits.parse::<f64>().ok()?;
+    (number % step == 0.0 && number.to_string() == digits).then_some(number)
 }
 
 /// Parses one bound of a numeric range: a number, `∞`, or `-∞`.
@@ -530,6 +563,39 @@ mod tests {
     use crate::{StillwindDefinitions, ThemeIndex};
 
     #[test]
+    fn patterns_that_formatters_changed_are_restored() {
+        for (arguments, expected) in [
+            (r"--size-\*, [\*]", "--size-*, [*]"),
+            ("--text-* --line-height", "--text-*--line-height"),
+            ("--text --line-height", "--text-*--line-height"),
+            ("--text, --leading-*", "--text, --leading-*"),
+        ] {
+            assert_eq!(
+                unescaped_wildcards(&format!("x: --value({arguments});")),
+                format!("x: --value({expected});")
+            );
+        }
+    }
+
+    #[test]
+    fn bare_numbers_are_nonnegative_multiples_in_their_shortest_form() {
+        for (digits, step, expected) in [
+            ("4", 1.0, Some(4.0)),
+            ("1.5", 1.0, None),
+            ("1.5", NUMBER_STEP, Some(1.5)),
+            ("0.375", NUMBER_STEP, None),
+            ("2.50", NUMBER_STEP, None),
+            (".75", NUMBER_STEP, None),
+            ("-1", NUMBER_STEP, None),
+            ("+1", NUMBER_STEP, None),
+            ("1e3", NUMBER_STEP, None),
+            ("", NUMBER_STEP, None),
+        ] {
+            assert_eq!(bare_number(digits, step), expected, "{digits}");
+        }
+    }
+
+    #[test]
     fn domain_lists_keep_function_commas_and_typed_capture_boundaries() {
         let configured = ThemeBuilder {
             registry: Arc::new(StillwindDefinitions::from_css(PACKAGE_CSS)),
@@ -659,7 +725,8 @@ mod tests {
         assert_eq!(stretch.resolve("100"), None);
 
         let integer = NumericDomain::parse("integer").unwrap();
-        assert_eq!(integer.resolve("-3").as_deref(), Some("-3"));
+        assert_eq!(integer.resolve("3").as_deref(), Some("3"));
+        assert_eq!(integer.resolve("-3"), None);
         assert_eq!(integer.resolve("1.5"), None);
 
         let line = NumericDomain::parse("integer [1, ∞]").unwrap();

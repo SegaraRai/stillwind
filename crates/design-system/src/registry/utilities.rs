@@ -146,6 +146,11 @@ pub struct UtilityRole {
     /// from the same source. Definitions without the flag, arbitrary values, and
     /// variables are not affected.
     pub exclusive: bool,
+    /// `(named)`: the definition accepts no arbitrary value and no variable.
+    pub named: bool,
+    /// `(typed)`: an arbitrary value must match the grammar of a listed type. Without the
+    /// flag, a value that no definition accepts by its type is emitted as written.
+    pub typed: bool,
 }
 
 /// Parsed definition header: the decoded name and its descriptors.
@@ -160,10 +165,10 @@ struct UtilityHeader {
 ///
 /// The name is the first whitespace-delimited token. The descriptor list, when present,
 /// is one parenthesized, comma-separated list of `tw-sort: <identifier>`, `functional`,
-/// `fallback`, `stop`, `exclusive`, and `implementation`. `tw-sort` can occur only once. `fallback`
-/// and `stop` require `functional`. Returns `None` when the header is empty, its name
-/// cannot be decoded, or its descriptor list is invalid or unsupported. Callers omit
-/// rejected definitions from the registry.
+/// `fallback`, `stop`, `exclusive`, `named`, `typed`, and `implementation`. `tw-sort` can occur
+/// only once. `fallback` and `stop` require `functional`. Returns `None` when the header
+/// is empty, its name cannot be decoded, or its descriptor list is invalid or
+/// unsupported. Callers omit rejected definitions from the registry.
 fn parse_utility_header(header: &str) -> Option<UtilityHeader> {
     let end = whitespace_separated_ranges(header).first()?.end;
     let mut parsed = UtilityHeader {
@@ -196,6 +201,12 @@ fn parse_utility_header(header: &str) -> Option<UtilityHeader> {
             }
             None if descriptor.trim() == "exclusive" => {
                 parsed.role.exclusive = true;
+            }
+            None if descriptor.trim() == "named" => {
+                parsed.role.named = true;
+            }
+            None if descriptor.trim() == "typed" => {
+                parsed.role.typed = true;
             }
             None if descriptor.trim() == "implementation" => {
                 parsed.implementation = true;

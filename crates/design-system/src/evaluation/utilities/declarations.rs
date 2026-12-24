@@ -21,7 +21,10 @@ use stillwind_css::{
 use stillwind_syntax::Value;
 
 use super::super::context::{ArbitraryValueCheck, EvaluationContext, ValueSelections};
-use super::super::values::{PreparedValues, color_fallback, resolve_css_placeholders};
+use super::super::stillwind::{COMPAT_COLOR_SUPPORT, COMPAT_RELATIVE_COLOR_SUPPORT};
+use super::super::values::{
+    PreparedValues, color_fallback, relative_color_fallback, resolve_css_placeholders,
+};
 use super::formatting::resolve_declaration_value;
 use super::resolve::{
     UtilityArbitraryUse, UtilityDeclaration, UtilityTokenUse, diagnostic_property,
@@ -52,8 +55,15 @@ pub(in crate::evaluation) struct ResolvedCssBranch {
     /// Serialized CSS without the generated outer capability query. Authored nested
     /// blocks remain present.
     pub(in crate::evaluation) declaration: LeanStr,
+    /// Condition of the capability query that contains the branch.
+    pub(in crate::evaluation) condition: &'static str,
     /// Declaration records belonging to this branch, before candidate priority.
     pub(in crate::evaluation) policy_declarations: Vec<UtilityDeclaration>,
+}
+
+/// Whether `declaration` needs the modifier of a candidate.
+fn reads_modifier(declaration: &str) -> bool {
+    declaration.contains("--modifier(") || declaration.contains("--modifier-map(")
 }
 
 /// Placeholder requirements matched by a declaration group and its nested blocks.
@@ -184,7 +194,7 @@ impl PreparedDeclarations {
             .any(|declaration| declaration.text.contains("--value("));
         let requires_modifier = declarations
             .iter()
-            .any(|declaration| declaration.text.contains("--modifier("));
+            .any(|declaration| reads_modifier(&declaration.text));
         let required_declarations = declarations
             .iter()
             .map(|declaration| {
@@ -295,7 +305,8 @@ struct PreparedNestedDeclarations {
 /// Returns resolved CSS and diagnostic selections, or [`None`] when a required
 /// placeholder remains unresolved. An empty static body
 /// can return an empty result. The inputs are not modified.
-#[allow(clippy::too_many_arguments)] // One flag per evaluation policy of the caller.
+// One flag per evaluation policy of the caller.
+#[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
 pub(in crate::evaluation) fn resolve_css_declarations(
     body: &str,
     utility_name: &str,
@@ -306,6 +317,7 @@ pub(in crate::evaluation) fn resolve_css_declarations(
     color_compatibility: bool,
     arbitrary_check: ArbitraryValueCheck,
     implementation: bool,
+    requires_fraction: bool,
 ) -> Option<ResolvedCssDeclarations> {
     let expanded;
     let prepared = if let Some(prepared) = theme.programs().declarations(body) {
@@ -326,6 +338,7 @@ pub(in crate::evaluation) fn resolve_css_declarations(
         color_compatibility,
         arbitrary_check,
         implementation,
+        requires_fraction,
     )
 }
 
@@ -344,7 +357,11 @@ pub(in crate::evaluation) fn resolve_css_declarations(
 /// Returns `None` when this group fails a required placeholder gate. A nested group
 /// that fails its gates is omitted, and its requirements remain unsatisfied in its
 /// parent. An empty static group can return an empty result.
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+#[allow(
+    clippy::too_many_arguments,
+    clippy::too_many_lines,
+    clippy::fn_params_excessive_bools
+)]
 fn resolve_prepared_declarations(
     prepared: &PreparedDeclarations,
     utility_name: &str,
@@ -355,6 +372,7 @@ fn resolve_prepared_declarations(
     color_compatibility: bool,
     arbitrary_check: ArbitraryValueCheck,
     implementation: bool,
+    requires_fraction: bool,
 ) -> Option<ResolvedCssDeclarations> {
     let PreparedDeclarations {
         declarations,
@@ -381,6 +399,7 @@ fn resolve_prepared_declarations(
                 color_compatibility && !nested.supports_color_mix,
                 arbitrary_check,
                 implementation,
+                requires_fraction,
             ) else {
                 continue;
             };
@@ -437,7 +456,8 @@ fn resolve_prepared_declarations(
                 }));
             continue;
         }
-        let tracked = EvaluationContext::tracked(theme, arbitrary_check);
+        let tracked = EvaluationContext::tracked(theme, arbitrary_check)
+            .with_required_fraction(requires_fraction);
         let theme = &tracked;
         let authored_declaration = &authored.text;
         let contains_placeholder = authored_declaration.contains("--value(")
@@ -448,7 +468,7 @@ fn resolve_prepared_declarations(
             || authored_declaration.contains("--alpha(")
             || authored_declaration.contains("--compat-color(")
             || authored_declaration.contains("--stillwind-builtin-shadow-color(");
-        let contains_modifier = authored_declaration.contains("--modifier(");
+        let contains_modifier = reads_modifier(authored_declaration);
         let contains_required = authored_declaration.contains("--stillwind-builtin-shadow-color(");
         let contains_value = authored_declaration.contains("--value(");
         let static_value = authored.static_value(stillwind);
@@ -481,10 +501,19 @@ fn resolve_prepared_declarations(
             resolved_value |= contains_value;
             resolved_modifier |= contains_modifier;
             resolved_required_declarations += usize::from(contains_required);
-            let declaration = if color_compatibility
-                && let Some(fallback) = color_fallback(&declaration, theme)
-            {
+            let fallback = color_compatibility
+                .then(|| {
+                    relative_color_fallback(&declaration, theme)
+                        .map(|fallback| (fallback, COMPAT_RELATIVE_COLOR_SUPPORT))
+                        .or_else(|| {
+                            color_fallback(&declaration, theme)
+                                .map(|fallback| (fallback, COMPAT_COLOR_SUPPORT))
+                        })
+                })
+                .flatten();
+            let declaration = if let Some((fallback, condition)) = fallback {
                 output.compat_modern.push(ResolvedCssBranch {
+                    condition,
                     policy_declarations: policy_declarations(
                         &declaration,
                         implementation && static_value.is_some(),
@@ -517,7 +546,11 @@ fn resolve_prepared_declarations(
     // Static declarations in a functional body are supporting declarations, not an
     // independent branch. For example the generic `translate-*` body must not emit
     // `translate: …` when none of its typed values match.
-    (!*uses_placeholder || resolved_placeholder)
+    // A stylesheet's definition without a `--value()` that remains, such as the name without
+    // a value of a `--default()` definition, can leave out all declarations that read the
+    // modifier.
+    let optional_modifier = !stillwind && modifier.is_none();
+    (!*uses_placeholder || resolved_placeholder || (optional_modifier && !*uses_value))
         .then_some(())
         // A modifier-only sibling (such as `text-*/leading`) cannot make an unresolved
         // value branch valid. This is what prevents a color token from being
@@ -526,7 +559,7 @@ fn resolve_prepared_declarations(
         // In a stylesheet's definition, a candidate without a modifier leaves out the
         // declarations that read it, as in Tailwind. The package definitions of a name
         // divide their candidates by the presence of the modifier.
-        .filter(|()| !*requires_modifier || resolved_modifier || (!stillwind && modifier.is_none()))
+        .filter(|()| !*requires_modifier || resolved_modifier || optional_modifier)
         .filter(|()| resolved_required_declarations == *required_declarations)
         .map(|()| output)
 }
@@ -633,6 +666,7 @@ mod tests {
                 true,
                 ArbitraryValueCheck::Grammar,
                 false,
+                false,
             )
             .is_none()
         );
@@ -645,6 +679,7 @@ mod tests {
             false,
             true,
             ArbitraryValueCheck::Grammar,
+            false,
             false,
         )
         .unwrap();

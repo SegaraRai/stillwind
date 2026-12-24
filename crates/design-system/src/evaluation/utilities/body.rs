@@ -20,7 +20,6 @@ use stillwind_source::ReplaceText;
 use stillwind_syntax::Value;
 
 use super::super::context::ArbitraryValueCheck;
-use super::super::stillwind::COMPAT_COLOR_SUPPORT;
 use super::super::values::reads_fraction;
 use super::declarations::resolve_css_declarations;
 use super::nested::{
@@ -255,6 +254,11 @@ pub(in crate::evaluation) struct PreparedUtilityBody {
     nested: Vec<ParsedNestedUtilityRule>,
     required_properties: Vec<LeanStr>,
     consumes_modifier: bool,
+    /// Whether the value and the modifier of a candidate must form one fraction, because
+    /// nothing else in the body reads the modifier.
+    requires_fraction: bool,
+    /// Whether the body reads the value of a candidate.
+    reads_value: bool,
 }
 
 impl PreparedUtilityBody {
@@ -276,6 +280,11 @@ impl PreparedUtilityBody {
             return Ok(None);
         }
         let (text, required_properties) = take_property_requirements(text)?;
+        let text = if text.contains("--stillwind-builtin-token(") {
+            theme.lower_builtin_tokens(&text)
+        } else {
+            text
+        };
         let text = match theme.lower_css_functions(&text) {
             // Without a `--value()`, the body would accept every value of a candidate.
             Ok(Some(lowered)) if text.contains("--value(") && !lowered.contains("--value(") => {
@@ -290,16 +299,21 @@ impl PreparedUtilityBody {
         let Some((body, nested)) = split_nested_conditions(direct) else {
             return Ok(None);
         };
-        let consumes_modifier = std::iter::once(body.as_str())
-            .chain(nested.iter().map(|rule| rule.body.as_str()))
-            .any(|body| body.contains("--modifier") || reads_fraction(body));
+        let bodies =
+            || std::iter::once(body.as_str()).chain(nested.iter().map(|rule| rule.body.as_str()));
+        let reads_modifier = bodies().any(|body| body.contains("--modifier"));
+        let reads_fraction = bodies().any(reads_fraction);
+        let reads_value = bodies().any(|body| body.contains("--value"))
+            || parent_body.is_some_and(|body| body.contains("--value"));
         Ok(Some(Self {
             body: (body).into(),
             selector: selector.map(Into::into),
             parent_body: (parent_body.map(LeanString::from)).map(Into::into),
             nested,
             required_properties,
-            consumes_modifier,
+            consumes_modifier: reads_modifier || reads_fraction,
+            requires_fraction: reads_fraction && !reads_modifier,
+            reads_value,
         }))
     }
 
@@ -342,8 +356,17 @@ fn resolve_valid_utility_body(
             color_compatibility,
             arbitrary_check,
             utility.implementation,
+            modifier.is_some() && prepared.requires_fraction,
         )
     };
+    if utility.role.typed && arbitrary_check == ArbitraryValueCheck::WellFormed {
+        return None;
+    }
+    // As in Tailwind, a wildcard definition of a stylesheet must read the value, because it
+    // would accept every value otherwise.
+    if utility.position.is_none() && utility.name.ends_with('*') && !prepared.reads_value {
+        return None;
+    }
     // A slash modifier is meaningful only when a branch explicitly consumes it. This
     // prevents a broad base branch (for example `bg-*`'s color declaration) from
     // accepting `bg-red-500/not-an-opacity` merely because another overload happened to
@@ -367,7 +390,7 @@ fn resolve_valid_utility_body(
             policy_declarations: modern.policy_declarations,
             compatibility: true,
             at_rule: NestedUtilityAtRule::Supports,
-            condition: COMPAT_COLOR_SUPPORT.to_lean_str(),
+            condition: modern.condition.to_lean_str(),
             parent: None,
             declaration: modern.declaration,
             inside: true,
@@ -427,7 +450,7 @@ fn resolve_valid_utility_body(
                         policy_declarations: modern.policy_declarations,
                         compatibility: true,
                         at_rule: NestedUtilityAtRule::Supports,
-                        condition: COMPAT_COLOR_SUPPORT.to_lean_str(),
+                        condition: modern.condition.to_lean_str(),
                         parent: Some((*at_rule, condition.to_lean_str())),
                         declaration: modern.declaration,
                         inside: true,
@@ -464,7 +487,7 @@ fn resolve_valid_utility_body(
                 policy_declarations: modern.policy_declarations,
                 compatibility: true,
                 at_rule: NestedUtilityAtRule::Supports,
-                condition: COMPAT_COLOR_SUPPORT.to_lean_str(),
+                condition: modern.condition.to_lean_str(),
                 parent: None,
                 declaration: modern.declaration,
                 inside: true,
@@ -530,11 +553,10 @@ fn resolve_valid_utility_body(
 }
 
 /// Expands a conditional whose prelude names a theme namespace pattern into one rule
-/// per active token, ordered by numeric value.
+/// per active token, ordered as [`breakpoint_sort_key`] describes.
 ///
 /// This is how a wildcard definition such as `max-w-*` learns its variants from the
-/// theme. Tokens that are not numeric lengths sort last, so an unparsable value cannot
-/// displace a real scale.
+/// theme.
 fn expand_theme_wildcard_nested(
     condition: &str,
     body: &str,
@@ -562,8 +584,8 @@ fn expand_theme_wildcard_nested(
         .map(|(_, token)| token)
         .collect::<Vec<_>>();
     tokens.sort_by(|left, right| {
-        css_length_sort_key(&theme.condition_value(left))
-            .partial_cmp(&css_length_sort_key(&theme.condition_value(right)))
+        breakpoint_sort_key(&theme.condition_value(left))
+            .partial_cmp(&breakpoint_sort_key(&theme.condition_value(right)))
             .unwrap_or(std::cmp::Ordering::Equal)
     });
     tokens
@@ -578,20 +600,25 @@ fn expand_theme_wildcard_nested(
         .collect()
 }
 
-/// Sort key for a CSS length, normalizing `rem` and `em` to pixels.
+/// Sort key of a breakpoint, as Tailwind orders them: first the unit, or the name of the
+/// function that the value starts with, and then the number.
 ///
-/// A value that is not a plain length is infinite, which keeps it after every
-/// measurable length regardless of the author's unit choice.
-fn css_length_sort_key(value: &str) -> f64 {
+/// The number is NaN for a function, so values of one function compare as equal and keep
+/// the order of their tokens.
+fn breakpoint_sort_key(value: &str) -> (LeanString, f64) {
     let value = value.trim();
-    for (unit, scale) in [("rem", 16.0), ("em", 16.0), ("px", 1.0)] {
-        if let Some(number) = value.strip_suffix(unit)
-            && let Ok(number) = number.trim().parse::<f64>()
-        {
-            return number * scale;
-        }
+    if let Some((function, _)) = value.split_once('(') {
+        return (function.to_lean_string(), f64::NAN);
     }
-    f64::INFINITY
+    let unit = value
+        .chars()
+        .filter(|character| !character.is_ascii_digit() && *character != '.')
+        .collect();
+    let number = value
+        .trim_end_matches(|character: char| !character.is_ascii_digit())
+        .parse()
+        .unwrap_or(f64::NAN);
+    (unit, number)
 }
 
 #[cfg(test)]
@@ -599,8 +626,30 @@ mod tests {
     use super::*;
 
     #[test]
-    fn length_sort_keys_normalize_rem_to_pixels() {
-        assert!((css_length_sort_key("1rem") - 16.0).abs() < f64::EPSILON);
-        assert!((css_length_sort_key("8px") - 8.0).abs() < f64::EPSILON);
+    fn breakpoints_sort_by_unit_before_their_number() {
+        let mut values = [
+            "40rem",
+            "calc(1px + 1rem)",
+            "1600px",
+            "48em",
+            "30px",
+            "8rem",
+        ];
+        values.sort_by(|left, right| {
+            breakpoint_sort_key(left)
+                .partial_cmp(&breakpoint_sort_key(right))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        assert_eq!(
+            values,
+            [
+                "calc(1px + 1rem)",
+                "48em",
+                "30px",
+                "1600px",
+                "8rem",
+                "40rem"
+            ]
+        );
     }
 }

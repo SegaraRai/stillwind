@@ -70,6 +70,9 @@ pub(in crate::evaluation) const COMPAT_COLOR_MODERN_SPACE: &str = "oklab";
 /// Capability query that decides whether the modern color branch is usable.
 pub(in crate::evaluation) const COMPAT_COLOR_SUPPORT: &str = "color:color-mix(in lab, red, red)";
 
+/// Capability query for colors relative to a color that only the browser knows.
+pub(in crate::evaluation) const COMPAT_RELATIVE_COLOR_SUPPORT: &str = "color:lab(from red l a b)";
+
 /// Relationship patterns declared by `@stillwind-relationship`.
 pub(in crate::evaluation) fn stillwind_relationship_patterns(
     theme: &ThemeIndex,

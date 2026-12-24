@@ -35,6 +35,14 @@
 @stillwind-utility space-x-* (tw-sort: row-gap) {
   :where(& > :not(:last-child)) {
     --tw-space-x-reverse: 0;
+    margin-inline-start: --value([zero]);
+    margin-inline-end: --value([zero]);
+  }
+}
+
+@stillwind-utility space-x-* (tw-sort: row-gap) {
+  :where(& > :not(:last-child)) {
+    --tw-space-x-reverse: 0;
     margin-inline-start: calc(
       --value(--space-*, --spacing-*, --spacing(), [length-percentage]) * var(--tw-space-x-reverse)
     );
@@ -94,6 +102,14 @@
 @stillwind-utility space-y-reverse (tw-sort: column-gap) {
   :where(& > :not(:last-child)) {
     --tw-space-y-reverse: 1;
+  }
+}
+
+@stillwind-utility space-y-* (tw-sort: column-gap) {
+  :where(& > :not(:last-child)) {
+    --tw-space-y-reverse: 0;
+    margin-block-start: --value([zero]);
+    margin-block-end: --value([zero]);
   }
 }
 
@@ -281,7 +297,7 @@
 }
 
 @stillwind-utility aspect-* {
-  aspect-ratio: --value(integer) / --modifier(integer);
+  aspect-ratio: --value(number) / --modifier(number);
 }
 
 /* MARK: `width` and `height` */
@@ -440,7 +456,7 @@
   max-width: none;
 }
 
-@stillwind-utility max-w-screen-* {
+@stillwind-utility max-w-screen-* (named) {
   max-width: --value(--breakpoint-*);
 }
 

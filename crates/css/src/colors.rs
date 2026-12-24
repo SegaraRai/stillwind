@@ -11,26 +11,20 @@
 
 use cssparser::{Parser, Token};
 use lean_string::{LeanString, ToLeanString};
-use lightningcss::printer::PrinterOptions;
-use lightningcss::properties::box_shadow::BoxShadow;
-use lightningcss::traits::{Parse, ToCss};
+use lightningcss::traits::Parse;
 use lightningcss::values::color::{CssColor, SRGB};
 
 use stillwind_source::JoinText;
 
 use crate::functions::find_css_functions;
 use crate::lists::{split_top_level, whitespace_separated_ranges};
-use crate::parser::{closer, consume_css_block, validate_css_syntax};
+use crate::parser::validate_css_syntax;
 
 /// Rewrites box-shadow colors with a custom-property override and CSS Color 5
 /// relative-color fallback. This is the semantic operation Tailwind uses for
 /// `shadow-*/opacity` families, while the parser owns the shadow grammar.
 #[must_use]
-pub fn shadow_with_color_fallback(
-    value: &str,
-    color_property: &str,
-    alpha: &str,
-) -> Option<LeanString> {
+pub fn shadow_with_color_fallback(value: &str, color_property: &str, alpha: &str) -> LeanString {
     shadow_with_color_override(value, color_property, Some(alpha))
 }
 
@@ -38,102 +32,114 @@ pub fn shadow_with_color_fallback(
 /// override the authored color. When `alpha` is present, the authored color is
 /// additionally converted to Tailwind's relative-color fallback.
 ///
-/// Returns `None` when any shadow cannot be parsed or serialized. An omitted color
-/// uses the parser's default color, and a final `var()` after the offsets is the color.
-/// The whole list is rewritten or no result is returned.
+/// Each shadow is rewritten on its own, as [`rewrite_shadow_color`] describes. Text that
+/// is not a shadow stays unchanged.
 #[must_use]
 pub fn shadow_with_color_override(
     value: &str,
     color_property: &str,
     alpha: Option<&str>,
-) -> Option<LeanString> {
+) -> LeanString {
     split_top_level(value, |token| matches!(token, Token::Comma))
         .into_iter()
         .map(|shadow| rewrite_shadow_color(shadow.trim(), color_property, alpha))
-        .collect::<Option<Vec<_>>>()
-        .map(|shadows| shadows.join_text(", "))
+        .collect::<Vec<_>>()
+        .join_text(", ")
 }
 
-/// Rewrites one shadow, returning `None` when it cannot be parsed or its color cannot
-/// be serialized.
+/// Rewrites the color of one shadow as Tailwind does, and keeps the other text.
 ///
-/// The trailing-component path keeps the authored color text; the fallback path
-/// reprints the parsed shadow, which is why it is only used when the color is not the
-/// final component.
-fn rewrite_shadow_color(
-    value: &str,
-    color_property: &str,
-    alpha: Option<&str>,
-) -> Option<LeanString> {
-    let trailing = trailing_top_level_css_component(value);
-    // The shadow parser rejects `var()`, so a color stands in for a final one.
-    let variable = trailing.filter(|(_, color)| is_variable(color));
-    let shadow = match variable {
-        Some((base, _)) => {
-            BoxShadow::parse_string(&format_args!("{base} red").to_lean_string()).ok()?
+/// The color is a component that can only be a color, or the one component that is
+/// neither a keyword, a length, nor a length function when two lengths are present. A
+/// shadow without such a component uses `currentcolor`. A shadow with fewer than two
+/// lengths, or with several unknown components, can hide its color in a variable and
+/// stays unchanged.
+fn rewrite_shadow_color(value: &str, color_property: &str, alpha: Option<&str>) -> LeanString {
+    let replacement = |color: &str| {
+        let color = match alpha {
+            None => color.to_lean_string(),
+            // `color-mix()` has more browser support, and its fallback is added later.
+            Some(alpha) if color.to_ascii_lowercase().starts_with("current") => {
+                format_args!("color-mix(in oklab, {color} {alpha}, transparent)").to_lean_string()
+            }
+            Some(alpha) => format_args!("oklab(from {color} l a b / {alpha})").to_lean_string(),
+        };
+        format_args!("var({color_property}, {color})").to_lean_string()
+    };
+    let mut lengths = 0;
+    let mut unknown = Vec::new();
+    let mut color = None;
+    for range in whitespace_separated_ranges(value) {
+        match shadow_component(&value[range.clone()]) {
+            ShadowComponent::Keyword => {}
+            ShadowComponent::Length => lengths += 1,
+            ShadowComponent::Color => {
+                color = Some(range);
+                break;
+            }
+            ShadowComponent::Unknown => unknown.push(range),
         }
-        None => BoxShadow::parse_string(value).ok()?,
-    };
-    if let Some((base, color)) = trailing
-        && (variable.is_some() || CssColor::parse_string(color).is_ok())
-    {
-        let fallback = alpha.map_or_else(
-            || color.to_lean_string(),
-            |alpha| format_args!("oklab(from {color} l a b / {alpha})").to_lean_string(),
-        );
-        return Some(format_args!("{base} var({color_property}, {fallback})").to_lean_string());
     }
-
-    let has_color = whitespace_separated_ranges(value)
-        .into_iter()
-        .any(|range| CssColor::parse_string(&value[range]).is_ok());
-    if !has_color {
-        // The shadow uses the browser's default color.
-        let fallback = alpha.map_or_else(
-            || "currentcolor".to_lean_string(),
-            |alpha| {
-                format_args!("color-mix(in oklab, currentcolor {alpha}, transparent)")
-                    .to_lean_string()
-            },
-        );
-        return Some(format_args!("{value} var({color_property}, {fallback})").to_lean_string());
+    if color.is_none() && lengths >= 2 {
+        if unknown.is_empty() {
+            return format_args!("{value} {}", replacement("currentcolor")).to_lean_string();
+        }
+        if unknown.len() == 1 {
+            color = unknown.pop();
+        }
     }
-
-    // The fallback remains grammar-driven for shadows whose color is not written as the
-    // final component. The package's theme shadows take the source preserving path
-    // above, so their authored precision is retained.
-    let color: LeanString = shadow
-        .color
-        .to_css_string(PrinterOptions::default())
-        .ok()?
-        .into();
-    let lengths = [
-        &shadow.x_offset,
-        &shadow.y_offset,
-        &shadow.blur,
-        &shadow.spread,
-    ]
-    .into_iter()
-    .map(|length| length.to_css_string(PrinterOptions::default()).ok())
-    .collect::<Option<Vec<_>>>()?
-    .join_text(" ");
-    let without_color = if shadow.inset {
-        format_args!("inset {lengths}").to_lean_string()
-    } else {
-        lengths
-    };
-    let fallback = alpha.map_or_else(
-        || color.clone(),
-        |alpha| format_args!("oklab(from {color} l a b / {alpha})").to_lean_string(),
-    );
-    Some(format_args!("{without_color} var({color_property}, {fallback})").to_lean_string())
+    let mut output = value.to_lean_string();
+    if let Some(range) = color {
+        output.replace_range(range.clone(), &replacement(&value[range]));
+    }
+    output
 }
 
-/// Whether `value` is one `var()` function.
-fn is_variable(value: &str) -> bool {
-    find_css_functions(value, &["var"], 0)
-        .first()
-        .is_some_and(|function| function.start == 0 && function.end == Some(value.len()))
+/// What one whitespace-separated component of a shadow can be.
+enum ShadowComponent {
+    /// `inset` or a CSS-wide keyword.
+    Keyword,
+    /// A number, a dimension, or a function that returns a length.
+    Length,
+    /// A named color, a hexadecimal color, or a color function.
+    Color,
+    /// Any other component, such as `var(--x)`.
+    Unknown,
+}
+
+fn shadow_component(component: &str) -> ShadowComponent {
+    const COLOR_FUNCTIONS: [&str; 15] = [
+        "color",
+        "color-mix",
+        "contrast-color",
+        "device-cmyk",
+        "hsl",
+        "hsla",
+        "hwb",
+        "lab",
+        "lch",
+        "light-dark",
+        "oklab",
+        "oklch",
+        "rgb",
+        "rgba",
+        "--alpha",
+    ];
+    const LENGTH_FUNCTIONS: [&str; 5] = ["calc", "clamp", "max", "min", "--spacing"];
+    let is =
+        |name: &str, names: &[&str]| names.iter().any(|other| name.eq_ignore_ascii_case(other));
+    match Parser::new(component).next() {
+        Ok(Token::Number { .. } | Token::Dimension { .. } | Token::Percentage { .. }) => {
+            ShadowComponent::Length
+        }
+        Ok(Token::Function(name)) if is(name, &COLOR_FUNCTIONS) => ShadowComponent::Color,
+        Ok(Token::Function(name)) if is(name, &LENGTH_FUNCTIONS) => ShadowComponent::Length,
+        Ok(Token::Ident(name)) if is(name, &["inset", "inherit", "initial", "revert", "unset"]) => {
+            ShadowComponent::Keyword
+        }
+        _ if CssColor::parse_string(component).is_ok() => ShadowComponent::Color,
+        _ => ShadowComponent::Unknown,
+    }
 }
 
 /// Converts a fully determined CSS color to sRGB components in the inclusive range
@@ -224,33 +230,6 @@ pub fn color_hex(value: &str) -> Option<HexColor> {
     Some(HexColor { hex, in_gamut })
 }
 
-/// Splits `value` into everything before the last top-level whitespace and the
-/// non-empty component after it.
-///
-/// Used to find a shadow's trailing color without assuming the color is a single token;
-/// `None` when there is no such boundary.
-fn trailing_top_level_css_component(value: &str) -> Option<(&str, &str)> {
-    let mut parser = Parser::new(value);
-    let mut boundary = None;
-    loop {
-        let start = parser.position().byte_index();
-        let Ok(token) = parser.next_including_whitespace_and_comments() else {
-            break;
-        };
-        let block = closer(token).is_some();
-        if matches!(token, Token::WhiteSpace(_)) {
-            boundary = Some(start);
-        }
-        if block {
-            let _ = consume_css_block(&mut parser);
-        }
-    }
-    let boundary = boundary?;
-    let (base, component) = value.split_at(boundary);
-    let component = component.trim();
-    (!base.trim().is_empty() && !component.is_empty()).then_some((base.trim_end(), component))
-}
-
 /// Accepts one complete CSS string token with no trailing tokens.
 pub(super) fn is_css_string(value: &str) -> bool {
     let mut parser = Parser::new(value);
@@ -327,10 +306,7 @@ mod tests {
                 "--tw-shadow-color",
                 None,
             ),
-            Some(
-                "0 0 1px var(--tw-shadow-color, rgb(255 0 0 / 0.4)), 0 0 3px var(--tw-shadow-color, rgb(0 0 255 / 0.2))"
-                    .to_lean_string()
-            )
+            "0 0 1px var(--tw-shadow-color, rgb(255 0 0 / 0.4)), 0 0 3px var(--tw-shadow-color, rgb(0 0 255 / 0.2))"
         );
     }
 
@@ -342,10 +318,7 @@ mod tests {
                 "--tw-inset-shadow-color",
                 "50%",
             ),
-            Some(
-                "inset 0 2px 4px var(--tw-inset-shadow-color, oklab(from rgb(0 0 0 / 0.05) l a b / 50%))"
-                    .to_lean_string()
-            )
+            "inset 0 2px 4px var(--tw-inset-shadow-color, oklab(from rgb(0 0 0 / 0.05) l a b / 50%))"
         );
     }
 }
@@ -355,13 +328,32 @@ mod boundary_tests {
     use super::*;
 
     #[test]
-    fn comma_and_component_scanners_preserve_nested_and_quoted_text() {
+    fn css_strings_are_one_complete_token() {
         assert!(is_css_string("'a b'"));
         assert!(!is_css_string("'a"));
         assert!(!is_css_string("a"));
-        assert_eq!(
-            trailing_top_level_css_component("0 1px rgb(1, 2, 3)"),
-            Some(("0 1px", "rgb(1, 2, 3)"))
-        );
+    }
+
+    #[test]
+    fn shadow_colors_are_found_beside_variables_and_length_functions() {
+        for (shadow, expected) in [
+            (
+                "0 0 calc(var(--spacing) * 1) black",
+                "0 0 calc(var(--spacing) * 1) var(--c, black)",
+            ),
+            ("0 1px var(--brand)", "0 1px var(--c, var(--brand))"),
+            ("inset 0 1px 2px", "inset 0 1px 2px var(--c, currentcolor)"),
+            (
+                "0 1px var(--blur) var(--brand)",
+                "0 1px var(--blur) var(--brand)",
+            ),
+            ("var(--shadow)", "var(--shadow)"),
+        ] {
+            assert_eq!(
+                shadow_with_color_override(shadow, "--c", None),
+                expected,
+                "{shadow}"
+            );
+        }
     }
 }

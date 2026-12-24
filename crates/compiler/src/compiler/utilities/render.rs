@@ -62,39 +62,19 @@ pub(in crate::compiler) fn render_utility_rule(
             })
             .collect();
     }
-    let mut paths = vec![Vec::new()];
-    for variant in &utility.variants {
-        let Ok(application) = resolve_variant(variant, theme) else {
-            continue;
-        };
-        let alternatives = match application {
-            VariantApplication::Compound(applications) => applications,
-            application => vec![application],
-        };
-        paths = paths
-            .into_iter()
-            .flat_map(|path| {
-                alternatives.iter().cloned().map(move |application| {
-                    let mut path = path.clone();
-                    path.push(application);
-                    path
-                })
-            })
-            .collect();
-    }
-    paths
+    let applications = utility
+        .variants
         .iter()
-        .map(|applications| {
-            render_utility_rule_path(
-                class_selector,
-                utility,
-                declaration,
-                nested_rule,
-                applications,
-                identifiers,
-            )
-        })
-        .collect()
+        .filter_map(|variant| resolve_variant(variant, theme).ok())
+        .collect::<Vec<_>>();
+    render_utility_rule_path(
+        class_selector,
+        utility,
+        declaration,
+        nested_rule,
+        &applications,
+        identifiers,
+    )
 }
 
 /// Renders all alternatives of an already-resolved variant path.
@@ -131,7 +111,9 @@ pub(in crate::compiler) fn render_utility_rule_path(
 /// the target. The utility's own selector, such as `& > span`, is applied last, as the
 /// innermost nesting level: `hover:` on that utility selects `.x:hover > span`, as in
 /// Tailwind, rather than `.x > span:hover`. Declarations a variant contributes are only
-/// prepended when the body does not already set that property.
+/// prepended when the body does not already set that property. A path that ends with
+/// [`VariantStep::Declarations`] renders a rule with those declarations in place of the
+/// utility's, and renders nothing for a `nested_rule`, so that the rule occurs once.
 ///
 /// In [`VariantContext::Document`], the rule starts from the element that
 /// [`document_rule_target`] finds instead of `class_selector`, and the step that
@@ -147,6 +129,22 @@ fn render_utility_steps(
     applications: &[VariantStep<'_>],
     identifiers: &IdentifierContext,
 ) -> Result<LeanString, CompileDiagnostic> {
+    let replacement = match applications.last() {
+        Some(VariantStep::Declarations(_)) if nested_rule.is_some() => {
+            return Ok(LeanString::new());
+        }
+        Some(VariantStep::Declarations(declarations)) => {
+            let mut body = LeanString::new();
+            prepend_missing_declarations(&mut body, declarations);
+            Some(body)
+        }
+        _ => None,
+    };
+    let declaration = replacement.as_deref().unwrap_or(declaration);
+    let own_selector = utility
+        .selector
+        .as_deref()
+        .filter(|_| replacement.is_none());
     let authored_declaration = declaration;
     let mut declaration = declaration.to_lean_string();
     let Some((mut selector, target)) = rule_start(class_selector, utility, applications) else {
@@ -215,6 +213,8 @@ fn render_utility_steps(
             VariantStep::Layer(name) => {
                 layers.push(name);
             }
+            // `declaration` already contains them.
+            VariantStep::Declarations(_) => {}
             VariantStep::Scope(_) => {
                 return render_scoped_utility_steps(
                     class_selector,
@@ -227,7 +227,7 @@ fn render_utility_steps(
             }
         }
     }
-    if let Some(template) = utility.selector.as_deref() {
+    if let Some(template) = own_selector {
         selector = nested_utility_selector(template, &selector);
         if selector.is_empty() {
             return Ok(LeanString::new());
@@ -413,6 +413,7 @@ fn document_rule_target<'a>(steps: &[VariantStep<'a>]) -> Option<(usize, &'a str
             | VariantStep::SelectorMediaRule { selector, .. } => selector,
             VariantStep::SelectorSuffix(_)
             | VariantStep::SelectorCondition(_)
+            | VariantStep::Declarations(_)
             | VariantStep::Conditional(_) => return Some(None),
             VariantStep::Media(_)
             | VariantStep::Container(_)
@@ -443,6 +444,7 @@ fn nesting_parent(
                     | VariantStep::Container(_)
                     | VariantStep::Supports(_)
                     | VariantStep::Scope(_)
+                    | VariantStep::Declarations(_)
                     | VariantStep::StartingStyle
                     | VariantStep::Layer(_)
             )

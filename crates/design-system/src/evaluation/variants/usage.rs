@@ -188,7 +188,8 @@ fn application_tokens(application: &VariantApplication) -> BTreeSet<LeanStr> {
                 tokens.extend(application_tokens(child));
             }
         }
-        VariantApplication::SelectorRule { declarations, .. } => {
+        VariantApplication::SelectorRule { declarations, .. }
+        | VariantApplication::Declarations(declarations) => {
             for declaration in declarations {
                 tokens.extend(inspect_css_value(&declaration.value).1);
             }

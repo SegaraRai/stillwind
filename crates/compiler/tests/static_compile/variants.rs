@@ -645,8 +645,8 @@ fn utility_ir_gate_keeps_fallbacks_and_selector_overloads() {
         &css_source(
             FileId(2),
             r#"@import "stillwind/utilities.css" layer(utilities);
-@utility paint-* { color: red; color: color(display-p3 1 0 0); }
-@utility paint-* { &::before { content: "fallback"; } }"#,
+@utility paint-card { color: red; color: color(display-p3 1 0 0); }
+@utility paint-card { &::before { content: "fallback"; } }"#,
         )
         .unwrap(),
         &CssSourceName::from("stillwind.css"),
@@ -771,9 +771,9 @@ const props = style("divide-x-[2px]");"#,
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
     assert!(
         result.css.contains(":where(.")
-            && result.css.contains(
-                "border-inline-end-style:var(--tw-border-style);border-inline-end-width:2px;"
-            ),
+            && result
+                .css
+                .contains_css("border-inline-start-width: calc(2px * var(--tw-divide-x-reverse));"),
         "{}",
         result.css
     );

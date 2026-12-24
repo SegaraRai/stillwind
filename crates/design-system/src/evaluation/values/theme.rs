@@ -17,6 +17,7 @@ use stillwind_syntax::decode_arbitrary_value;
 
 use super::super::context::{ArbitraryValueCheck, EvaluationContext};
 use super::arbitrary::parse_css_variable;
+use super::domains::{NUMBER_STEP, bare_number};
 use crate::{ThemeIndex, ThemeNamespace, ThemeValue};
 
 /// The namespace that a theme namespace pattern such as `--color-*` reads.
@@ -202,7 +203,7 @@ pub(in crate::evaluation) fn theme_value(
         }
         _ if namespace.scale.is_some()
             && let Some(token) = theme.scale(&namespace.name)
-            && let Ok(number) = value.parse::<f64>() =>
+            && let Some(number) = bare_number(value, NUMBER_STEP) =>
         {
             if number == 0.0 {
                 return Some("0".to_lean_str());

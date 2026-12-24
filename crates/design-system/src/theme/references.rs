@@ -68,10 +68,11 @@ pub(crate) fn resolve_css_functions(
                 }
                 let scale = scale.as_deref()?;
                 // Tailwind replaces 0 with `0px` to keep a <length> for `calc()`, and 1
-                // with the scale itself. Other values keep the authored argument text.
-                match arguments.parse::<f64>() {
-                    Ok(0.0) => "0px".to_owned(),
-                    Ok(1.0) => scale.to_owned(),
+                // with the scale itself, also when a unit follows the number.
+                // Other values keep the authored argument text.
+                match leading_number(arguments) {
+                    Some(0.0) => "0px".to_owned(),
+                    Some(1.0) => scale.to_owned(),
                     _ => format!("calc({scale} * {arguments})"),
                 }
             } else {
@@ -111,6 +112,17 @@ pub(crate) fn resolve_css_functions(
         }
     }
     None
+}
+
+/// Returns the number of `value` when it is one number, percentage, or dimension.
+fn leading_number(value: &str) -> Option<f64> {
+    let mut parser = Parser::new(value);
+    let number = match parser.next().ok()? {
+        Token::Number { value, .. } | Token::Dimension { value, .. } => f64::from(*value),
+        Token::Percentage { unit_value, .. } => f64::from(*unit_value) * 100.0,
+        _ => return None,
+    };
+    parser.is_exhausted().then_some(number)
 }
 
 /// A malformed `--theme()` reference and its byte offset within a value.
@@ -284,6 +296,19 @@ fn resolve_references<'a>(
                     } else {
                         value
                     }
+                } else if token_value.reference {
+                    // No rule declares the token, so its value is the fallback.
+                    resolve_references(
+                        &token_value.value.value,
+                        ReferenceContext::Declaration,
+                        token,
+                        depth + 1,
+                        0,
+                    )
+                    .unwrap_or_default()
+                    .map(|value| {
+                        format_args!("var({}, {value})", token_value.name.value).to_lean_string()
+                    })
                 } else {
                     Some(token_value.reference_text().into())
                 };

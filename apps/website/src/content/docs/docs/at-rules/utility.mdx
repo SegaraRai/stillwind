@@ -49,6 +49,9 @@ export const list = style("content-auto stack-3");
 `--value()` lists the accepted forms of the value, and the first matching form
 decides. `--modifier()` reads the part after `/` in the same way.
 
+A `@utility` whose name ends with `-*` must read `--value()`. Otherwise it matches no
+class name.
+
 | Form           | Accepts                        | Example candidate |
 | -------------- | ------------------------------ | ----------------- |
 | `--tab-size-*` | A token of the namespace       | `tab-width-wide`  |

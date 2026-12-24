@@ -232,7 +232,8 @@ fn declaration_policies(utility: &CompiledUtility, theme: &ThemeIndex) -> Vec<Po
                 let mut expanded = css.to_lean_string();
                 for step in path {
                     if let VariantStep::SelectorRule { declarations, .. }
-                    | VariantStep::SelectorMediaRule { declarations, .. } = step
+                    | VariantStep::SelectorMediaRule { declarations, .. }
+                    | VariantStep::Declarations(declarations) = step
                     {
                         prepend_missing_declarations(&mut expanded, declarations);
                     }

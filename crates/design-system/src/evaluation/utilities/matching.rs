@@ -27,7 +27,9 @@ use stillwind_syntax::{
 };
 
 use super::super::context::ArbitraryValueCheck;
-use super::super::values::{expand_placeholder, named_value_source, theme_domain_pattern};
+use super::super::values::{
+    body_token, expand_placeholder, named_value_source, theme_domain_pattern,
+};
 use super::body::{
     UtilityResolution, UtilityResolutionDiagnosticData, UtilityResolutionError,
     resolve_css_utility_body,
@@ -363,7 +365,8 @@ fn combine(resolutions: impl IntoIterator<Item = UtilityResolution>) -> Option<U
 ///   properties that it sets, and then the exact ones first, so `p-*` wins.
 ///
 /// An exact definition of the package replaces the package's own wildcard definitions,
-/// because the package writes its definitions for this rule.
+/// because the package writes its definitions for this rule. A theme token that the
+/// wildcard definitions read by the same name replaces the exact definition in turn.
 fn resolve_ordered_layers(
     name: &str,
     modifier: Option<&Value>,
@@ -372,9 +375,10 @@ fn resolve_ordered_layers(
     arbitrary_check: ArbitraryValueCheck,
 ) -> Result<Vec<UtilityLayer>, UtilityResolutionError> {
     let key = utility_registration_key(name, modifier, negative);
-    let package_exact = theme.registry().has_exact_utility(&key);
+    let package_exact =
+        theme.registry().has_exact_utility(&key) && !token_replaces_exact(&key, theme);
     let exact = if package_exact || theme.has_exact_utility(&key) {
-        resolve_exact_layers(&key, theme, arbitrary_check)?
+        resolve_exact_layers(&key, package_exact, theme, arbitrary_check)?
     } else {
         Vec::new()
     };
@@ -421,9 +425,10 @@ fn resolve_ordered_layers(
 }
 
 /// Resolves the exact definitions of `key`: those of the package, of plugins, and of the
-/// stylesheet, in this order.
+/// stylesheet, in this order. `package` tells whether the first group contributes.
 fn resolve_exact_layers(
     key: &str,
+    package: bool,
     theme: &ThemeIndex,
     arbitrary_check: ArbitraryValueCheck,
 ) -> Result<Vec<UtilityResolution>, UtilityResolutionError> {
@@ -433,7 +438,11 @@ fn resolve_exact_layers(
         .partition(|definition| definition.plugin);
     let mut layers = Vec::new();
     for mut definitions in [
-        theme.registry().matching_utilities(key),
+        if package {
+            theme.registry().matching_utilities(key)
+        } else {
+            Vec::new()
+        },
         plugins,
         stylesheet,
     ] {
@@ -771,7 +780,13 @@ pub(in crate::evaluation) fn resolve_css_utility_branches<'a>(
 ) -> Result<Option<UtilityResolution>, UtilityResolutionError> {
     let mut branches = Vec::new();
     let variable = unhinted_arbitrary_value(name).is_some_and(|value| value.contains("var("));
-    let utilities = retain_exclusive_source(utilities.collect(), name, theme);
+    let utilities = retain_exclusive_source(
+        utilities
+            .filter(|utility| !utility.role.named || !has_arbitrary_capture(utility, name))
+            .collect(),
+        name,
+        theme,
+    );
     // Registries list matching definitions newest first, so a project definition
     // without a directive position registers earlier the later it appears here.
     for (index, utility) in utilities.into_iter().enumerate() {
@@ -934,6 +949,38 @@ fn exclusive_value_source(
         })
         .min_by_key(|(registration, _)| *registration)
         .map(|(_, source)| source)
+}
+
+/// Whether the wildcard definition `utility` captures an arbitrary value or a variable
+/// from `name`.
+fn has_arbitrary_capture(utility: &CustomUtility, name: &str) -> bool {
+    utility
+        .name
+        .strip_suffix('*')
+        .and_then(|prefix| name.strip_prefix(prefix))
+        .is_some_and(|capture| capture.starts_with(['[', '(']))
+}
+
+/// Whether a theme token replaces the package's exact definition of the utility `name`.
+///
+/// As in Tailwind, that is so when a wildcard definition of the package reads a token that
+/// the utility names, such as `--radius-full` for `rounded-full`. An exact definition that
+/// refers to the same token stays, because it gives the same value at its own position, as
+/// `font-medium` does with `--font-weight-medium`.
+fn token_replaces_exact(name: &str, theme: &ThemeIndex) -> bool {
+    let definitions = theme.registry().matching_utilities(name);
+    definitions
+        .iter()
+        .filter_map(|definition| {
+            let capture = name.strip_prefix(definition.name.strip_suffix('*')?)?;
+            body_token(&definition.body, capture, theme)
+        })
+        .any(|token| {
+            let reference = format_args!("var({})", token.name.value).to_lean_string();
+            !definitions.iter().any(|definition| {
+                definition.name == name && definition.body.contains(reference.as_str())
+            })
+        })
 }
 
 /// Returns the source from which the wildcard definition `utility` reads the named
@@ -1262,6 +1309,7 @@ fn infer_arbitrary_value_type(value: &str, available: &[ValueType]) -> Option<Va
         return None;
     }
     [
+        ValueType::Zero,
         ValueType::Image,
         ValueType::Color,
         ValueType::Percentage,

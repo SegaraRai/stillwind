@@ -141,17 +141,18 @@ describes. In a plugin, `prefix()` returns the class name unchanged.
 
 ### Other differences
 
-| Tailwind                                   | Stillwind                                                                                                |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| `@reference`                               | Ignored; `@import` the stylesheet from the stylesheet of the project                                     |
-| `theme(--color-red-500)` in a declaration  | Becomes `var(--color-red-500)` instead of the value; conditions receive the value                        |
-| `@custom-variant x (@media print, screen)` | One media query list, as in CSS; Tailwind reads `screen` as a selector                                   |
-| `@utility p-4 { padding: 3px; }`           | Overrides the built-in padding; `utilityOrder: "tailwind"` matches Tailwind, where the built-in one wins |
-| `!important` on a `@theme` token           | Stays in the declaration of the token                                                                    |
-| `theme(colors.red.500)`                    | Stays in the CSS, where browsers reject it; use `--theme(--color-red-500)`                               |
-| `blocklist`                                | Has no effect; use the `no-restricted-utilities` lint rule                                               |
-| Utilities that generate invalid CSS        | Rejected, such as `justify-baseline`, because `justify-content` has no such value                        |
-| `addVariant()` with the v3 `:merge()` form | Skipped, as in Tailwind CSS v4                                                                           |
+| Tailwind                                     | Stillwind                                                                                                |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `@reference`                                 | Ignored; `@import` the stylesheet from the stylesheet of the project                                     |
+| `theme(--color-red-500)` in a declaration    | Becomes `var(--color-red-500)` instead of the value; conditions receive the value                        |
+| `@custom-variant x (@media print, screen)`   | One media query list, as in CSS; Tailwind reads `screen` as a selector                                   |
+| `@utility p-4 { padding: 3px; }`             | Overrides the built-in padding; `utilityOrder: "tailwind"` matches Tailwind, where the built-in one wins |
+| `!important` on a `@theme` token             | Stays in the declaration of the token                                                                    |
+| `theme(colors.red.500)`                      | Stays in the CSS, where browsers reject it; use `--theme(--color-red-500)`                               |
+| `blocklist`                                  | Has no effect; use the `no-restricted-utilities` lint rule                                               |
+| Utilities that generate invalid CSS          | Rejected, such as `justify-baseline`, because `justify-content` has no such value                        |
+| `supports-[foo(x)]` with an unknown function | Rejected, because the condition is never true                                                            |
+| `addVariant()` with the v3 `:merge()` form   | Skipped, as in Tailwind CSS v4                                                                           |
 
 [ignored-tailwind-feature](/docs/lints/ignored-tailwind-feature) reports the
 features in your stylesheet that have no effect.

@@ -56,7 +56,8 @@
     longer: in oklch longer hue,
     shorter: in oklch shorter hue,
     increasing: in oklch increasing hue,
-    decreasing: in oklch decreasing hue
+    decreasing: in oklch decreasing hue,
+    [*]
   );
   background-image: conic-gradient(var(--tw-gradient-stops));
 }
@@ -77,7 +78,8 @@
       longer: in oklch longer hue,
       shorter: in oklch shorter hue,
       increasing: in oklch increasing hue,
-      decreasing: in oklch decreasing hue
+      decreasing: in oklch decreasing hue,
+      [*]
     );
   background-image: conic-gradient(var(--tw-gradient-stops));
 }
@@ -98,7 +100,8 @@
       longer: in oklch longer hue,
       shorter: in oklch shorter hue,
       increasing: in oklch increasing hue,
-      decreasing: in oklch decreasing hue
+      decreasing: in oklch decreasing hue,
+      [*]
     );
   background-image: conic-gradient(var(--tw-gradient-stops));
 }
@@ -117,7 +120,8 @@
     longer: in oklch longer hue,
     shorter: in oklch shorter hue,
     increasing: in oklch increasing hue,
-    decreasing: in oklch decreasing hue
+    decreasing: in oklch decreasing hue,
+    [*]
   );
   background-image: radial-gradient(var(--tw-gradient-stops));
 }
@@ -216,7 +220,8 @@
         longer: in oklch longer hue,
         shorter: in oklch shorter hue,
         increasing: in oklch increasing hue,
-        decreasing: in oklch decreasing hue
+        decreasing: in oklch decreasing hue,
+        [*]
       );
   }
   background-image: linear-gradient(var(--tw-gradient-stops));
@@ -242,10 +247,16 @@
         longer: in oklch longer hue,
         shorter: in oklch shorter hue,
         increasing: in oklch increasing hue,
-        decreasing: in oklch decreasing hue
+        decreasing: in oklch decreasing hue,
+        [*]
       );
   }
   background-image: linear-gradient(var(--tw-gradient-stops));
+}
+
+@stillwind-utility -bg-linear-* (typed) {
+  --tw-gradient-position: calc(--value([angle]) * -1);
+  background-image: linear-gradient(var(--tw-gradient-stops, calc(--value([angle]) * -1)));
 }
 
 @stillwind-utility -bg-linear-* {
@@ -268,7 +279,8 @@
         longer: in oklch longer hue,
         shorter: in oklch shorter hue,
         increasing: in oklch increasing hue,
-        decreasing: in oklch decreasing hue
+        decreasing: in oklch decreasing hue,
+        [*]
       );
   }
   background-image: linear-gradient(var(--tw-gradient-stops));
@@ -504,6 +516,22 @@ their stops. Without color stop utilities, the value is the complete argument li
 
 @stillwind-utility bg-top {
   background-position: top;
+}
+
+@stillwind-utility bg-left-top {
+  background-position: left top;
+}
+
+@stillwind-utility bg-right-top {
+  background-position: right top;
+}
+
+@stillwind-utility bg-left-bottom {
+  background-position: left bottom;
+}
+
+@stillwind-utility bg-right-bottom {
+  background-position: right bottom;
 }
 
 @stillwind-utility bg-top-left {

@@ -70,6 +70,7 @@ fn part_obstacle(application: &VariantApplication) -> Option<VariantObstacle> {
         | VariantApplication::SelectorMediaRule { selector, .. } => {
             Some(selector_obstacle(selector).unwrap_or(VariantObstacle::Declarations))
         }
+        VariantApplication::Declarations(_) => Some(VariantObstacle::Declarations),
         VariantApplication::StartingStyle => Some(VariantObstacle::StartingStyle),
         VariantApplication::Scope(_) | VariantApplication::Layer(_) => {
             Some(VariantObstacle::AtRule)
@@ -158,6 +159,7 @@ fn negated_branches(application: &VariantApplication) -> Option<Vec<Branch>> {
         VariantApplication::SelectorCondition(_)
         | VariantApplication::SelectorRule { .. }
         | VariantApplication::SelectorMediaRule { .. }
+        | VariantApplication::Declarations(_)
         | VariantApplication::StartingStyle
         | VariantApplication::Layer(_)
         | VariantApplication::Scope(_) => None,

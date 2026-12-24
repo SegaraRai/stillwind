@@ -204,7 +204,9 @@ pub(super) fn application_branches(
             conditions.extend(query_conditions(condition, &Scope::Media, variant));
             vec![conditions]
         }
-        VariantApplication::StartingStyle | VariantApplication::Layer(_) => vec![Vec::new()],
+        VariantApplication::Declarations(_)
+        | VariantApplication::StartingStyle
+        | VariantApplication::Layer(_) => vec![Vec::new()],
     };
     (branches.len() <= MAX_BRANCHES).then_some(branches)
 }

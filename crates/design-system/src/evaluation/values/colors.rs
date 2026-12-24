@@ -6,14 +6,15 @@ use cssparser::{ParseError, Parser, Token};
 use lean_string::{LeanString, ToLeanString};
 
 use stillwind_css::{
-    find_css_functions, shadow_with_color_fallback, shadow_with_color_override, split_top_level,
+    find_css_functions, shadow_with_color_fallback, shadow_with_color_override,
+    split_once_top_level, split_top_level,
 };
 use stillwind_source::JoinText;
 
 use super::super::context::EvaluationContext;
 use super::super::stillwind::COMPAT_COLOR_MODERN_SPACE;
 use super::domains::resolve_value_domains;
-use super::theme::{bare_token_literal, theme_value_literal};
+use super::theme::{bare_token_literal, bare_token_value, theme_value, theme_value_literal};
 use crate::ThemeIndex;
 
 /// Resolves a color and an alpha, optionally followed by another alpha, to oklab
@@ -228,69 +229,119 @@ fn contains_current_color(value: &str) -> bool {
     scan(&mut Parser::new(value))
 }
 
-/// CSS-first extension for theme shadow opacity modifiers. `--value()` emits the normal
-/// `var(--shadow-*)` reference; this function reads the authored token to
-/// construct a CSS Color 5 relative color function.
+/// CSS-first extension for shadow utilities, whose shadow color a color utility
+/// overrides. `--value()` emits the normal `var(--shadow-*)` reference; this function
+/// reads the authored shadow and writes `var(<property>, <color>)` in place of its
+/// color.
 ///
-/// The first argument names the theme namespace whose token value is read, such as
-/// `--shadow-*`, or the bare token that a utility without a capture reads, such as
-/// `--shadow`. `[shadow]` reads an arbitrary value instead, and `inset [shadow]` adds
-/// `inset` to each shadow of its list. The second argument names the color property that will hold the result,
-/// and the optional third is an alpha override. The property name must be a custom
-/// property, because the generated function replaces that property inside the shadow.
+/// The first argument names the source: a theme namespace, such as `--shadow-*`, the
+/// bare token that a utility without a capture reads, such as `--shadow`, or `[shadow]`
+/// for an arbitrary value. A word before the source changes each shadow of the list:
+/// `inset` adds the keyword, and `drop-shadow` writes each shadow as its own
+/// `drop-shadow()`. The second argument names the custom property that holds the
+/// overriding color, and the optional third is an alpha that the authored color
+/// receives.
+///
+/// With the source alone, the shadow stays as the token or value writes it.
 pub(in crate::evaluation) fn resolve_shadow_color(
     arguments: &str,
     capture: Option<&str>,
     theme: &EvaluationContext<'_>,
 ) -> Option<LeanString> {
     let arguments = split_top_level(arguments, |token| matches!(token, Token::Comma));
-    let (domain, color_property, alpha) = match arguments.as_slice() {
-        [domain, color_property] => (*domain, *color_property, None),
-        [domain, color_property, alpha] => (*domain, *color_property, Some(alpha.trim())),
+    let (source, override_color) = match arguments.as_slice() {
+        [source] => (*source, None),
+        [source, property] => (*source, Some((property.trim(), None))),
+        [source, property, alpha] => (*source, Some((property.trim(), Some(alpha.trim())))),
         _ => return None,
     };
-    let domain = domain.trim();
-    let inset = domain.strip_prefix("inset ").map(str::trim_start);
-    let value = if inset.unwrap_or(domain) == "[shadow]" {
-        let value = resolve_value_domains("[shadow]", capture, theme)?;
-        if inset.is_some() {
-            split_top_level(&value, |token| matches!(token, Token::Comma))
-                .into_iter()
-                .map(|shadow| format_args!("inset {}", shadow.trim()).to_lean_string())
-                .collect::<Vec<_>>()
-                .join_text(", ")
-                .into()
-        } else {
-            value
-        }
+    let source = source.trim();
+    let (wrapper, source) = source
+        .split_once(char::is_whitespace)
+        .map_or((None, source), |(wrapper, source)| {
+            (Some(wrapper), source.trim_start())
+        });
+    let value = if source == "[shadow]" {
+        resolve_value_domains(source, capture, theme)?
     } else {
         // A theme branch reads tokens only, so an arbitrary value reaches the `[shadow]`
         // branch.
-        let pattern = domain.strip_prefix("--")?;
+        let pattern = source.strip_prefix("--")?;
         match (pattern.strip_suffix("-*"), capture) {
             (Some(name), Some(capture)) => {
                 theme.token_in(name, capture)?;
-                theme_value_literal(theme.namespaces().get(name)?, capture, theme)?
+                let namespace = theme.namespaces().get(name)?;
+                if override_color.is_some() {
+                    theme_value_literal(namespace, capture, theme)?
+                } else {
+                    theme_value(namespace, capture, theme)?
+                }
             }
-            (None, None) => bare_token_literal(pattern, theme)?,
+            (None, None) if override_color.is_some() => bare_token_literal(pattern, theme)?,
+            (None, None) => bare_token_value(pattern, theme)?,
             _ => return None,
         }
     };
-    // A variable hides the shadow's color, so it has no color to override.
-    if is_single_var_reference(value.strip_prefix("inset ").unwrap_or(&value)) {
-        return Some(value.into());
+    let value = match override_color {
+        // A variable hides the shadow's color, so it has no color to override.
+        Some(_) if is_single_var_reference(&value) => value,
+        Some((property, alpha)) => {
+            property.strip_prefix("--").filter(|name| {
+                !name.is_empty()
+                    && name.chars().all(|character| {
+                        character.is_ascii_alphanumeric() || matches!(character, '-' | '_')
+                    })
+            })?;
+            match alpha {
+                Some(alpha) => shadow_with_color_fallback(&value, property, alpha),
+                None => shadow_with_color_override(&value, property, None),
+            }
+            .into()
+        }
+        None => value,
+    };
+    let shadows = || split_top_level(&value, |token| matches!(token, Token::Comma)).into_iter();
+    Some(match wrapper {
+        None => value.into(),
+        Some("inset") => shadows()
+            .map(|shadow| format_args!("inset {}", shadow.trim()).to_lean_string())
+            .collect::<Vec<_>>()
+            .join_text(", "),
+        Some("drop-shadow") => shadows()
+            .map(|shadow| format_args!("drop-shadow({})", shadow.trim()).to_lean_string())
+            .collect::<Vec<_>>()
+            .join_text(" "),
+        Some(_) => return None,
+    })
+}
+
+/// Returns a fallback for relative colors that only the browser can compute, such as
+/// `oklab(from var(--x) l a b / 25%)`: the declaration with the base color in place of
+/// each relative color. Returns `None` when each relative color has a known base and
+/// alpha, or when every target supports relative colors.
+pub(in crate::evaluation) fn relative_color_fallback(
+    declaration: &str,
+    theme: &ThemeIndex,
+) -> Option<LeanString> {
+    if !declaration.contains("(from ") || theme.target().supports_relative_color() {
+        return None;
     }
-    let color_property = color_property.trim();
-    color_property.strip_prefix("--").filter(|name| {
-        !name.is_empty()
-            && name.chars().all(|character| {
-                character.is_ascii_alphanumeric() || matches!(character, '-' | '_')
-            })
-    })?;
-    match alpha {
-        Some(alpha) => shadow_with_color_fallback(&value, color_property, alpha),
-        None => shadow_with_color_override(&value, color_property, None),
+    let mut output = declaration.to_lean_string();
+    let mut runtime = false;
+    for call in find_css_functions(declaration, &["oklab"], 0)
+        .into_iter()
+        .rev()
+    {
+        let Some(base) = declaration[call.arguments.clone()].strip_prefix("from ") else {
+            continue;
+        };
+        let (base, alpha) = split_once_top_level(base, |token| matches!(token, Token::Delim('/')));
+        let base = base.trim().strip_suffix("l a b")?.trim_end();
+        runtime |= base.starts_with("var(")
+            || alpha.is_some_and(|alpha| alpha.trim_start().starts_with("var("));
+        output.replace_range(call.start..call.end?, base);
     }
+    runtime.then_some(output)
 }
 
 /// True when `value` consists of exactly one `var()` function.
@@ -435,6 +486,28 @@ mod tests {
                 )
                 .unwrap(),
                 "color:currentcolor"
+            );
+        }
+    }
+
+    #[test]
+    fn relative_colors_of_variables_fall_back_to_their_base() {
+        let snapshot = snapshot(&[]);
+        for (declaration, expected) in [
+            (
+                "--s:0 1px oklab(from var(--x) l a b / 25%)",
+                Some("--s:0 1px var(--x)"),
+            ),
+            (
+                "--s:0 1px oklab(from red l a b / var(--a))",
+                Some("--s:0 1px red"),
+            ),
+            ("--s:0 1px oklab(from red l a b / 25%)", None),
+        ] {
+            assert_eq!(
+                relative_color_fallback(declaration, snapshot.theme()).as_deref(),
+                expected,
+                "{declaration}"
             );
         }
     }

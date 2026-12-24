@@ -1335,7 +1335,7 @@ text-shadow-sm font-bold inset-shadow-sm p-px
   --perspective-origin-top: 10px 20px;
   --perspective-none: 400px;
   --list-style-type-none: disc;
-  --list-style-image-none: url(../foo.png);
+  --list-style-image-none: linear-gradient(red, blue);
   --columns-auto: 3;
   --grid-auto-columns-auto: 2fr;
   --grid-template-columns-none: 200px 1fr;
@@ -1378,7 +1378,7 @@ z-auto order-first col-auto col-start-auto row-end-auto line-clamp-none origin-t
     --perspective-origin-top: 10px 20px;
     --perspective-none: 400px;
     --list-style-type-none: disc;
-    --list-style-image-none: url(../foo.png);
+    --list-style-image-none: linear-gradient(red, blue);
     --columns-auto: 3;
     --grid-auto-columns-auto: 2fr;
     --grid-template-columns-none: 200px 1fr;

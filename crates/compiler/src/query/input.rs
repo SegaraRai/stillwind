@@ -483,7 +483,10 @@ mod tests {
         );
         assert_eq!(
             format(&fallback, "before:if(--foo):", CandidateContext::Utility).as_deref(),
-            Some("&:before {\n  content: var(--tw-content);\n  /* if(style(--foo)): … */\n}\n")
+            Some(
+                "&:before {\n  content: var(--tw-content);\n}\n\n\
+                 &:before {\n  /* if(style(--foo)): … */\n}\n"
+            )
         );
         assert_eq!(
             format(&fallback, "if(--foo):if(--bar):", CandidateContext::Utility).as_deref(),

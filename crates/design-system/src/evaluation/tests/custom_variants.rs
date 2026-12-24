@@ -165,10 +165,10 @@ fn resolves_compat_color_value_function() {
 
     let nested_source = SourceFile::new(
         FileId(3), None, None,
-        "@utility nested-tone-* { @media (width >= 1px) { color: --compat-color(red, --alpha(--modifier())); } }",
+        "@utility nested-tone-* { @media (width >= 1px) { color: --compat-color(--value([color]), --alpha(--modifier())); } }",
     ).unwrap();
     let nested_theme = parse_fixture_theme(&nested_source).unwrap();
-    let nested = resolve_utility("nested-tone-brand/50", &nested_theme).unwrap();
+    let nested = resolve_utility("nested-tone-[red]/50", &nested_theme).unwrap();
     assert!(nested.nested.iter().any(|rule| {
         rule.at_rule == NestedUtilityAtRule::Media
             && rule.declaration.contains("color-mix(in oklab")

@@ -132,7 +132,7 @@ font-serif text-3xl text-red-500 text-center font-bold italic underline decorati
 ### Candidates
 
 ```text
-text-sm/none text-[10px]/none
+text-sm/none text-[10px]/none text-sm/foo text-[10px]/foo
 ```
 
 ### Expected CSS

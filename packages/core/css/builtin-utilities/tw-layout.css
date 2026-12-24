@@ -30,6 +30,20 @@
   container-type: normal;
 }
 
+@stillwind-utility @container-normal {
+  container-name: --modifier();
+  container-type: normal;
+}
+
+@stillwind-utility @container-size {
+  container-type: size;
+}
+
+@stillwind-utility @container-size {
+  container-name: --modifier();
+  container-type: size;
+}
+
 /* MARK: `visibility` */
 
 @stillwind-arbitrary-property visibility;
@@ -813,6 +827,16 @@
   box-decoration-break: clone;
 }
 
+@stillwind-utility decoration-slice {
+  -webkit-box-decoration-break: slice;
+  box-decoration-break: slice;
+}
+
+@stillwind-utility decoration-clone {
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
 @stillwind-utility box-decoration-slice {
   -webkit-box-decoration-break: slice;
   box-decoration-break: slice;
@@ -870,6 +894,22 @@
 
 @stillwind-utility object-top {
   object-position: top;
+}
+
+@stillwind-utility object-left-top {
+  object-position: left top;
+}
+
+@stillwind-utility object-right-top {
+  object-position: right top;
+}
+
+@stillwind-utility object-left-bottom {
+  object-position: left bottom;
+}
+
+@stillwind-utility object-right-bottom {
+  object-position: right bottom;
 }
 
 @stillwind-utility object-top-left {

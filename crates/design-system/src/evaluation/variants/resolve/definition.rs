@@ -10,12 +10,13 @@ use std::cell::RefCell;
 use cssparser::{Parser, Token};
 use lean_string::{LeanStr, LeanString, ToLeanStr, ToLeanString};
 
-use stillwind_css::split_top_level;
+use stillwind_css::{find_css_functions, split_top_level};
 use stillwind_source::ReplaceText;
 use stillwind_syntax::{CandidatePrefix, decode_arbitrary_value, parse_candidate};
 
 use super::super::super::context::EvaluationContext;
 use super::super::super::stillwind::stillwind_variants;
+use super::super::super::values::bare_number;
 use super::super::application::VariantApplication;
 use super::super::body::{resolve_definition_body, resolve_variant_body};
 use super::super::negation::{negate, negation_obstacle};
@@ -132,6 +133,13 @@ pub(in crate::evaluation) fn resolve_registered_variant_candidate(
         };
         return resolve_typed_variant(custom, value_type, capture, capture_offset, theme);
     }
+    if let Some(capture) = capture
+        && ![&custom.body, &custom.shorthand_rules]
+            .into_iter()
+            .any(|text| text.contains("modifier"))
+    {
+        reject_modifier(custom, capture, capture_offset)?;
+    }
     let fail = || untyped_value_failure(custom, capture, value, capture_offset);
     let body = substitute_variant_capture(&custom.body, capture).ok_or_else(fail)?;
     let body = resolve_variant_css_placeholders(
@@ -148,6 +156,29 @@ pub(in crate::evaluation) fn resolve_registered_variant_candidate(
             resolve_definition_body(&lower_variant_body(rules, theme)?, custom.scope, &|_| None)
         })
         .ok_or_else(fail)
+}
+
+/// Fails when `capture` of `custom`, at the byte offset `capture_offset`, has a
+/// modifier. The caller has checked that the definition does not read one.
+fn reject_modifier(
+    custom: &CustomVariant,
+    capture: &str,
+    capture_offset: usize,
+) -> Result<(), VariantFailure> {
+    let Some((value, Some(_))) =
+        CandidatePrefix::parse(capture).map(|prefix| prefix.split_once('/'))
+    else {
+        return Ok(());
+    };
+    let prefix = custom
+        .wildcard_parts()
+        .map_or(custom.name.as_str(), |(prefix, _)| prefix);
+    Err(VariantFailure::new(
+        capture_offset + value.len()..capture_offset + capture.len(),
+        VariantFailureReason::UnexpectedModifier {
+            variant: format_args!("{prefix}{value}").to_lean_str(),
+        },
+    ))
 }
 
 /// Classifies the expanded `body` of `custom` and resolves its nested `@variant` blocks
@@ -333,6 +364,12 @@ fn resolve_typed_variant(
             });
     }
     let (value, modifier) = split_typed_capture(custom, capture);
+    if custom.modifier_type.is_none() {
+        // A `[variant]` definition leaves the modifier to its inner variant.
+        if value.len() < capture.len() {
+            reject_modifier(custom, capture, capture_offset)?;
+        }
+    }
     let value_range = capture_offset..capture_offset + value.len();
     let Some(body) = substitute_typed_modifier(&custom.body, custom.modifier_type, modifier) else {
         return Err(match modifier {
@@ -431,6 +468,13 @@ fn resolve_typed_variant(
         }
         StillwindVariantValueType::Nth | StillwindVariantValueType::SupportsCondition => {
             let decoded = decode_variant_capture(value);
+            // Tailwind accepts only nonnegative integers without brackets.
+            if value_type == StillwindVariantValueType::Nth
+                && !value.starts_with(['[', '('])
+                && bare_number(value, 1.0).is_none()
+            {
+                return Err(invalid_value(&decoded));
+            }
             let decoded = if value_type == StillwindVariantValueType::SupportsCondition {
                 theme
                     .lower_condition("supports", &decoded)
@@ -523,11 +567,38 @@ fn supports_feature_test(value: LeanString) -> LeanString {
             character.is_ascii_alphanumeric() || character == '-' || character == '_'
         })
     });
-    if is_function || value.contains(':') {
+    if is_function {
+        spaced_operators(&value)
+    } else if value.contains(':') {
         value
     } else {
         format_args!("{value}: var(--tw)").to_lean_string()
     }
+}
+
+/// Puts whitespace around each `and`, `or`, and `not` that a parenthesis follows, as in
+/// `(display:grid)or(gap:0)`. CSS would read the operator and the parenthesis as a
+/// function. The arguments of `selector()` stay unchanged, because `:not()` is a
+/// pseudo-class there.
+fn spaced_operators(value: &str) -> LeanString {
+    let selectors = find_css_functions(value, &["selector"], 0);
+    let mut output = value.to_lean_string();
+    for call in find_css_functions(value, &["and", "or", "not"], 0)
+        .into_iter()
+        .rev()
+    {
+        if selectors
+            .iter()
+            .any(|selector| selector.arguments.contains(&call.start))
+        {
+            continue;
+        }
+        output.insert(call.arguments.start - 1, ' ');
+        if call.start > 0 {
+            output.insert(call.start, ' ');
+        }
+    }
+    output
 }
 
 /// Returns the attribute selector of an `aria-` or `data-` variant. `prefix` is the
@@ -608,6 +679,12 @@ mod tests {
             ("selector(a:hover)", "selector(a:hover)"),
             ("font-format(woff2)", "font-format(woff2)"),
             ("(display:grid) and (gap:0)", "(display:grid) and (gap:0)"),
+            ("(display:grid)and(gap:0)", "(display:grid) and (gap:0)"),
+            ("not(display:grid)", "not (display:grid)"),
+            (
+                "selector(a:not(b))or(gap:0)",
+                "selector(a:not(b)) or (gap:0)",
+            ),
         ] {
             assert_eq!(supports_feature_test(capture.into()), expected, "{capture}");
         }

@@ -46,5 +46,5 @@ Tailwind.
 @stillwind-arbitrary-property stroke-width;
 
 @stillwind-utility stroke-* (exclusive) {
-  stroke-width: --value(--stroke-width-*, integer, [length-percentage]);
+  stroke-width: --value(--stroke-width-*, integer, [length-percentage], [number]);
 }

@@ -523,12 +523,17 @@ example-foo
   line-height: --value(--text-* --line-height);
   line-height: --modifier(number);
 }
+
+@utility short-* {
+  font-size: --value(--text);
+  line-height: --value(--text --line-height);
+}
 ```
 
 ### Candidates
 
 ```text
-example-xs example-xs/6
+example-xs example-xs/6 short-xs
 ```
 
 ### Expected CSS
@@ -548,6 +553,10 @@ example-xs example-xs/6
     line-height: 6;
   }
   .example-xs {
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--line-height);
+  }
+  .short-xs {
     font-size: var(--text-xs);
     line-height: var(--text-xs--line-height);
   }

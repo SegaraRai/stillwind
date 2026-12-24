@@ -232,7 +232,7 @@ Tailwind.
 @stillwind-arbitrary-property font-family;
 
 @stillwind-utility font-* {
-  font-family: --value(--font-*);
+  font-family: --value(--font-*, [generic-name]);
 }
 
 @stillwind-utility font-* {
@@ -272,7 +272,7 @@ Tailwind.
 @stillwind-arbitrary-property font-size;
 
 @stillwind-utility text-* (exclusive) {
-  font-size: --value(--text-*, [length-percentage]);
+  font-size: --value(--text-*, [length-percentage], [absolute-size], [relative-size]);
 }
 
 @stillwind-utility text-* (exclusive) {
@@ -299,6 +299,11 @@ Tailwind.
 @stillwind-utility text-* (exclusive) {
   font-size: --value(--text-*);
   line-height: --modifier(--leading-*, --spacing(), [length-percentage]);
+}
+
+@stillwind-utility text-* (exclusive) {
+  font-size: --value(--text-*);
+  line-height: --modifier-map(none: 1);
 }
 
 /* MARK: `line-height` */

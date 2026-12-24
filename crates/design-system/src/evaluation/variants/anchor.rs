@@ -112,6 +112,7 @@ fn advance(
         VariantApplication::Media(_)
         | VariantApplication::Container(_)
         | VariantApplication::Supports(_)
+        | VariantApplication::Declarations(_)
         | VariantApplication::StartingStyle
         | VariantApplication::Layer(_) => Some(vec![state]),
         VariantApplication::BareSelector { .. } => Some(vec![state.or(Some(index))]),

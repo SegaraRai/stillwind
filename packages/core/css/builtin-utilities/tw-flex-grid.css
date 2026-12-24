@@ -21,7 +21,7 @@
 }
 
 @stillwind-utility -order-* {
-  order: calc(--value(--order-*, integer) * -1);
+  order: calc(--value(--order-*, integer, [integer]) * -1);
 }
 
 /* MARK: `grid-column` */
@@ -191,7 +191,7 @@
 }
 
 @stillwind-utility shrink-* {
-  flex-shrink: --value(number, [number]);
+  flex-shrink: --value(integer, [number]);
 }
 
 @stillwind-utility flex-shrink {
@@ -199,7 +199,7 @@
 }
 
 @stillwind-utility flex-shrink-* {
-  flex-shrink: --value(number, [number]);
+  flex-shrink: --value(integer, [number]);
 }
 
 @stillwind-arbitrary-property flex-grow;
@@ -213,7 +213,7 @@
 }
 
 @stillwind-utility grow-* {
-  flex-grow: --value(number, [number]);
+  flex-grow: --value(integer, [number]);
 }
 
 @stillwind-utility flex-grow {
@@ -221,7 +221,7 @@
 }
 
 @stillwind-utility flex-grow-* {
-  flex-grow: --value(number, [number]);
+  flex-grow: --value(integer, [number]);
 }
 
 @stillwind-arbitrary-property flex-basis;

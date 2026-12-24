@@ -449,6 +449,7 @@ mod tests {
         ("min-[foo]", false, "[foo]", "`min-` does not accept `foo`"),
         ("@[foo]", false, "[foo]", "`@` does not accept `foo`"),
         ("nth-[foo]", false, "[foo]", "`nth-` does not accept `foo`"),
+        ("nth--3", false, "-3", "`nth-` does not accept `-3`"),
         ("min-mdd", true, "mdd", "`min-` has no value `mdd`"),
         (
             "min-(--x)",

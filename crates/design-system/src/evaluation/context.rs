@@ -29,6 +29,7 @@ pub(in crate::evaluation) struct EvaluationContext<'a> {
     selections: Option<RefCell<ValueSelections>>,
     arbitrary_check: ArbitraryValueCheck,
     reference_context: ReferenceContext,
+    requires_fraction: bool,
 }
 
 impl<'a> EvaluationContext<'a> {
@@ -40,6 +41,7 @@ impl<'a> EvaluationContext<'a> {
             selections: None,
             arbitrary_check: ArbitraryValueCheck::Grammar,
             reference_context: ReferenceContext::ArbitraryValue,
+            requires_fraction: false,
         }
     }
 
@@ -63,7 +65,21 @@ impl<'a> EvaluationContext<'a> {
             selections: Some(RefCell::new(ValueSelections::default())),
             arbitrary_check,
             reference_context: ReferenceContext::ArbitraryValue,
+            requires_fraction: false,
         }
+    }
+
+    /// Sets whether every `--value()` must read the value and the modifier of the candidate
+    /// as one fraction. Tailwind then leaves out the declarations that do not, because the
+    /// modifier would have no effect.
+    pub(in crate::evaluation) const fn with_required_fraction(mut self, required: bool) -> Self {
+        self.requires_fraction = required;
+        self
+    }
+
+    /// Returns whether a `--value()` without a fraction does not resolve.
+    pub(in crate::evaluation) const fn requires_fraction(&self) -> bool {
+        self.requires_fraction
     }
 
     /// Returns how the theme references of an arbitrary value are replaced.

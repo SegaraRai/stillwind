@@ -131,6 +131,7 @@ pub(in crate::evaluation) fn apply_nested_variant(
         ),
         VariantApplication::Conditional(_)
         | VariantApplication::SelectorCondition(_)
+        | VariantApplication::Declarations(_)
         | VariantApplication::Media(_)
         | VariantApplication::Container(_)
         | VariantApplication::Supports(_)
@@ -177,6 +178,7 @@ pub(in crate::evaluation) fn nesting_obstacle(inner: &VariantApplication) -> Var
             VariantObstacle::of_selector(selector).unwrap_or(VariantObstacle::Unsupported)
         }
         VariantApplication::Conditional(_) => VariantObstacle::RuntimeCondition,
+        VariantApplication::Declarations(_) => VariantObstacle::Declarations,
         VariantApplication::SelectorCondition(_) => VariantObstacle::Unsupported,
         VariantApplication::Media(_)
         | VariantApplication::Container(_)
@@ -202,20 +204,27 @@ fn contains_scope(application: &VariantApplication) -> bool {
 /// Each selector of the list starts with `&`, wraps a relationship ending in `&` in
 /// `:is()`, or has `&` at another position, as [`apply_enclosing_selector`] describes.
 /// The leading `&` is removed; the wrapped subject becomes `*` so the fragment tests the
-/// element at the slot. The fragments of a list are joined in `:is()`, so that
-/// every branch tests the element at the slot. A selector with a pseudo-element, such as
-/// `&::before`, returns `None` for every body, as in Tailwind. The package relationship
-/// variants place the slot inside `:is()`, `:where()`, or `:has()`, and those functions
-/// cannot contain pseudo-elements.
+/// element at the slot. An `&` before a combinator also becomes `*` in `:has()`, as in
+/// Tailwind: `has-[&>img]` gives `:has(*>img)`. The fragments of a list are joined in
+/// `:is()`, so that every branch tests the element at the slot. A selector with a
+/// pseudo-element, such as `&::before`, returns `None` for every body, as in Tailwind.
+/// The package relationship variants place the slot inside `:is()`, `:where()`, or
+/// `:has()`, and those functions cannot contain pseudo-elements.
 fn apply_nested_selector(body: &str, selector: &str) -> Option<VariantApplication> {
     if !selector_is_element_condition(selector, false) {
         return None;
     }
+    let in_has = body.contains(":has(:--value())");
     let fragments = split_top_level(selector, |token| matches!(token, Token::Comma))
         .into_iter()
         .map(|selector| {
             let selector = selector.trim();
             match selector.strip_prefix('&') {
+                // `:has(>img)` would test a child of the outer element instead of a child
+                // of the element that `:has()` finds.
+                Some(fragment) if in_has && fragment.starts_with(['>', '+', '~', ' ']) => {
+                    Some(format_args!("*{fragment}").to_lean_string())
+                }
                 Some(fragment) => Some(fragment.to_lean_string()),
                 None => wrapped_subject_condition(selector),
             }

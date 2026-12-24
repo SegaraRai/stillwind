@@ -82,6 +82,10 @@ pub enum VariantApplication {
         /// Media condition the rule is nested under.
         condition: LeanStr,
     },
+    /// Declarations that take the place of the utility's own, such as `--open: 1` in
+    /// `& { --open: 1; &::before { @slot; } }`. The application ends its sequence:
+    /// variants after it have no effect.
+    Declarations(Vec<VariantDeclaration>),
     /// A media condition that wraps the utility without changing its selector.
     Media(LeanStr),
     /// A container condition that wraps the utility without changing its selector.
@@ -121,6 +125,7 @@ impl VariantApplication {
             Self::Media(_)
             | Self::Container(_)
             | Self::Supports(_)
+            | Self::Declarations(_)
             | Self::StartingStyle
             | Self::Layer(_) => false,
             Self::Scope(prelude) => {
@@ -233,6 +238,7 @@ pub fn document_scoped_selector(application: &VariantApplication) -> Option<&str
         VariantApplication::Conditional(_)
         | VariantApplication::SelectorCondition(_)
         | VariantApplication::SelectorSuffix(_)
+        | VariantApplication::Declarations(_)
         | VariantApplication::Media(_)
         | VariantApplication::Container(_)
         | VariantApplication::Supports(_)
@@ -291,6 +297,7 @@ fn repeated_application_selector(application: &VariantApplication) -> Option<&st
             .filter(|selector| selector_repeats_subject(selector)),
         VariantApplication::Conditional(_)
         | VariantApplication::SelectorSuffix(_)
+        | VariantApplication::Declarations(_)
         | VariantApplication::Media(_)
         | VariantApplication::Container(_)
         | VariantApplication::Supports(_)

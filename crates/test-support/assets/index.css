@@ -1058,6 +1058,16 @@ to them. Without an exposure, plugin configuration sees only the v3 default valu
 @stillwind-legacy-utility order-none order-0;
 @stillwind-legacy-utility overflow-ellipsis text-ellipsis;
 @stillwind-legacy-utility break-words wrap-break-word;
+@stillwind-legacy-utility bg-left-top bg-top-left;
+@stillwind-legacy-utility bg-left-bottom bg-bottom-left;
+@stillwind-legacy-utility bg-right-top bg-top-right;
+@stillwind-legacy-utility bg-right-bottom bg-bottom-right;
+@stillwind-legacy-utility object-left-top object-top-left;
+@stillwind-legacy-utility object-left-bottom object-bottom-left;
+@stillwind-legacy-utility object-right-top object-top-right;
+@stillwind-legacy-utility object-right-bottom object-bottom-right;
+@stillwind-legacy-utility decoration-slice box-decoration-slice;
+@stillwind-legacy-utility decoration-clone box-decoration-clone;
 @stillwind-legacy-utility start-* inset-s-*;
 @stillwind-legacy-utility end-* inset-e-*;
 
@@ -1121,6 +1131,20 @@ is itself the sort key.
 
 @stillwind-utility @container-normal {
   container-type: normal;
+}
+
+@stillwind-utility @container-normal {
+  container-name: --modifier();
+  container-type: normal;
+}
+
+@stillwind-utility @container-size {
+  container-type: size;
+}
+
+@stillwind-utility @container-size {
+  container-name: --modifier();
+  container-type: size;
 }
 
 /* MARK: `visibility` */
@@ -1906,6 +1930,16 @@ is itself the sort key.
   box-decoration-break: clone;
 }
 
+@stillwind-utility decoration-slice {
+  -webkit-box-decoration-break: slice;
+  box-decoration-break: slice;
+}
+
+@stillwind-utility decoration-clone {
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
 @stillwind-utility box-decoration-slice {
   -webkit-box-decoration-break: slice;
   box-decoration-break: slice;
@@ -1963,6 +1997,22 @@ is itself the sort key.
 
 @stillwind-utility object-top {
   object-position: top;
+}
+
+@stillwind-utility object-left-top {
+  object-position: left top;
+}
+
+@stillwind-utility object-right-top {
+  object-position: right top;
+}
+
+@stillwind-utility object-left-bottom {
+  object-position: left bottom;
+}
+
+@stillwind-utility object-right-bottom {
+  object-position: right bottom;
 }
 
 @stillwind-utility object-top-left {
@@ -2102,6 +2152,14 @@ is itself the sort key.
 @stillwind-utility space-x-* (tw-sort: row-gap) {
   :where(& > :not(:last-child)) {
     --tw-space-x-reverse: 0;
+    margin-inline-start: --value([zero]);
+    margin-inline-end: --value([zero]);
+  }
+}
+
+@stillwind-utility space-x-* (tw-sort: row-gap) {
+  :where(& > :not(:last-child)) {
+    --tw-space-x-reverse: 0;
     margin-inline-start: calc(
       --value(--space-*, --spacing-*, --spacing(), [length-percentage]) * var(--tw-space-x-reverse)
     );
@@ -2161,6 +2219,14 @@ is itself the sort key.
 @stillwind-utility space-y-reverse (tw-sort: column-gap) {
   :where(& > :not(:last-child)) {
     --tw-space-y-reverse: 1;
+  }
+}
+
+@stillwind-utility space-y-* (tw-sort: column-gap) {
+  :where(& > :not(:last-child)) {
+    --tw-space-y-reverse: 0;
+    margin-block-start: --value([zero]);
+    margin-block-end: --value([zero]);
   }
 }
 
@@ -2348,7 +2414,7 @@ is itself the sort key.
 }
 
 @stillwind-utility aspect-* {
-  aspect-ratio: --value(integer) / --modifier(integer);
+  aspect-ratio: --value(number) / --modifier(number);
 }
 
 /* MARK: `width` and `height` */
@@ -2507,7 +2573,7 @@ is itself the sort key.
   max-width: none;
 }
 
-@stillwind-utility max-w-screen-* {
+@stillwind-utility max-w-screen-* (named) {
   max-width: --value(--breakpoint-*);
 }
 
@@ -2727,7 +2793,7 @@ is itself the sort key.
 }
 
 @stillwind-utility -order-* {
-  order: calc(--value(--order-*, integer) * -1);
+  order: calc(--value(--order-*, integer, [integer]) * -1);
 }
 
 /* MARK: `grid-column` */
@@ -2897,7 +2963,7 @@ is itself the sort key.
 }
 
 @stillwind-utility shrink-* {
-  flex-shrink: --value(number, [number]);
+  flex-shrink: --value(integer, [number]);
 }
 
 @stillwind-utility flex-shrink {
@@ -2905,7 +2971,7 @@ is itself the sort key.
 }
 
 @stillwind-utility flex-shrink-* {
-  flex-shrink: --value(number, [number]);
+  flex-shrink: --value(integer, [number]);
 }
 
 @stillwind-arbitrary-property flex-grow;
@@ -2919,7 +2985,7 @@ is itself the sort key.
 }
 
 @stillwind-utility grow-* {
-  flex-grow: --value(number, [number]);
+  flex-grow: --value(integer, [number]);
 }
 
 @stillwind-utility flex-grow {
@@ -2927,7 +2993,7 @@ is itself the sort key.
 }
 
 @stillwind-utility flex-grow-* {
-  flex-grow: --value(number, [number]);
+  flex-grow: --value(integer, [number]);
 }
 
 @stillwind-arbitrary-property flex-basis;
@@ -3689,7 +3755,7 @@ Tailwind.
 @stillwind-arbitrary-property font-family;
 
 @stillwind-utility font-* {
-  font-family: --value(--font-*);
+  font-family: --value(--font-*, [generic-name]);
 }
 
 @stillwind-utility font-* {
@@ -3729,7 +3795,7 @@ Tailwind.
 @stillwind-arbitrary-property font-size;
 
 @stillwind-utility text-* (exclusive) {
-  font-size: --value(--text-*, [length-percentage]);
+  font-size: --value(--text-*, [length-percentage], [absolute-size], [relative-size]);
 }
 
 @stillwind-utility text-* (exclusive) {
@@ -3756,6 +3822,11 @@ Tailwind.
 @stillwind-utility text-* (exclusive) {
   font-size: --value(--text-*);
   line-height: --modifier(--leading-*, --spacing(), [length-percentage]);
+}
+
+@stillwind-utility text-* (exclusive) {
+  font-size: --value(--text-*);
+  line-height: --modifier-map(none: 1);
 }
 
 /* MARK: `line-height` */
@@ -4273,7 +4344,8 @@ Tailwind.
     longer: in oklch longer hue,
     shorter: in oklch shorter hue,
     increasing: in oklch increasing hue,
-    decreasing: in oklch decreasing hue
+    decreasing: in oklch decreasing hue,
+    [*]
   );
   background-image: conic-gradient(var(--tw-gradient-stops));
 }
@@ -4294,7 +4366,8 @@ Tailwind.
       longer: in oklch longer hue,
       shorter: in oklch shorter hue,
       increasing: in oklch increasing hue,
-      decreasing: in oklch decreasing hue
+      decreasing: in oklch decreasing hue,
+      [*]
     );
   background-image: conic-gradient(var(--tw-gradient-stops));
 }
@@ -4315,7 +4388,8 @@ Tailwind.
       longer: in oklch longer hue,
       shorter: in oklch shorter hue,
       increasing: in oklch increasing hue,
-      decreasing: in oklch decreasing hue
+      decreasing: in oklch decreasing hue,
+      [*]
     );
   background-image: conic-gradient(var(--tw-gradient-stops));
 }
@@ -4334,7 +4408,8 @@ Tailwind.
     longer: in oklch longer hue,
     shorter: in oklch shorter hue,
     increasing: in oklch increasing hue,
-    decreasing: in oklch decreasing hue
+    decreasing: in oklch decreasing hue,
+    [*]
   );
   background-image: radial-gradient(var(--tw-gradient-stops));
 }
@@ -4433,7 +4508,8 @@ Tailwind.
         longer: in oklch longer hue,
         shorter: in oklch shorter hue,
         increasing: in oklch increasing hue,
-        decreasing: in oklch decreasing hue
+        decreasing: in oklch decreasing hue,
+        [*]
       );
   }
   background-image: linear-gradient(var(--tw-gradient-stops));
@@ -4459,10 +4535,16 @@ Tailwind.
         longer: in oklch longer hue,
         shorter: in oklch shorter hue,
         increasing: in oklch increasing hue,
-        decreasing: in oklch decreasing hue
+        decreasing: in oklch decreasing hue,
+        [*]
       );
   }
   background-image: linear-gradient(var(--tw-gradient-stops));
+}
+
+@stillwind-utility -bg-linear-* (typed) {
+  --tw-gradient-position: calc(--value([angle]) * -1);
+  background-image: linear-gradient(var(--tw-gradient-stops, calc(--value([angle]) * -1)));
 }
 
 @stillwind-utility -bg-linear-* {
@@ -4485,7 +4567,8 @@ Tailwind.
         longer: in oklch longer hue,
         shorter: in oklch shorter hue,
         increasing: in oklch increasing hue,
-        decreasing: in oklch decreasing hue
+        decreasing: in oklch decreasing hue,
+        [*]
       );
   }
   background-image: linear-gradient(var(--tw-gradient-stops));
@@ -4721,6 +4804,22 @@ their stops. Without color stop utilities, the value is the complete argument li
 
 @stillwind-utility bg-top {
   background-position: top;
+}
+
+@stillwind-utility bg-left-top {
+  background-position: left top;
+}
+
+@stillwind-utility bg-right-top {
+  background-position: right top;
+}
+
+@stillwind-utility bg-left-bottom {
+  background-position: left bottom;
+}
+
+@stillwind-utility bg-right-bottom {
+  background-position: right bottom;
 }
 
 @stillwind-utility bg-top-left {
@@ -5587,20 +5686,14 @@ their stops. Without color stop utilities, the value is the complete argument li
 
 @stillwind-utility divide-x-* (tw-sort: divide-x-width) {
   :where(& > :not(:last-child)) {
-    border-inline-end-style: var(--tw-border-style);
-    border-inline-end-width: --value([line-width]);
-  }
-}
-
-@stillwind-utility divide-x-* (tw-sort: divide-x-width) {
-  :where(& > :not(:last-child)) {
     --tw-divide-x-reverse: 0;
     border-inline-style: var(--tw-border-style);
     border-inline-start-width: calc(
-      --value(--divide-width-*, --border-width-*) * var(--tw-divide-x-reverse)
+      --value(--divide-width-*, --border-width-*, [line-width]) * var(--tw-divide-x-reverse)
     );
     border-inline-end-width: calc(
-      --value(--divide-width-*, --border-width-*) * calc(1 - var(--tw-divide-x-reverse))
+      --value(--divide-width-*, --border-width-*, [line-width]) *
+        calc(1 - var(--tw-divide-x-reverse))
     );
   }
 }
@@ -5650,21 +5743,15 @@ their stops. Without color stop utilities, the value is the complete argument li
 
 @stillwind-utility divide-y-* (tw-sort: divide-y-width) {
   :where(& > :not(:last-child)) {
-    border-bottom-style: var(--tw-border-style);
-    border-bottom-width: --value([line-width]);
-  }
-}
-
-@stillwind-utility divide-y-* (tw-sort: divide-y-width) {
-  :where(& > :not(:last-child)) {
     --tw-divide-y-reverse: 0;
     border-bottom-style: var(--tw-border-style);
     border-top-style: var(--tw-border-style);
     border-top-width: calc(
-      --value(--divide-width-*, --border-width-*) * var(--tw-divide-y-reverse)
+      --value(--divide-width-*, --border-width-*, [line-width]) * var(--tw-divide-y-reverse)
     );
     border-bottom-width: calc(
-      --value(--divide-width-*, --border-width-*) * calc(1 - var(--tw-divide-y-reverse))
+      --value(--divide-width-*, --border-width-*, [line-width]) *
+        calc(1 - var(--tw-divide-y-reverse))
     );
   }
 }
@@ -6375,43 +6462,31 @@ CSS Color 5 relative-color operation.
 }
 
 @stillwind-utility drop-shadow-* (exclusive) {
-  --tw-drop-shadow-size: drop-shadow(
-    --stillwind-builtin-shadow-color(--drop-shadow-*, --tw-drop-shadow-color)
+  --tw-drop-shadow-size: --stillwind-builtin-shadow-color(
+    drop-shadow --drop-shadow-*,
+    --tw-drop-shadow-color
   );
-  --tw-drop-shadow: drop-shadow(--value(--drop-shadow-*));
+  --tw-drop-shadow: --stillwind-builtin-shadow-color(drop-shadow --drop-shadow-*);
   filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,)
     var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,)
     var(--tw-drop-shadow,);
 }
 
 @stillwind-utility drop-shadow {
-  --tw-drop-shadow-size: drop-shadow(
-    --stillwind-builtin-shadow-color(--drop-shadow, --tw-drop-shadow-color)
+  --tw-drop-shadow-size: --stillwind-builtin-shadow-color(
+    drop-shadow --drop-shadow,
+    --tw-drop-shadow-color
   );
-  --tw-drop-shadow: drop-shadow(--value(--drop-shadow));
+  --tw-drop-shadow: --stillwind-builtin-shadow-color(drop-shadow --drop-shadow);
   filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,)
     var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,)
     var(--tw-drop-shadow,);
 }
 
 @stillwind-utility drop-shadow-* (exclusive) {
-  --tw-drop-shadow-size: drop-shadow(
-    --stillwind-builtin-shadow-color([shadow], --tw-drop-shadow-color)
-  );
-  --tw-drop-shadow: var(--tw-drop-shadow-size);
-  filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,)
-    var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,)
-    var(--tw-drop-shadow,);
-}
-
-@stillwind-utility drop-shadow-* (exclusive) {
-  --tw-drop-shadow-alpha: --alpha(--modifier(--opacity-*));
-  --tw-drop-shadow-size: drop-shadow(
-    --stillwind-builtin-shadow-color(
-      [shadow],
-      --tw-drop-shadow-color,
-      --alpha(--modifier(--opacity-*))
-    )
+  --tw-drop-shadow-size: --stillwind-builtin-shadow-color(
+    drop-shadow [shadow],
+    --tw-drop-shadow-color
   );
   --tw-drop-shadow: var(--tw-drop-shadow-size);
   filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,)
@@ -6421,12 +6496,23 @@ CSS Color 5 relative-color operation.
 
 @stillwind-utility drop-shadow-* (exclusive) {
   --tw-drop-shadow-alpha: --alpha(--modifier(--opacity-*));
-  --tw-drop-shadow-size: drop-shadow(
-    --stillwind-builtin-shadow-color(
-      --drop-shadow-*,
-      --tw-drop-shadow-color,
-      --alpha(--modifier(--opacity-*))
-    )
+  --tw-drop-shadow-size: --stillwind-builtin-shadow-color(
+    drop-shadow [shadow],
+    --tw-drop-shadow-color,
+    --alpha(--modifier(--opacity-*))
+  );
+  --tw-drop-shadow: var(--tw-drop-shadow-size);
+  filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,)
+    var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,)
+    var(--tw-drop-shadow,);
+}
+
+@stillwind-utility drop-shadow-* (exclusive) {
+  --tw-drop-shadow-alpha: --alpha(--modifier(--opacity-*));
+  --tw-drop-shadow-size: --stillwind-builtin-shadow-color(
+    drop-shadow --drop-shadow-*,
+    --tw-drop-shadow-color,
+    --alpha(--modifier(--opacity-*))
   );
   --tw-drop-shadow: var(--tw-drop-shadow-size);
   filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,)
@@ -6436,14 +6522,12 @@ CSS Color 5 relative-color operation.
 
 @stillwind-utility drop-shadow {
   --tw-drop-shadow-alpha: --alpha(--modifier(--opacity-*));
-  --tw-drop-shadow-size: drop-shadow(
-    --stillwind-builtin-shadow-color(
-      --drop-shadow,
-      --tw-drop-shadow-color,
-      --alpha(--modifier(--opacity-*))
-    )
+  --tw-drop-shadow-size: --stillwind-builtin-shadow-color(
+    drop-shadow --drop-shadow,
+    --tw-drop-shadow-color,
+    --alpha(--modifier(--opacity-*))
   );
-  --tw-drop-shadow: var(--tw-drop-shadow-size);
+  --tw-drop-shadow: --stillwind-builtin-shadow-color(drop-shadow --drop-shadow);
   filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,)
     var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,)
     var(--tw-drop-shadow,);
@@ -6524,7 +6608,7 @@ CSS Color 5 relative-color operation.
 }
 
 @stillwind-utility -hue-rotate-* {
-  --tw-hue-rotate: hue-rotate(calc(--value(--hue-rotate-*) * -1));
+  --tw-hue-rotate: hue-rotate(calc(--value(--hue-rotate-*, [angle]) * -1));
   filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,)
     var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,)
     var(--tw-drop-shadow,);
@@ -6614,6 +6698,17 @@ CSS Color 5 relative-color operation.
     var(--tw-drop-shadow,);
 }
 
+@stillwind-utility filter {
+  @stillwind-require-properties --tw-blur;
+  filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,)
+    var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,)
+    var(--tw-drop-shadow,);
+}
+
+@stillwind-utility filter-* {
+  filter: --value([*]);
+}
+
 @stillwind-utility filter-none {
   filter: none;
 }
@@ -6624,6 +6719,28 @@ CSS Color 5 relative-color operation.
 @stillwind-arbitrary-property backdrop-filter;
 
 @stillwind-arbitrary-property --tw-backdrop-blur;
+
+@stillwind-utility backdrop-filter {
+  @stillwind-require-properties --tw-backdrop-blur;
+  -webkit-backdrop-filter: var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,)
+    var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,)
+    var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,)
+    var(--tw-backdrop-sepia,);
+  backdrop-filter: var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,)
+    var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,)
+    var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,)
+    var(--tw-backdrop-sepia,);
+}
+
+@stillwind-utility backdrop-filter-none {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+@stillwind-utility backdrop-filter-* {
+  -webkit-backdrop-filter: --value([*]);
+  backdrop-filter: --value([*]);
+}
 
 @stillwind-utility backdrop-blur-none {
   --tw-backdrop-blur: ;
@@ -6838,7 +6955,9 @@ CSS Color 5 relative-color operation.
 }
 
 @stillwind-utility -backdrop-hue-rotate-* {
-  --tw-backdrop-hue-rotate: hue-rotate(calc(--value(--backdrop-hue-rotate-*, --hue-rotate-*) * -1));
+  --tw-backdrop-hue-rotate: hue-rotate(
+    calc(--value(--backdrop-hue-rotate-*, --hue-rotate-*, [angle]) * -1)
+  );
   -webkit-backdrop-filter: var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,)
     var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,)
     var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,)
@@ -8808,7 +8927,7 @@ Tailwind.
 @stillwind-arbitrary-property --tw-scale-x;
 
 @stillwind-utility scale-x-* {
-  --tw-scale-x: --value(--scale-*);
+  --tw-scale-x: --value(--scale-*, [number-percentage]);
   scale: var(--tw-scale-x) var(--tw-scale-y);
 }
 
@@ -8818,7 +8937,7 @@ Tailwind.
 }
 
 @stillwind-utility -scale-x-* {
-  --tw-scale-x: calc(--value(--scale-*) * -1);
+  --tw-scale-x: calc(--value(--scale-*, [number-percentage]) * -1);
   scale: var(--tw-scale-x) var(--tw-scale-y);
 }
 
@@ -8830,7 +8949,7 @@ Tailwind.
 @stillwind-arbitrary-property --tw-scale-y;
 
 @stillwind-utility scale-y-* {
-  --tw-scale-y: --value(--scale-*);
+  --tw-scale-y: --value(--scale-*, [number-percentage]);
   scale: var(--tw-scale-x) var(--tw-scale-y);
 }
 
@@ -8840,7 +8959,7 @@ Tailwind.
 }
 
 @stillwind-utility -scale-y-* {
-  --tw-scale-y: calc(--value(--scale-*) * -1);
+  --tw-scale-y: calc(--value(--scale-*, [number-percentage]) * -1);
   scale: var(--tw-scale-x) var(--tw-scale-y);
 }
 
@@ -8852,7 +8971,7 @@ Tailwind.
 @stillwind-arbitrary-property --tw-scale-z;
 
 @stillwind-utility scale-z-* {
-  --tw-scale-z: --value(--scale-*);
+  --tw-scale-z: --value(--scale-*, [number-percentage]);
   scale: var(--tw-scale-x) var(--tw-scale-y) var(--tw-scale-z);
 }
 
@@ -8862,7 +8981,7 @@ Tailwind.
 }
 
 @stillwind-utility -scale-z-* {
-  --tw-scale-z: calc(--value(--scale-*) * -1);
+  --tw-scale-z: calc(--value(--scale-*, [number-percentage]) * -1);
   scale: var(--tw-scale-x) var(--tw-scale-y) var(--tw-scale-z);
 }
 
@@ -8907,7 +9026,7 @@ Tailwind.
 @stillwind-arbitrary-property --tw-rotate-x;
 
 @stillwind-utility rotate-x-* {
-  --tw-rotate-x: rotateX(--value(--rotate-*));
+  --tw-rotate-x: rotateX(--value(--rotate-*, [angle]));
   transform: var(--tw-rotate-x,) var(--tw-rotate-y,) var(--tw-rotate-z,) var(--tw-skew-x,)
     var(--tw-skew-y,);
 }
@@ -8919,7 +9038,7 @@ Tailwind.
 }
 
 @stillwind-utility -rotate-x-* {
-  --tw-rotate-x: rotateX(calc(--value(--rotate-*) * -1));
+  --tw-rotate-x: rotateX(calc(--value(--rotate-*, [angle]) * -1));
   transform: var(--tw-rotate-x,) var(--tw-rotate-y,) var(--tw-rotate-z,) var(--tw-skew-x,)
     var(--tw-skew-y,);
 }
@@ -8933,7 +9052,7 @@ Tailwind.
 @stillwind-arbitrary-property --tw-rotate-y;
 
 @stillwind-utility rotate-y-* {
-  --tw-rotate-y: rotateY(--value(--rotate-*));
+  --tw-rotate-y: rotateY(--value(--rotate-*, [angle]));
   transform: var(--tw-rotate-x,) var(--tw-rotate-y,) var(--tw-rotate-z,) var(--tw-skew-x,)
     var(--tw-skew-y,);
 }
@@ -8945,7 +9064,7 @@ Tailwind.
 }
 
 @stillwind-utility -rotate-y-* {
-  --tw-rotate-y: rotateY(calc(--value(--rotate-*) * -1));
+  --tw-rotate-y: rotateY(calc(--value(--rotate-*, [angle]) * -1));
   transform: var(--tw-rotate-x,) var(--tw-rotate-y,) var(--tw-rotate-z,) var(--tw-skew-x,)
     var(--tw-skew-y,);
 }
@@ -8959,7 +9078,7 @@ Tailwind.
 @stillwind-arbitrary-property --tw-rotate-z;
 
 @stillwind-utility rotate-z-* {
-  --tw-rotate-z: rotateZ(--value(--rotate-*));
+  --tw-rotate-z: rotateZ(--value(--rotate-*, [angle]));
   transform: var(--tw-rotate-x,) var(--tw-rotate-y,) var(--tw-rotate-z,) var(--tw-skew-x,)
     var(--tw-skew-y,);
 }
@@ -8971,7 +9090,7 @@ Tailwind.
 }
 
 @stillwind-utility -rotate-z-* {
-  --tw-rotate-z: rotateZ(calc(--value(--rotate-*) * -1));
+  --tw-rotate-z: rotateZ(calc(--value(--rotate-*, [angle]) * -1));
   transform: var(--tw-rotate-x,) var(--tw-rotate-y,) var(--tw-rotate-z,) var(--tw-skew-x,)
     var(--tw-skew-y,);
 }
@@ -8994,8 +9113,8 @@ Tailwind.
 }
 
 @stillwind-utility skew-* {
-  --tw-skew-x: skewX(--value(--skew-*));
-  --tw-skew-y: skewY(--value(--skew-*));
+  --tw-skew-x: skewX(--value(--skew-*, [angle]));
+  --tw-skew-y: skewY(--value(--skew-*, [angle]));
   transform: var(--tw-rotate-x,) var(--tw-rotate-y,) var(--tw-rotate-z,) var(--tw-skew-x,)
     var(--tw-skew-y,);
 }
@@ -9007,13 +9126,9 @@ Tailwind.
     var(--tw-skew-y,);
 }
 
-@stillwind-utility skew-* {
-  transform: skew(--value([skew-arguments]));
-}
-
 @stillwind-utility -skew-* {
-  --tw-skew-x: skewX(calc(--value(--skew-*) * -1));
-  --tw-skew-y: skewY(calc(--value(--skew-*) * -1));
+  --tw-skew-x: skewX(calc(--value(--skew-*, [angle]) * -1));
+  --tw-skew-y: skewY(calc(--value(--skew-*, [angle]) * -1));
   transform: var(--tw-rotate-x,) var(--tw-rotate-y,) var(--tw-rotate-z,) var(--tw-skew-x,)
     var(--tw-skew-y,);
 }
@@ -9034,7 +9149,7 @@ Tailwind.
 }
 
 @stillwind-utility skew-x-* {
-  --tw-skew-x: skewX(--value(--skew-*));
+  --tw-skew-x: skewX(--value(--skew-*, [angle]));
   transform: var(--tw-rotate-x,) var(--tw-rotate-y,) var(--tw-rotate-z,) var(--tw-skew-x,)
     var(--tw-skew-y,);
 }
@@ -9045,12 +9160,8 @@ Tailwind.
     var(--tw-skew-y,);
 }
 
-@stillwind-utility skew-x-* {
-  transform: skewX(--value([skew-x-arguments]));
-}
-
 @stillwind-utility -skew-x-* {
-  --tw-skew-x: skewX(calc(--value(--skew-*) * -1));
+  --tw-skew-x: skewX(calc(--value(--skew-*, [angle]) * -1));
   transform: var(--tw-rotate-x,) var(--tw-rotate-y,) var(--tw-rotate-z,) var(--tw-skew-x,)
     var(--tw-skew-y,);
 }
@@ -9070,7 +9181,7 @@ Tailwind.
 }
 
 @stillwind-utility skew-y-* {
-  --tw-skew-y: skewY(--value(--skew-*));
+  --tw-skew-y: skewY(--value(--skew-*, [angle]));
   transform: var(--tw-rotate-x,) var(--tw-rotate-y,) var(--tw-rotate-z,) var(--tw-skew-x,)
     var(--tw-skew-y,);
 }
@@ -9081,12 +9192,8 @@ Tailwind.
     var(--tw-skew-y,);
 }
 
-@stillwind-utility skew-y-* {
-  transform: skewY(--value([skew-y-arguments]));
-}
-
 @stillwind-utility -skew-y-* {
-  --tw-skew-y: skewY(calc(--value(--skew-*) * -1));
+  --tw-skew-y: skewY(calc(--value(--skew-*, [angle]) * -1));
   transform: var(--tw-rotate-x,) var(--tw-rotate-y,) var(--tw-rotate-z,) var(--tw-skew-x,)
     var(--tw-skew-y,);
 }
@@ -9116,6 +9223,11 @@ Tailwind.
 @stillwind-utility transform-gpu {
   transform: translateZ(0) var(--tw-rotate-x,) var(--tw-rotate-y,) var(--tw-rotate-z,)
     var(--tw-skew-x,) var(--tw-skew-y,);
+}
+
+@stillwind-utility transform-* {
+  @stillwind-require-properties --tw-rotate-x;
+  transform: --value([*]);
 }
 
 @stillwind-utility transform-none {
@@ -9271,28 +9383,52 @@ Tailwind.
     --tw-gradient-from, --tw-gradient-via, --tw-gradient-to, opacity, box-shadow, transform,
     translate, scale, rotate, filter, -webkit-backdrop-filter, backdrop-filter, display,
     content-visibility, overlay, pointer-events;
-  transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
-  transition-duration: var(--tw-duration, var(--default-transition-duration));
+  transition-timing-function: var(
+    --tw-ease,
+    --stillwind-builtin-token(--default-transition-timing-function, ease)
+  );
+  transition-duration: var(
+    --tw-duration,
+    --stillwind-builtin-token(--default-transition-duration, 0s)
+  );
 }
 
 @stillwind-utility transition-[initial] {
   transition-property: initial;
-  transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
-  transition-duration: var(--tw-duration, var(--default-transition-duration));
+  transition-timing-function: var(
+    --tw-ease,
+    --stillwind-builtin-token(--default-transition-timing-function, ease)
+  );
+  transition-duration: var(
+    --tw-duration,
+    --stillwind-builtin-token(--default-transition-duration, 0s)
+  );
 }
 
 @stillwind-utility transition-all {
   transition-property: all;
-  transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
-  transition-duration: var(--tw-duration, var(--default-transition-duration));
+  transition-timing-function: var(
+    --tw-ease,
+    --stillwind-builtin-token(--default-transition-timing-function, ease)
+  );
+  transition-duration: var(
+    --tw-duration,
+    --stillwind-builtin-token(--default-transition-duration, 0s)
+  );
 }
 
 @stillwind-utility transition-colors {
   transition-property:
     color, background-color, border-color, outline-color, text-decoration-color, fill, stroke,
     --tw-gradient-from, --tw-gradient-via, --tw-gradient-to;
-  transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
-  transition-duration: var(--tw-duration, var(--default-transition-duration));
+  transition-timing-function: var(
+    --tw-ease,
+    --stillwind-builtin-token(--default-transition-timing-function, ease)
+  );
+  transition-duration: var(
+    --tw-duration,
+    --stillwind-builtin-token(--default-transition-duration, 0s)
+  );
 }
 
 @stillwind-arbitrary-property transition-property;
@@ -9303,26 +9439,50 @@ Tailwind.
 
 @stillwind-utility transition-opacity {
   transition-property: opacity;
-  transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
-  transition-duration: var(--tw-duration, var(--default-transition-duration));
+  transition-timing-function: var(
+    --tw-ease,
+    --stillwind-builtin-token(--default-transition-timing-function, ease)
+  );
+  transition-duration: var(
+    --tw-duration,
+    --stillwind-builtin-token(--default-transition-duration, 0s)
+  );
 }
 
 @stillwind-utility transition-shadow {
   transition-property: box-shadow;
-  transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
-  transition-duration: var(--tw-duration, var(--default-transition-duration));
+  transition-timing-function: var(
+    --tw-ease,
+    --stillwind-builtin-token(--default-transition-timing-function, ease)
+  );
+  transition-duration: var(
+    --tw-duration,
+    --stillwind-builtin-token(--default-transition-duration, 0s)
+  );
 }
 
 @stillwind-utility transition-transform {
   transition-property: transform, translate, scale, rotate;
-  transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
-  transition-duration: var(--tw-duration, var(--default-transition-duration));
+  transition-timing-function: var(
+    --tw-ease,
+    --stillwind-builtin-token(--default-transition-timing-function, ease)
+  );
+  transition-duration: var(
+    --tw-duration,
+    --stillwind-builtin-token(--default-transition-duration, 0s)
+  );
 }
 
 @stillwind-utility transition-* {
   transition-property: --value(--transition-property-*, [transition-property]);
-  transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
-  transition-duration: var(--tw-duration, var(--default-transition-duration));
+  transition-timing-function: var(
+    --tw-ease,
+    --stillwind-builtin-token(--default-transition-timing-function, ease)
+  );
+  transition-duration: var(
+    --tw-duration,
+    --stillwind-builtin-token(--default-transition-duration, 0s)
+  );
 }
 
 @stillwind-arbitrary-property transition-behavior;
@@ -10153,7 +10313,7 @@ Tailwind.
 @stillwind-arbitrary-property stroke-width;
 
 @stillwind-utility stroke-* (exclusive) {
-  stroke-width: --value(--stroke-width-*, integer, [length-percentage]);
+  stroke-width: --value(--stroke-width-*, integer, [length-percentage], [number]);
 }
 
 

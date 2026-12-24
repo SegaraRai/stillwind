@@ -21,7 +21,7 @@ use stillwind_css::{CssBanner, CssProperty, inspect_css_value, is_css_property_n
 use stillwind_syntax::{Candidate, Utility, Value, parse_candidate};
 
 use super::super::stillwind::{COMPAT_COLOR_SUPPORT, arbitrary_property_order};
-use super::super::values::color_fallback;
+use super::super::values::{color_fallback, named_opacity};
 use super::body::{UtilityResolution, UtilityResolutionError};
 use super::diagnosis::{UtilityFailure, diagnose_utility};
 use super::formatting::finalize_declaration;
@@ -270,7 +270,10 @@ fn resolve_candidate(
             };
             let value = if let Some(modifier) = modifier {
                 let opacity = match modifier {
-                    Value::Named(value) => format!("{value}%"),
+                    Value::Named(value) => match named_opacity(value, theme) {
+                        Some(opacity) => opacity,
+                        None => return Ok(None),
+                    },
                     Value::CssVariable(value) => format!("var({value})"),
                     Value::Arbitrary(value) => value
                         .parse::<f64>()

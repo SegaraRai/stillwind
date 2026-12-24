@@ -18,6 +18,16 @@ to them. Without an exposure, plugin configuration sees only the v3 default valu
 @stillwind-legacy-utility order-none order-0;
 @stillwind-legacy-utility overflow-ellipsis text-ellipsis;
 @stillwind-legacy-utility break-words wrap-break-word;
+@stillwind-legacy-utility bg-left-top bg-top-left;
+@stillwind-legacy-utility bg-left-bottom bg-bottom-left;
+@stillwind-legacy-utility bg-right-top bg-top-right;
+@stillwind-legacy-utility bg-right-bottom bg-bottom-right;
+@stillwind-legacy-utility object-left-top object-top-left;
+@stillwind-legacy-utility object-left-bottom object-bottom-left;
+@stillwind-legacy-utility object-right-top object-top-right;
+@stillwind-legacy-utility object-right-bottom object-bottom-right;
+@stillwind-legacy-utility decoration-slice box-decoration-slice;
+@stillwind-legacy-utility decoration-clone box-decoration-clone;
 @stillwind-legacy-utility start-* inset-s-*;
 @stillwind-legacy-utility end-* inset-e-*;
 

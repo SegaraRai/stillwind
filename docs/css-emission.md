@@ -439,8 +439,8 @@ including inside `@layer` and `@media`: `@variant dark { :root { --surface: blac
 A selector variant writes `&` there, which matches the scoping root. A block with `@slot`
 defines a variant instead.
 
-`@apply` with one dashed name, such as `@apply --card;`, applies a CSS mixin and stays in
-the output unchanged. `@apply` also works in an `@page` rule.
+`@apply` with only dashed names, such as `@apply --card;` or `@apply --card() --shadow();`,
+applies CSS mixins and stays in the output unchanged. `@apply` also works in an `@page` rule.
 
 ## Utility bodies
 
@@ -539,7 +539,8 @@ declaration of the same property wins:
   static ones first when the properties are the same. The padding of `p-*` wins.
 
 `overridden-definition` reports a static definition that loses. An
-exact definition of the package replaces the package's own wildcard definitions. CSS
+exact definition of the package replaces the package's own wildcard definitions, unless a
+theme token has the same name. CSS
 escapes in a definition name are decoded, so `@utility tab-1\/2` defines the static
 utility `tab-1/2`.
 
@@ -551,7 +552,13 @@ A definition only adds to a utility. `@stillwind-undef-utility` removes definiti
 A declaration of a `@utility` body that reads `--modifier()` is left out when the
 candidate has no modifier, and the other declarations still apply. A modifier that no
 declaration accepts makes the candidate unknown. The package definitions of one name
-divide their candidates by the presence of the modifier instead.
+divide their candidates by the presence of the modifier instead. When a body reads the
+modifier only as part of a fraction or a `ratio`, a candidate with a modifier keeps only the
+declarations that use both numbers: with `@utility box-* { width: --value(integer);
+aspect-ratio: --value(ratio); }`, `box-4/3` sets only `aspect-ratio`.
+
+A `@utility` with `*` that reads no value, such as `@utility box-* { color: red; }`,
+matches no candidate, because it would accept every value.
 
 `--default(<value>)` in the domain list of `--value()` or `--modifier()` applies when the
 candidate has no value or no modifier. `@utility tabs-* { tab-size: --value(integer,
@@ -560,6 +567,11 @@ the default.
 
 The wildcard can be escaped, as formatters write it: `--value(--tab-size-\*)`,
 `--value([\*])`, and the reset `--tab-size-\*: initial` mean the same as without `\`.
+
+The bare types follow Tailwind. `integer` accepts `0` and larger integers, `number` accepts
+nonnegative multiples of 0.25, and `percentage` accepts an integer with `%`. Each has only
+its shortest spelling, so `-1`, `+1`, `.5`, `2.50`, and `1e3` do not match. Multiples of the
+spacing scale and bare opacity modifiers follow the rule of `number`.
 
 The bare type `ratio` accepts two integers such as `4/3`, which a candidate writes as a
 value and a modifier. The hint types include `vector`, `generic-name`, `absolute-size`,
@@ -902,13 +914,26 @@ A utility without a capture reads the bare token of a namespace. With
 it does not resolve when `--radius` is not defined. `--value(--backdrop-blur, --blur)`
 tries the tokens in order. `--stillwind-builtin-shadow-color(--shadow, …)` reads the
 bare `--shadow` token in the same way. Its first argument can also be `[shadow]` for an
-arbitrary value, or `inset [shadow]` to add `inset` to each shadow of that value.
+arbitrary value. A word before the source changes each shadow of the list: `inset` adds the
+keyword, and `drop-shadow` writes each shadow as its own `drop-shadow()`. Without a second
+argument, the function keeps the colors.
+
+`--stillwind-builtin-token(--x, <default>)` in a package definition refers to the token, or
+writes the default when the token is not defined. Unlike `--theme()`, the reference has no
+fallback.
+
+An entry `[*]` in `--modifier-map()` accepts every arbitrary modifier as written. The
+`(named)` header descriptor makes a definition reject arbitrary values and variables, and
+`(typed)` makes it reject an arbitrary value that matches none of its types.
+
+An exact package definition yields to a theme token that the package's wildcard definitions
+read by the same name. With `--radius-full` in `@theme`, `rounded-full` uses the token.
 
 The `integer`, `number`, and `percentage` domains accept an inclusive range after the
 name. `--value(percentage [50,200])` accepts `font-stretch-150%` and rejects
 `font-stretch-300%`. The range limits the number without its `%`, and `∞` leaves a side
-open, as in `integer [1,∞]`. Bare numbers use decimal digits with an optional `-` and
-fraction, so `inf`, `+1`, and `1e3` do not match.
+open, as in `integer [1,∞]`. [Functional utility values](#functional-utility-values)
+describes the accepted numbers.
 
 `@stillwind-legacy-utility old new;` names a legacy utility that canonical lint rewrites
 to its current name. A trailing `*` in both names keeps the rest of the name, so
