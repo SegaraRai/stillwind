@@ -5,9 +5,14 @@ slug: docs/guides/tailwind-compatibility
 ---
 
 Stillwind supports the utilities, variants, theme, CSS directives, and plugins of
-Tailwind CSS v4. This page lists what works, what does not, and which classes and CSS
-give a different result than in Tailwind. To move a project, follow
-[Migrating from Tailwind CSS](/docs/guides/migrating-from-tailwind).
+Tailwind CSS v4. For every class in Tailwind's public class list, the test suite checks
+that Stillwind generates equivalent CSS. The only exceptions are a few classes, such as
+`justify-baseline`, for which Tailwind writes CSS that browsers reject.
+
+When you move a project, check
+[three points](#what-to-check-when-you-move-a-project) that follow from how `style()`
+works. [Migrating from Tailwind CSS](/docs/guides/migrating-from-tailwind) describes the
+steps.
 
 For the usage of Tailwind features, see the
 [Tailwind CSS documentation](https://tailwindcss.com/docs). To check the CSS of a
@@ -15,21 +20,69 @@ utility or variant, use [Built-in utilities and variants](/docs/utilities-and-va
 
 ## What works
 
-| Tailwind feature                                                                                                           | Support                                                                                                                                      |
-| -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Default theme and preflight                                                                                                | Included in `@import "stillwind"`                                                                                                            |
-| Utilities and variants                                                                                                     | Supported in [`style()`](/docs/guides/style), including arbitrary values, modifiers, and `!`; see the [differences](#utilities-and-variants) |
-| [`@theme`](/docs/at-rules/theme), [`@utility`](/docs/at-rules/utility), [`@custom-variant`](/docs/at-rules/custom-variant) | Supported; see the [differences](#stylesheet)                                                                                                |
-| [`@apply`](/docs/at-rules/apply), [`@variant`](/docs/at-rules/variant)                                                     | Supported                                                                                                                                    |
-| `--theme()`, `--spacing()`, `--alpha()`                                                                                    | Supported                                                                                                                                    |
-| `theme(--color-red-500)`                                                                                                   | Supported; v3 paths such as `theme(colors.red.500)` are not                                                                                  |
-| [`@plugin`](/docs/at-rules/plugin) with JavaScript plugins                                                                 | Supported; see [Plugins and CSS packages](#plugins-and-css-packages)                                                                         |
-| `@import` of CSS packages                                                                                                  | Supported; see [Plugins and CSS packages](#plugins-and-css-packages)                                                                         |
-| Tailwind configuration                                                                                                     | Set the `tailwind` field of the project in `stillwind.config.ts`                                                                             |
+| Tailwind feature                                                                                                           | Support                                                                                      |
+| -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Default theme and preflight                                                                                                | Included in `@import "stillwind"`                                                            |
+| Utilities and variants                                                                                                     | Supported in [`style()`](/docs/guides/style), including arbitrary values, modifiers, and `!` |
+| [`@theme`](/docs/at-rules/theme), [`@utility`](/docs/at-rules/utility), [`@custom-variant`](/docs/at-rules/custom-variant) | Supported                                                                                    |
+| [`@apply`](/docs/at-rules/apply), [`@variant`](/docs/at-rules/variant)                                                     | Supported                                                                                    |
+| `--theme()`, `--spacing()`, `--alpha()`                                                                                    | Supported                                                                                    |
+| `theme(--color-red-500)`                                                                                                   | Supported; v3 paths such as `theme(colors.red.500)` are not                                  |
+| [`@plugin`](/docs/at-rules/plugin) with JavaScript plugins                                                                 | Supported; see [Plugins and CSS packages](#plugins-and-css-packages)                         |
+| `@import` of CSS packages                                                                                                  | Supported; see [Plugins and CSS packages](#plugins-and-css-packages)                         |
+| Tailwind configuration                                                                                                     | Set the `tailwind` field of the project in `stillwind.config.ts`                             |
 
-## What is not supported
+## Plugins and CSS packages
 
-These Tailwind features do not work in Stillwind, and no setting turns them on.
+Stillwind runs Tailwind CSS v4 plugins. The test suite runs the following packages
+in Vite development and production builds and in Rspack production builds. It also
+compares their output with Tailwind.
+
+Load these packages with `@plugin`:
+
+| Package                             | Example                                     |
+| ----------------------------------- | ------------------------------------------- |
+| `@tailwindcss/typography`           | `prose`, `prose-lg`, `prose-headings:`      |
+| `@tailwindcss/forms`                | `form-input`, and the base styles of forms  |
+| `daisyui`                           | `btn`, `card`, `badge`, themes              |
+| `tailwindcss-animate`               | `animate-in`, `fade-in-50`                  |
+| `tailwindcss-motion`                | `motion-preset-fade`, `motion-duration-700` |
+| `tailwind-scrollbar`                | `scrollbar-thin`, `scrollbar-thumb-brand`   |
+| `tailwindcss-radix`                 | `radix-state-open:`                         |
+| `tailwindcss-react-aria-components` | `selected:`                                 |
+| `@headlessui/tailwindcss`           | `ui-open:`                                  |
+| `@iconify/tailwind4`                | `icon-[lucide--home]`                       |
+
+For Iconify icons, Stillwind also provides the
+[`@stillwind/plugin-iconify`](/docs/plugins/iconify) plugin.
+
+Load these packages with `@import`:
+
+| Package                      | Example                                |
+| ---------------------------- | -------------------------------------- |
+| `tw-animate-css`             | `animate-in`, `fade-in-50`             |
+| `tailwindcss-animated`       | `animate-fade`, `animate-duration-700` |
+| `tailwindcss-intersect`      | `intersect:`                           |
+| `tailwindcss-safe-area`      | `pt-safe-or-4`                         |
+| `tailwind-scrollbar-hide/v4` | `scrollbar-hide`                       |
+| `preline/variants.css`       | `hs-dropdown-open:`                    |
+
+Other plugins can use the same features. [`@plugin`](/docs/at-rules/plugin#tailwind-css-plugins)
+lists the supported plugin API. JavaScript plugins need the `tailwindcss` package,
+and CSS packages do not. As in Tailwind CSS v4, `addVariant()` skips the v3
+`:merge()` form. `prefix()` returns the class name unchanged.
+
+Some of these packages combine a base class with modifier classes, such as
+`btn btn-outline` in daisyUI. The `conflicting-utilities` lint rule reports such
+pairs by default. The [Plugins](/docs/lints/conflicting-utilities#plugins)
+section of the rule page lists a setting for each package that stops these
+reports.
+
+The tests cover CSS. They do not run the JavaScript of a package, such as the
+components of Preline. Plugins have no browser test with webpack or Next.js. Test
+these combinations in your application.
+
+## What to check when you move a project
 
 ### Classes outside style()
 
@@ -44,32 +97,6 @@ features have no replacement:
 Write each utility that you need in a `style()` call in your own code. For HTML
 that you do not control, see
 [Avoid separate CSS](/docs/guides/recommended-practices#avoid-separate-css).
-
-### The tw: class prefix
-
-Stillwind generates unique class names, so utilities do not need a prefix. Write
-`p-4` instead of `tw:p-4`. Theme variables can still collide with other CSS in the
-page. To prefix them, set `themePrefix` on the project, as
-[Migrating from Tailwind CSS](/docs/guides/migrating-from-tailwind#move-configuration)
-describes. In a plugin, `prefix()` returns the class name unchanged.
-
-### Other settings and functions
-
-| Tailwind                                                 | Use in Stillwind                                                                                      |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `@config`                                                | The `tailwind` field of the project                                                                   |
-| `@reference`                                             | `@import` the stylesheet from the stylesheet of the project                                           |
-| `important` and other options on `@import "tailwindcss"` | The settings that [Move configuration](/docs/guides/migrating-from-tailwind#move-configuration) lists |
-| `blocklist` in the Tailwind configuration                | The [no-restricted-utilities](/docs/lints/no-restricted-utilities) lint rule                          |
-| v3 paths such as `theme(colors.red.500)`                 | `--theme(--color-red-500)`; the v3 path stays in the CSS, where browsers reject it                    |
-
-[ignored-tailwind-feature](/docs/lints/ignored-tailwind-feature) reports the
-features in your stylesheet that have no effect.
-
-## What gives a different result
-
-The following classes and CSS do not give the same result in Stillwind and Tailwind.
-Check these cases when you move a project.
 
 ### Class names in the HTML
 
@@ -169,78 +196,64 @@ class as Tailwind in these examples.
 In `style("blur-3xl", clear && "blur-none")`, the class under the JavaScript condition
 comes last and wins, and the lint rule does not report the pair.
 
-### Utilities and variants
+## Settings that move
 
-| Class                                                                                                                      | In Stillwind                                                                                                                                                 |
-| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Classes that generate invalid CSS, such as `justify-baseline`, `mask-conic-from-10`, `in-[>img]:flex`, and `[color:]:flex` | Rejected                                                                                                                                                     |
-| `supports-[foo(x)]` with an unknown function, and `supports-(--foo)`                                                       | Rejected, because the condition is never true                                                                                                                |
-| `not-[&_p]:flex`, and `not-*` of a custom variant without `&`                                                              | Rejected, because the inner variant styles descendants; Tailwind tests the element itself                                                                    |
-| `[:root]:flex` and `[::selection]:flex`                                                                                    | A rule for the whole document, and [document-scoped-selector](/docs/lints/document-scoped-selector) reports it; Tailwind writes `:is(:root)` after the class |
-| `before:group-hover:flex`, also with `peer-*`                                                                              | Styles `::before` while the group is hovered; in Tailwind it has no effect. `group-hover:before:flex` works in both                                          |
-| `mask-t-from-[-25%]` and other negative mask stops                                                                         | Accepted, because a gradient stop can have a negative position; Tailwind rejects them                                                                        |
+These Tailwind features have another place or form in Stillwind:
 
-### Stylesheet
+| Tailwind                                                 | Stillwind                                                                                                        |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `@config`                                                | The `tailwind` field of the project                                                                              |
+| `important` and other options on `@import "tailwindcss"` | The settings that [Move configuration](/docs/guides/migrating-from-tailwind#move-configuration) lists            |
+| `prefix(tw)` and `tw:p-4`                                | `p-4`, because the generated class names are unique; to prefix theme variables, set `themePrefix` on the project |
+| `@reference`                                             | `@import` the stylesheet from the stylesheet of the project                                                      |
+| `blocklist` in the Tailwind configuration                | The [no-restricted-utilities](/docs/lints/no-restricted-utilities) lint rule                                     |
+| v3 paths such as `theme(colors.red.500)`                 | `--theme(--color-red-500)`; the v3 path stays in the CSS, where browsers reject it                               |
 
-| CSS                                        | In Stillwind                                                                                                         |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| `@utility p-4 { padding: 3px; }`           | Overrides the built-in padding; `utilityOrder: "tailwind"` matches Tailwind, where the built-in one wins             |
-| `@custom-variant x (@media print, screen)` | One media query list, as in CSS; Tailwind reads `screen` as a selector                                               |
-| An unknown name in `@apply` or `@variant`  | Adds nothing, and a lint rule reports it; Tailwind stops the build                                                   |
-| `theme(--color-red-500)` in a declaration  | Becomes `var(--color-red-500)` instead of the value; conditions receive the value                                    |
-| `--theme(--color-red-500 / 50)`            | Mixes 50%; Tailwind writes 5000%, which browsers reject                                                              |
-| `!important` on a `@theme` token           | Stays in the declaration of the token                                                                                |
-| `@import url("./local.css")`               | Loaded like `@import "./local.css"`; Tailwind leaves it for the browser or bundler. Both keep imports of remote URLs |
+[ignored-tailwind-feature](/docs/lints/ignored-tailwind-feature) reports the
+features in your stylesheet that have no effect.
 
-## Plugins and CSS packages
+## Smaller differences
 
-Tailwind CSS v4 plugins work in Stillwind in principle. The test suite runs the
-following packages in Vite development and production builds and in Rspack
-production builds. It also compares their output with Tailwind.
+Most of the following inputs are mistakes or have an unclear meaning. Stillwind rejects
+them, or handles them as they are written. Three forms of valid CSS also differ.
 
-Load these packages with `@plugin`:
+### Inputs that do not work in Tailwind
 
-| Package                             | Example                                     |
-| ----------------------------------- | ------------------------------------------- |
-| `@tailwindcss/typography`           | `prose`, `prose-lg`, `prose-headings:`      |
-| `@tailwindcss/forms`                | `form-input`, and the base styles of forms  |
-| `daisyui`                           | `btn`, `card`, `badge`, themes              |
-| `tailwindcss-animate`               | `animate-in`, `fade-in-50`                  |
-| `tailwindcss-motion`                | `motion-preset-fade`, `motion-duration-700` |
-| `tailwind-scrollbar`                | `scrollbar-thin`, `scrollbar-thumb-brand`   |
-| `tailwindcss-radix`                 | `radix-state-open:`                         |
-| `tailwindcss-react-aria-components` | `selected:`                                 |
-| `@headlessui/tailwindcss`           | `ui-open:`                                  |
-| `@iconify/tailwind4`                | `icon-[lucide--home]`                       |
+For these inputs, Tailwind writes CSS that is invalid or never applies, or stops the
+build:
 
-For Iconify icons, Stillwind also provides the
-[`@stillwind/plugin-iconify`](/docs/plugins/iconify) plugin.
+| Input                                                                | Stillwind                                                                                                                   | Write instead                                    |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `justify-baseline`, `mask-conic-from-10`                             | Rejects the class, because CSS has no such value                                                                            | A valid value, such as `mask-conic-from-10%`     |
+| `in-[>img]:flex`, `[color:]:flex`                                    | Rejects the class, because the selector is not valid                                                                        | A valid selector, such as `in-[img]:flex`        |
+| `supports-(--foo)`, and `supports-[foo(x)]` with an unknown function | Rejects the class, because the condition is never true                                                                      | A declaration, such as `supports-[display:grid]` |
+| An unknown name in `@apply` or `@variant`                            | Adds nothing, and a lint rule reports it                                                                                    | The name of a utility or variant that exists     |
+| `--theme(--color-red-500 / 50)`                                      | Mixes 50%; Tailwind writes 5000%                                                                                            | `--theme(--color-red-500 / 50%)`                 |
+| `before:group-hover:flex`, also with `peer-*`                        | Styles `::before` while the group is hovered                                                                                | `group-hover:before:flex`                        |
+| `[::selection]:text-red-500`                                         | Styles the selection in the whole document, and [document-scoped-selector](/docs/lints/document-scoped-selector) reports it | `selection:text-red-500`                         |
 
-Load these packages with `@import`:
+Stillwind reports each rejected class with a lint rule, but the build continues. Run
+`stillwind check` to find these classes.
 
-| Package                      | Example                                |
-| ---------------------------- | -------------------------------------- |
-| `tw-animate-css`             | `animate-in`, `fade-in-50`             |
-| `tailwindcss-animated`       | `animate-fade`, `animate-duration-700` |
-| `tailwindcss-intersect`      | `intersect:`                           |
-| `tailwindcss-safe-area`      | `pt-safe-or-4`                         |
-| `tailwind-scrollbar-hide/v4` | `scrollbar-hide`                       |
-| `preline/variants.css`       | `hs-dropdown-open:`                    |
+### Inputs with an unclear meaning
 
-Other plugins can use the same features. [`@plugin`](/docs/at-rules/plugin#tailwind-css-plugins)
-lists the supported plugin API. JavaScript plugins need the `tailwindcss` package,
-and CSS packages do not. As in Tailwind CSS v4, `addVariant()` skips the v3
-`:merge()` form.
+| Input                                                         | Stillwind                                                                                                             | Tailwind                                   |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `not-[&_p]:flex`, and `not-*` of a custom variant without `&` | Rejects the class, because the inner variant styles descendants; to test for descendants, write `not-has-[p]:flex`    | Tests the element itself                   |
+| `[:root]:flex`                                                | Styles `:root` in the whole document, and [document-scoped-selector](/docs/lints/document-scoped-selector) reports it | Styles the element only when it is `:root` |
+| `@custom-variant x (@media print, screen)`                    | Reads one media query list, as in CSS                                                                                 | Reads `screen` as a selector               |
+| `!important` on a `@theme` token                              | Keeps the priority in the declaration of the token                                                                    | Removes the priority                       |
 
-Some of these packages combine a base class with modifier classes, such as
-`btn btn-outline` in daisyUI. The `conflicting-utilities` lint rule reports such
-pairs by default. The [Plugins](/docs/lints/conflicting-utilities#plugins)
-section of the rule page lists a setting for each package that stops these
-reports.
+### Valid CSS with another result
 
-The tests cover CSS. They do not run the JavaScript of a package, such as the
-components of Preline. Plugins have no browser test with webpack or Next.js. Test
-these combinations in your application.
+| Input                                     | Stillwind                                                                        | Tailwind                                     |
+| ----------------------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------- |
+| `@utility p-4 { padding: 3px; }`          | Overrides the built-in padding, unless you set `utilityOrder: "tailwind"`        | Keeps the built-in padding                   |
+| `theme(--color-red-500)` in a declaration | Writes `var(--color-red-500)`; conditions receive the value                      | Writes the value                             |
+| `@import url("./local.css")`              | Loads the file, as for `@import "./local.css"`; both keep imports of remote URLs | Leaves the import for the browser or bundler |
+
+Stillwind also accepts negative mask stops, such as `mask-t-from-[-25%]`, which Tailwind
+rejects.
 
 ## What Stillwind adds
 
