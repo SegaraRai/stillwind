@@ -18,7 +18,7 @@ Changed CSS:
 - Each shadow of a `drop-shadow-*` list becomes its own `drop-shadow()`, and `drop-shadow/25` works.
 - Shadow colors with an opacity that contain a variable receive a fallback for older browsers.
 - A theme token takes the place of a built-in utility with the same name, such as `--radius-full` for `rounded-full`.
-- The declarations of a variant no longer depend on the variants after it. `before:hover:flex` sets `content` also without hover.
+- The declarations of a variant no longer depend on the variants after it. `before:hover:flex` sets `content` also without hover, and `before:if(--open):flex` creates an empty `::before` also when the condition does not hold. Write `if(--open):before:flex` to create it only under the condition.
 - `has-[&>img]` tests a child of a descendant, as `:has(*>img)`.
 - `@custom-variant` accepts declarations beside nested rules, and `@apply --one --two;` stays in the output.
 - `--spacing(0px)` gives `0px`, `--spacing(1px)` gives the spacing scale, and `[color:red]/half` uses `--opacity-half`.

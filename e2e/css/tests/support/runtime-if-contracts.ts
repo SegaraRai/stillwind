@@ -116,7 +116,8 @@ export async function expectComputedConditions(
         height: enabled ? (second ? "30px" : "20px") : "10px",
         opacity: enabled && second ? "0.5" : "1",
         stacked: second ? "flex" : enabled ? "block" : "grid",
-        before: enabled ? '"yes"' : "none",
+        // `before:` sets an empty `content` whether or not the condition after it holds.
+        before: enabled ? '"yes"' : '""',
         inverseWidth: enabled ? "80px" : "40px",
         inverseDisplay: useCssIf && !enabled ? "flex" : "grid",
         inverseOpacity: useCssIf && !enabled && second ? "0.5" : "1",
@@ -127,7 +128,7 @@ export async function expectComputedConditions(
         authoredWidth: second ? "30px" : "10px",
         nestedColor: enabled ? (second ? "rgb(0, 0, 255)" : "rgb(255, 0, 0)") : "rgb(0, 0, 0)",
         nestedWidth: enabled ? "30px" : "10px",
-        nestedPseudo: enabled ? '"yes"' : "none",
+        nestedPseudo: enabled ? '"yes"' : '""',
         nestedPseudoColor: enabled ? "rgb(255, 0, 0)" : "rgb(0, 0, 0)",
       });
     }
