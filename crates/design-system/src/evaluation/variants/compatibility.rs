@@ -53,6 +53,9 @@ pub enum MarkerUse {
     /// The candidate adds this class to the element as written, including a named
     /// modifier of a modifiable marker.
     Class(LeanString),
+    /// The candidate adds this class, but its utility does not depend on it, as
+    /// [`MarkerForm::Optional`] describes.
+    Optional(LeanString),
     /// The candidate names a marker class in a form that cannot add it.
     Invalid {
         /// Marker class that the candidate names, without an unsupported modifier.
@@ -71,9 +74,10 @@ pub enum MarkerUse {
 /// a [`MarkerForm::Modifiable`] marker. Classes stay as written and are never hashed,
 /// so selectors in separately compiled CSS can match them.
 ///
-/// Returns `None` when the candidate names no marker class or cannot be parsed. A
-/// marker name can also be a utility, so the caller still resolves the candidate as a
-/// utility in both returned cases.
+/// Returns `None` when the candidate names no marker class, when it names an optional
+/// one in a form that cannot add it, and when it cannot be parsed. A marker name can
+/// also be a utility, so the caller still resolves the candidate as a utility in every
+/// returned case.
 #[must_use]
 pub fn marker_use(raw: &str, theme: &ThemeIndex) -> Option<MarkerUse> {
     let candidate = parse_candidate(raw)?;
@@ -88,6 +92,7 @@ pub fn marker_use(raw: &str, theme: &ThemeIndex) -> Option<MarkerUse> {
             .chain(stillwind_markers(theme).get(name))
             .max()
     };
+    let optional = form(name) == Some(MarkerForm::Optional);
     let (class, accepted) = match modifier {
         None => (form(name).map(|_| name.to_lean_string())?, true),
         Some(Value::Named(modifier)) => {
@@ -112,8 +117,15 @@ pub fn marker_use(raw: &str, theme: &ThemeIndex) -> Option<MarkerUse> {
     } else if !accepted {
         MarkerUseErrorKind::Modifier
     } else {
-        return Some(MarkerUse::Class(class));
+        return Some(if optional {
+            MarkerUse::Optional(class)
+        } else {
+            MarkerUse::Class(class)
+        });
     };
+    if optional {
+        return None;
+    }
     let class = match modifier {
         Some(Value::Named(_)) if !accepted => name.to_lean_string(),
         _ => class,

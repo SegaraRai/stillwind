@@ -139,21 +139,50 @@ page. To prefix them, set `themePrefix` on the project, as
 [Migrating from Tailwind CSS](/docs/guides/migrating-from-tailwind#move-configuration)
 describes. In a plugin, `prefix()` returns the class name unchanged.
 
+### Nested utilities that style descendants
+
+Some utilities style the descendants of an element, such as `prose` and its sizes.
+When you nest two of them, both can set the same property of one inner element. In
+Tailwind, the order of the utilities in the stylesheet decides which one wins. In
+Stillwind, the order of the `style()` calls comes first:
+
+```tsx
+const page = style("prose lg:prose-xl");
+const note = style("prose prose-sm");
+
+<article {...page}>
+  <aside {...note}>...</aside>
+</article>;
+```
+
+On wide screens, Tailwind uses the sizes of `prose-xl` inside the note, because
+`lg:` rules come last. Here Stillwind uses `prose-sm`, because `note` comes after
+`page`. If the note is a component in another file that the page imports, its CSS
+comes first, so `prose-xl` wins. [CSS ordering](/docs/concepts/css-ordering)
+describes the order.
+
+No lint rule reports this case, because the nesting is known only when the page
+renders. To avoid it, place elements with different `prose` sizes next to each other
+instead of inside each other. `not-prose` does not help, because it also excludes a
+`prose` inside it.
+
 ### Other differences
 
-| Tailwind                                     | Stillwind                                                                                                |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `@reference`                                 | Ignored; `@import` the stylesheet from the stylesheet of the project                                     |
-| `theme(--color-red-500)` in a declaration    | Becomes `var(--color-red-500)` instead of the value; conditions receive the value                        |
-| `@custom-variant x (@media print, screen)`   | One media query list, as in CSS; Tailwind reads `screen` as a selector                                   |
-| `@utility p-4 { padding: 3px; }`             | Overrides the built-in padding; `utilityOrder: "tailwind"` matches Tailwind, where the built-in one wins |
-| `--theme(--color-red-500 / 50)`              | Mixes 50%; Tailwind writes 5000%, which browsers reject                                                  |
-| `!important` on a `@theme` token             | Stays in the declaration of the token                                                                    |
-| `theme(colors.red.500)`                      | Stays in the CSS, where browsers reject it; use `--theme(--color-red-500)`                               |
-| `blocklist`                                  | Has no effect; use the `no-restricted-utilities` lint rule                                               |
-| Utilities that generate invalid CSS          | Rejected, such as `justify-baseline`, because `justify-content` has no such value                        |
-| `supports-[foo(x)]` with an unknown function | Rejected, because the condition is never true                                                            |
-| `addVariant()` with the v3 `:merge()` form   | Skipped, as in Tailwind CSS v4                                                                           |
+| Tailwind                                           | Stillwind                                                                                                            |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `@reference`                                       | Ignored; `@import` the stylesheet from the stylesheet of the project                                                 |
+| `theme(--color-red-500)` in a declaration          | Becomes `var(--color-red-500)` instead of the value; conditions receive the value                                    |
+| `@custom-variant x (@media print, screen)`         | One media query list, as in CSS; Tailwind reads `screen` as a selector                                               |
+| `@utility p-4 { padding: 3px; }`                   | Overrides the built-in padding; `utilityOrder: "tailwind"` matches Tailwind, where the built-in one wins             |
+| `--theme(--color-red-500 / 50)`                    | Mixes 50%; Tailwind writes 5000%, which browsers reject                                                              |
+| `!important` on a `@theme` token                   | Stays in the declaration of the token                                                                                |
+| `theme(colors.red.500)`                            | Stays in the CSS, where browsers reject it; use `--theme(--color-red-500)`                                           |
+| `blocklist`                                        | Has no effect; use the `no-restricted-utilities` lint rule                                                           |
+| Utilities that generate invalid CSS                | Rejected, such as `justify-baseline`, because `justify-content` has no such value                                    |
+| `mask-t-from-[-25%]` and other negative mask stops | Accepted, because a gradient stop can have a negative position; Tailwind rejects them                                |
+| `@import url("./local.css")`                       | Loaded like `@import "./local.css"`; Tailwind leaves it for the browser or bundler. Both keep imports of remote URLs |
+| `supports-[foo(x)]` with an unknown function       | Rejected, because the condition is never true                                                                        |
+| `addVariant()` with the v3 `:merge()` form         | Skipped, as in Tailwind CSS v4                                                                                       |
 
 [ignored-tailwind-feature](/docs/lints/ignored-tailwind-feature) reports the
 features in your stylesheet that have no effect.

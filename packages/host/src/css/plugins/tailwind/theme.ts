@@ -7,6 +7,7 @@ import defaultTheme from "tailwindcss/defaultTheme";
 
 import { serializeCss, withAlpha } from "./css.ts";
 import { segment } from "./segment.ts";
+import { configuredVariants } from "./variants.ts";
 
 type Dictionary = Record<string, unknown>;
 
@@ -387,6 +388,7 @@ export class PluginTheme {
     }
     let declarations = "";
     let inline = "";
+    let lists = "";
     // A replaced section clears the `@theme default` values of its namespace, as Tailwind's
     // `clearNamespace(..., ThemeOptions.DEFAULT)` does. Ordinary definitions stay.
     for (const key of replaced) {
@@ -419,7 +421,10 @@ export class PluginTheme {
       // it, so utilities inline the reference and the plugin's own CSS defines the variable.
       // A key such as `1/2` or `50%` needs escapes in the name of a custom property.
       const property = `--${name.replace(/[/%]/g, "\\$&")}`;
-      if (selfReference(name, value)) {
+      if (path[0] === "dropShadow" && Array.isArray(read(configured, path))) {
+        // `drop-shadow()` accepts one shadow, so the utility must read the list to divide it.
+        lists += `${property}:${String(value)};`;
+      } else if (selfReference(name, value)) {
         inline += `${property}:${String(value)};`;
       } else {
         declarations += `${property}:${String(value)};`;
@@ -453,7 +458,30 @@ export class PluginTheme {
     return [
       declarations || frames ? `@stillwind-plugin-theme{${declarations}${frames}}` : "",
       inline ? `@stillwind-plugin-theme inline reference{${inline}}` : "",
+      lists ? `@stillwind-plugin-theme inline{${lists}}` : "",
     ].join("");
+  }
+
+  /**
+   * Defines the variants of the plugins' own `screens`, `aria`, `data`, and `supports`
+   * configuration, as Tailwind's compatibility layer does.
+   *
+   * @returns The variant names with their definitions. A screen with a string value needs none,
+   * because the variant of its `--breakpoint-*` variable already exists.
+   */
+  variants(): Map<string, string> {
+    const layers = this.#layers.slice(this.#defaults);
+    const breakpoints = new Map<string, NativeThemeToken>();
+    for (const token of this.#tokens.values()) {
+      if (token.name.startsWith("--breakpoint-")) {
+        breakpoints.set(token.name.slice("--breakpoint-".length), token);
+      }
+    }
+    return configuredVariants(
+      (key) => this.#resolve(key, layers),
+      breakpoints,
+      layers.some(({ theme }) => Object.hasOwn(theme, "screens")),
+    );
   }
 
   /**
@@ -526,6 +554,17 @@ export class PluginTheme {
             )
           : extension;
       }
+    }
+    // As in Tailwind, a screen with only a minimum width means the same as its string form.
+    if (key === "screens" && object(value)) {
+      return Object.fromEntries(
+        Object.entries(value).map(([name, screen]) => [
+          name,
+          object(screen) && "min" in screen && !("max" in screen) && !("raw" in screen)
+            ? screen.min
+            : screen,
+        ]),
+      );
     }
     return value;
   }

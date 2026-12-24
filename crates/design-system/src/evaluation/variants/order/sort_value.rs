@@ -8,10 +8,7 @@ use stillwind_css::selector_uses_subject;
 use stillwind_syntax::{CandidatePrefix, Variant, VariantKind, decode_arbitrary_value};
 
 use super::super::resolve::decode_variant_template;
-use super::compare_variant_sequences;
-use super::position::{
-    compound_inner_variant, stillwind_variant_for_order, variant_sort_namespace,
-};
+use super::position::{stillwind_variant_for_order, variant_sort_namespace};
 use crate::theme::ReferenceContext;
 use crate::{StillwindVariantSortDirection, ThemeIndex};
 
@@ -119,46 +116,26 @@ pub(super) fn variant_tie_text(variant: &Variant) -> LeanStr {
     }
 }
 
-/// Compares two variants that share an ordering position.
-///
-/// A compound variant (one whose capture is itself a variant stack) is compared by its
-/// inner sequence first, so `group-hover` and `group-focus` order by their inner
-/// variants rather than by their raw text. The final tie-breaker is
-/// [`variant_tie_text`], which keeps the comparison deterministic.
-pub(super) fn compare_variants_in_group(
-    left: &Variant,
-    right: &Variant,
-    theme: &ThemeIndex,
-) -> Ordering {
-    if let (Some(left_inner), Some(right_inner)) = (
-        compound_inner_variant(left, theme),
-        compound_inner_variant(right, theme),
-    ) {
-        let comparison = compare_variant_sequences(&[left_inner], &[right_inner], theme);
-        if comparison != Ordering::Equal {
-            return comparison;
-        }
+/// The definition position of a variant that names a `@stillwind-variant` exactly and
+/// joins a group with it, such as a screen of a Tailwind configuration. `None` for other
+/// variants.
+pub(super) fn group_member_position(variant: &Variant, theme: &ThemeIndex) -> Option<usize> {
+    let definition = stillwind_variant_for_order(variant, theme)?;
+    definition.sort.as_ref()?.group.as_ref()?;
+    if definition.wildcard.is_some() {
+        return None;
     }
-    let direction = stillwind_variant_for_order(left, theme)
-        .and_then(|variant| variant.sort.as_ref())
-        .and_then(|sort| sort.direction);
-    if let Some(direction) = direction
-        && let (Some(left_value), Some(right_value)) = (
-            variant_sort_value(left, theme),
-            variant_sort_value(right, theme),
-        )
-    {
-        return compare_sort_values(&left_value, &right_value, direction)
-            .then_with(|| left_value.cmp(&right_value));
-    }
-    variant_tie_text(left).cmp(&variant_tie_text(right))
+    theme
+        .variant_positions()
+        .get(definition.name.as_str())
+        .copied()
 }
 
 #[cfg(test)]
 mod tests {
     use stillwind_syntax::parse_candidate;
 
-    use super::super::VariantSequenceOrder;
+    use super::super::{VariantSequenceOrder, compare_variant_sequences};
     use super::*;
     use crate::theme::ThemeBuilder;
 

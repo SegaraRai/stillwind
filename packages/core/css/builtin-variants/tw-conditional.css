@@ -42,13 +42,13 @@
   }
 }
 
-@stillwind-variant min-* (sort: --breakpoint-*, direction: asc, bare: true) {
+@stillwind-variant min-* (group: breakpoint, sort: --breakpoint-*, direction: asc, bare: true) {
   @media (width >= --value(--breakpoint-*)) {
     @slot;
   }
 }
 
-@stillwind-variant min-* (sort: --breakpoint-*, direction: asc, bare: true) {
+@stillwind-variant min-* (group: breakpoint, sort: --breakpoint-*, direction: asc, bare: true) {
   @media (width >= --value([length])) {
     @slot;
   }
@@ -66,13 +66,13 @@
   }
 }
 
-@stillwind-variant @* (group: container-min, sort: --container-*, direction: asc, bare: true) {
+@stillwind-variant @* (group: container-min, sort: --container-*, direction: asc) {
   @container \{modifier\} (width >= --value(--container-*)) {
     @slot;
   }
 }
 
-@stillwind-variant @* (group: container-min, sort: --container-*, direction: asc, bare: true) {
+@stillwind-variant @* (group: container-min, sort: --container-*, direction: asc) {
   @container \{modifier\} (width >= --value([length])) {
     @slot;
   }

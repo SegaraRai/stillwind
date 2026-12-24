@@ -303,7 +303,9 @@ pub(super) fn diagnose_utility(
 /// because its variants, `!`, `-`, or modifier can each prevent the class.
 fn marker_failure(raw: &str, theme: &ThemeIndex) -> Option<UtilityFailure> {
     let (class, reason) = match marker_use(raw, theme)? {
-        MarkerUse::Class(class) => (class, MarkerUseErrorKind::Placement),
+        MarkerUse::Class(class) | MarkerUse::Optional(class) => {
+            (class, MarkerUseErrorKind::Placement)
+        }
         MarkerUse::Invalid { class, reason } => (class, reason),
     };
     Some(UtilityFailure {

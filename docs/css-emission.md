@@ -696,7 +696,9 @@ The design system collects marker classes from two sources:
   `@variant` definition name is an exact marker. This includes classes inside `:not()`
   and `:has()` and whole class attribute matches such as `[class~="name"]`. A utility's
   own name is a marker when its body writes it, as `:where(.prose > :first-child)` does
-  in the `prose` utility of `@tailwindcss/typography`. `&` names no class. A partial
+  in a `@utility prose`. The body can write `:is(&, .prose)` instead. The utility then
+  works without the class, as in `md:prose`, and `invalid-marker-use` does not report it.
+  `&` names no class. A partial
   attribute match such as `[class*="name"]` names no class.
 - `@stillwind-marker-source "css";` makes the classes that the rules in the string select
   exact markers, as a definition body does. It defines and emits nothing, and directives
@@ -841,6 +843,14 @@ places its utilities before the other utilities. A stylesheet's `@custom-variant
 replaces a plugin's variant of the same name wherever the `@plugin` statement stands,
 as in Tailwind.
 
+In the nested selectors of a Tailwind plugin's utility, the utility's own class also stands
+for its element. `@tailwindcss/typography` writes `:where(.prose > :first-child)` inside
+`.prose`. Tailwind replaces the class there with the class of the candidate, such as
+`md:prose`. Stillwind writes `:is(&, .prose)`, so the rule applies under variants, and it
+also matches a `prose` inside another `prose` whose generated class differs. In a
+`matchUtilities()` callback, the class becomes `&` alone. An outer selector such as
+`.foo + .foo`, and rules inside `@scope`, keep the class as written.
+
 Plugin theme configuration supports functions and `extend`, and `theme()` reads the CSS
 theme with the same key mapping as Tailwind, such as `colors` to `--color-*` and
 `transitionDuration.DEFAULT` to `--default-transition-duration`. Values that the plugins
@@ -881,6 +891,14 @@ Tailwind's key syntax, so `config("theme[colors][brand]")` and
 the package's utilities. A selector string, such as `important: "#app"`, nests every
 class utility rule in a rule with that selector, so `p-4` matches only inside `#app`.
 Neither form changes `@apply`, and keyframes stay at the stylesheet root.
+The `screens`, `aria`, `data`, and `supports` keys of `theme` define variants, as in
+Tailwind. `aria: { polite: 'live="polite"' }` makes `aria-polite` mean
+`aria-[live="polite"]`. A string screen, and one with only `min`, becomes a
+`--breakpoint-*` variable. A screen with `max` or `raw`, and a list of screens, become a
+variant with a media query. A new name follows the breakpoints in the variant order, the
+name of a built-in variant such as `portrait` replaces it at its position, and an ordinary `--breakpoint-*` token of
+the same name wins. When `screens` replaces the default theme, the variants of the default
+breakpoints, such as `md`, remain, but `min-md` and `max-md` do not.
 `theme.container` adds a `container` definition after the package's one, as Tailwind
 does: `center` adds `margin-inline: auto`, `padding` adds `padding-inline` for the
 default and for each breakpoint, and `screens` replaces the maximum widths.

@@ -511,6 +511,22 @@ const cases: ComparisonCase[] = [
     properties: ["margin-top", "color"],
   },
   {
+    name: "marker classes: prose from another call resets the first child inside prose",
+    extension: typography,
+    separate: true,
+    candidates: ["prose", "prose text-left"],
+    html: (_, [article, nested]) =>
+      `<article class="${article}"><p>x</p><div class="${nested}"><p id="target">x</p></div></article>`,
+    properties: ["margin-top", "margin-bottom"],
+  },
+  {
+    name: "@tailwindcss/typography: a size under a variant applies to the first child",
+    extension: typography,
+    candidates: ["prose", "md:prose-xl"],
+    html: (_, [article]) => `<article class="${article}"><p id="target">x</p><p>y</p></article>`,
+    properties: ["margin-top", "margin-bottom", "font-size"],
+  },
+  {
     name: "daisyUI: a button component uses the primary theme color",
     extension: daisyui,
     candidates: ["btn", "btn-primary"],

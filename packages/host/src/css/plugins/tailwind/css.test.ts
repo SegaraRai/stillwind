@@ -122,6 +122,41 @@ test("nested selector objects become one target per selector", () => {
   ]);
 });
 
+test("nested selectors refer to the utility's own element and class", () => {
+  const bodies = rules({
+    ".prose": {
+      ":where(.prose > p):not(.prose .x)": {
+        margin: "0",
+      },
+      ".item": {
+        ".prose > &": {
+          gap: "1px",
+        },
+      },
+    },
+    ".prose + .prose": {
+      padding: "0",
+    },
+  });
+  expect(bodies).toEqual([
+    ["prose", "& :where(:is(&, .prose) > p):not(:is(&, .prose) .x){margin:0;}"],
+    ["prose", ":is(&, .prose) > & .item{gap:1px;}"],
+    // The two classes of an outer selector can belong to different elements.
+    ["prose", "& + .prose{padding:0;}"],
+    ["prose", ".prose + &{padding:0;}"],
+  ]);
+  expect(
+    selectorRules(
+      {
+        ":where(.foo > .bar)": {
+          gap: "0",
+        },
+      },
+      "foo",
+    ),
+  ).toEqual([":where(& > .bar){}"]);
+});
+
 test("nested @scope rules keep their nested rules inside the scope", () => {
   expect(
     rules({

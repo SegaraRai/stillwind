@@ -19,10 +19,9 @@ production builds before updating these fixtures.
 
 The compatibility baseline is Tailwind CSS 4.3.5. These contracts still need work:
 
-- The parity check does not load `@plugin` or `@config`. Tailwind's plugin tests show
-  differences in nested selectors with the class of a dynamic utility, `screens` with
-  `max` or `raw`, and the `aria`, `data`, and `supports` keys of a configuration.
-  Add these cases to the plugin tests of the host.
+- The parity check does not load `@plugin` or `@config`. Extend it to the inputs of
+  Tailwind's plugin and configuration tests, which now cover theme keys, variants, and
+  nested selectors only in the unit tests of the host.
 - Arbitrary breakpoint variants such as `max-[64rem]:flex` and selector variants
   such as `[&_::before]:flex` remain unchanged instead of using the named or child
   variants that Tailwind suggests. Verify equivalent output before adding replacements.

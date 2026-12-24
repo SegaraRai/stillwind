@@ -354,6 +354,12 @@ export function resolveUtility(
     )(value, {
       modifier,
     }),
+    "&",
+    [],
+    {
+      name,
+      selector: "&",
+    },
   );
 }
 

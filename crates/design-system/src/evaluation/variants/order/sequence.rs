@@ -10,7 +10,7 @@ use stillwind_syntax::Variant;
 
 use super::position::{compound_inner_variant, stillwind_variant_for_order, variant_order};
 use super::sort_value::{
-    compare_sort_values, compare_variants_in_group, variant_sort_value, variant_tie_text,
+    compare_sort_values, group_member_position, variant_sort_value, variant_tie_text,
 };
 use crate::{StillwindVariantSortDirection, ThemeIndex};
 
@@ -49,7 +49,8 @@ pub fn compare_variant_sequences(
                 .iter()
                 .find(|variant| variant_order(variant, theme) == order);
             if let (Some(left_variant), Some(right_variant)) = (left_variant, right_variant) {
-                let comparison = compare_variants_in_group(left_variant, right_variant, theme);
+                let comparison = VariantGroupOrder::new(left_variant, theme)
+                    .compare(&VariantGroupOrder::new(right_variant, theme));
                 if comparison != Ordering::Equal {
                     return comparison;
                 }
@@ -103,6 +104,11 @@ impl VariantSequenceOrder {
 }
 
 /// Stores the resolved inputs for a tie within one registry group.
+///
+/// Compound variants compare by their inner sequence first, so `group-hover` and
+/// `group-focus` order by their inner variants. Variants with a sort value then precede
+/// the exact members of the group, which keep the order of their definitions. The text
+/// decides last, which keeps the comparison deterministic.
 #[derive(Clone, Debug)]
 struct VariantGroupOrder {
     /// [`variant_tie_text`] for groups without comparable sort values.
@@ -111,18 +117,25 @@ struct VariantGroupOrder {
     direction: Option<StillwindVariantSortDirection>,
     /// Theme token text or a decoded arbitrary capture.
     value: Option<LeanStr>,
+    /// [`group_member_position`] of a variant without a sort value.
+    member: Option<usize>,
 }
 
 impl VariantGroupOrder {
     fn new(variant: &Variant, theme: &ThemeIndex) -> Self {
+        let value = variant_sort_value(variant, theme).map(Into::into);
         Self {
+            member: match value {
+                Some(_) => None,
+                None => group_member_position(variant, theme),
+            },
             tie: variant_tie_text(variant),
             inner: compound_inner_variant(variant, theme)
                 .map(|inner| Box::new(VariantSequenceOrder::new(&[inner], theme))),
             direction: stillwind_variant_for_order(variant, theme)
                 .and_then(|definition| definition.sort.as_ref())
                 .and_then(|sort| sort.direction),
-            value: (variant_sort_value(variant, theme)).map(Into::into),
+            value,
         }
     }
 
@@ -138,7 +151,10 @@ impl VariantGroupOrder {
         {
             return compare_sort_values(left, right, direction).then_with(|| left.cmp(right));
         }
-        self.tie.cmp(&other.tie)
+        // `None` is less than every position.
+        self.member
+            .cmp(&other.member)
+            .then_with(|| self.tie.cmp(&other.tie))
     }
 }
 
@@ -298,10 +314,12 @@ mod tests {
 mod sequence_property_tests {
     use std::sync::Arc;
 
+    use stillwind_source::{FileId, SourceFile};
     use stillwind_syntax::parse_candidate;
 
     use super::*;
     use crate::StillwindDefinitions;
+    use crate::test_support::parse_fixture_theme;
     use crate::theme::ThemeBuilder;
 
     fn theme() -> ThemeIndex {
@@ -368,5 +386,37 @@ mod sequence_property_tests {
                 proptest::prop_assert_ne!(compare_variant_sequences(&a, &c, &theme), Ordering::Greater);
             }
         }
+    }
+
+    /// Exact members of a group follow the variants with a sort value, in definition order.
+    #[test]
+    fn group_members_follow_sorted_variants_in_definition_order() {
+        let source = SourceFile::new(
+            FileId(1),
+            None,
+            None,
+            "@stillwind-theme-namespace --breakpoint-* [length];
+             @theme { --breakpoint-sm: 40rem; --breakpoint-lg: 64rem; }
+             @stillwind-variant min-* (group: breakpoint, sort: --breakpoint-*, direction: asc, bare: true) { @media (width >= --value(--breakpoint-*)) { @slot; } }
+             @stillwind-variant trailing { &:last-child { @slot; } }
+             @stillwind-variant tall (group: breakpoint) { @media (height >= 1px) { @slot; } }
+             @stillwind-variant mm (group: breakpoint) { @media print { @slot; } }",
+        )
+        .unwrap();
+        let theme = parse_fixture_theme(&source).unwrap();
+        let expected = ["sm", "lg", "tall", "mm", "trailing"];
+        let variants = |name: &&str| parse_candidate(&format!("{name}:flex")).unwrap().variants;
+        let mut sorted = expected;
+        sorted.reverse();
+        sorted.sort_by(|left, right| {
+            compare_variant_sequences(&variants(left), &variants(right), &theme)
+        });
+        assert_eq!(sorted, expected);
+        sorted.reverse();
+        sorted.sort_by(|left, right| {
+            VariantSequenceOrder::new(&variants(left), &theme)
+                .compare(&VariantSequenceOrder::new(&variants(right), &theme))
+        });
+        assert_eq!(sorted, expected);
     }
 }

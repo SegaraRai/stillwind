@@ -317,6 +317,7 @@ pub(crate) fn marker_use_finding(
 ) -> Option<LintFinding> {
     let (class, reason) = match marker_use(candidate, theme)? {
         MarkerUse::Class(class) => (class, context?),
+        MarkerUse::Optional(_) => return None,
         MarkerUse::Invalid { class, reason } => (class, reason),
     };
     let prefix = candidate.len().saturating_sub(written);

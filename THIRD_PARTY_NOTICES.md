@@ -25,8 +25,9 @@ The `@stillwind/host` package contains this code, which runs Tailwind CSS plugin
   `src/utils/segment.ts` and `src/utils/is-valid-arbitrary.ts`.
 - `packages/host/src/css/plugins/tailwind/data-type.ts` is ported from
   `src/utils/infer-data-type.ts` and `src/utils/is-color.ts`.
-- The tables and the theme functions in `packages/host/src/css/plugins/tailwind/theme.ts`
-  follow `src/compat/apply-config-to-theme.ts` and `src/compat/plugin-functions.ts`.
+- The tables and functions in `theme.ts` and `variants.ts` of the same directory
+  follow `src/compat/apply-config-to-theme.ts`, `src/compat/plugin-functions.ts`,
+  `src/compat/screens-config.ts`, and `src/compat/theme-variants.ts`.
 
 The native binaries contain this code and data:
 

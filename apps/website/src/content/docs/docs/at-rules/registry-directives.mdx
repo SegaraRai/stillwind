@@ -45,15 +45,15 @@ Defines a variant with the body language of
 [`@custom-variant`](/docs/at-rules/custom-variant). Its position decides the
 output order of variant rules. The optional header is a comma-separated list:
 
-| Descriptor  | Value                                                                                     |
-| ----------- | ----------------------------------------------------------------------------------------- |
-| `value`     | The accepted value type of a `*` name, such as `[supports-condition]`                     |
-| `modifier`  | The accepted modifier type                                                                |
-| `scope`     | `document`, which keeps selectors without `&` as written                                  |
-| `sort`      | A theme namespace, such as `--breakpoint-*`, whose token values order the variants        |
-| `direction` | `asc` or `desc`, the order of the `sort` values                                           |
-| `group`     | A group name. Variants of a group are ordered together, at the position of the first one. |
-| `bare`      | `true` when the variant also matches a bare token name, such as `lg` for `min-lg`         |
+| Descriptor  | Value                                                                                                                              |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `value`     | The accepted value type of a `*` name, such as `[supports-condition]`                                                              |
+| `modifier`  | The accepted modifier type                                                                                                         |
+| `scope`     | `document`, which keeps selectors without `&` as written                                                                           |
+| `sort`      | A theme namespace, such as `--breakpoint-*`, whose token values order the variants                                                 |
+| `direction` | `asc` or `desc`, the order of the `sort` values                                                                                    |
+| `group`     | A group name. Variants of a group are ordered together, at the position of the first one. Variants with a `sort` value come first. |
+| `bare`      | `true` when the variant also matches a bare token name, such as `lg` for `min-lg`                                                  |
 
 ```css
 @stillwind-variant min-* (sort: --breakpoint-*, direction: asc, bare: true) {

@@ -187,6 +187,54 @@ test("namespace DEFAULT values keep CSS and config precedence", () => {
   }
 });
 
+test("a screen with only a minimum width becomes a breakpoint variable", () => {
+  const theme = new PluginTheme(
+    [
+      {
+        theme: {
+          extend: {
+            screens: {
+              lg: {
+                min: "60rem",
+              },
+              tall: {
+                raw: "print",
+              },
+            },
+          },
+        },
+      },
+    ],
+    [],
+    legacyKeys,
+  );
+  expect(theme.css()).toContain("--breakpoint-lg:60rem;");
+  expect([...theme.variants().keys()]).toEqual(["tall"]);
+});
+
+test("lists of drop shadows stay inline, because each shadow needs its own function", () => {
+  expect(
+    new PluginTheme(
+      [
+        {
+          theme: {
+            extend: {
+              dropShadow: {
+                two: ["0 1px red", "0 2px blue"],
+                one: "0 1px red",
+              },
+            },
+          },
+        },
+      ],
+      [],
+      legacyKeys,
+    ).css(),
+  ).toBe(
+    "@stillwind-plugin-theme{--drop-shadow-one:0 1px red;}@stillwind-plugin-theme inline{--drop-shadow-two:0 1px red, 0 2px blue;}",
+  );
+});
+
 test("values that refer to their own variable are inlined instead of declared", () => {
   expect(
     new PluginTheme(

@@ -50,6 +50,37 @@ fn marker_use_reports_forms_that_cannot_add_the_class() {
     assert_eq!(marker_use("group-hover:flex", &theme), None);
 }
 
+/// A utility that matches its own element or its class adds the class, and also works in the
+/// forms that cannot add it.
+#[test]
+fn a_class_beside_the_nesting_selector_is_an_optional_marker() {
+    let source = SourceFile::new(
+        FileId(1),
+        None,
+        None,
+        "@utility both { :where(:is(&, .both) > p) { margin: 0; } }
+         @utility only { :where(.only > p) { margin: 0; } }
+         @utility mixed { :where(:is(&, .mixed) > .mixed) { margin: 0; } }",
+    )
+    .unwrap();
+    let theme = parse_fixture_theme(&source).unwrap();
+    assert_eq!(
+        marker_use("both", &theme),
+        Some(MarkerUse::Optional("both".into()))
+    );
+    assert_eq!(marker_use("hover:both", &theme), None);
+    for name in ["only", "mixed"] {
+        assert_eq!(
+            marker_use(name, &theme),
+            Some(MarkerUse::Class(name.into()))
+        );
+        assert!(matches!(
+            marker_use(&format!("hover:{name}"), &theme),
+            Some(MarkerUse::Invalid { .. })
+        ));
+    }
+}
+
 #[test]
 fn classes_selected_by_user_definitions_are_exact_markers() {
     let source = SourceFile::new(

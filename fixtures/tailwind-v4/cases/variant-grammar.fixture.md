@@ -428,6 +428,28 @@ nth--3:flex nth-last--3:flex nth-of-type--3:flex
 @layer utilities;
 ```
 
+## `variants.container-sizes-without-prefix`
+
+### Input CSS
+
+```css
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+```
+
+### Candidates
+
+```text
+3xs:flex xs:flex 7xl:flex
+```
+
+### Expected CSS
+
+```css
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer utilities;
+```
+
 ## `variants.supports-operator-spacing`
 
 ### Input CSS

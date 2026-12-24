@@ -9,7 +9,8 @@
 //! does. Every class that a utility or variant definition selects by name is also a
 //! marker. This includes a utility's own name when its body writes it, as
 //! `:where(.prose > :first-child)` does inside `prose`. Only the literal class
-//! satisfies such a selector. `&` names no class.
+//! satisfies such a selector. `&` names no class. A body that writes `:is(&, .prose)`
+//! instead works without the class, so the marker is [`MarkerForm::Optional`].
 //!
 //! `@stillwind-marker-source "css";` supplies rules whose selected classes are markers
 //! without defining anything. A host passes the CSS that a plugin would generate for
@@ -22,7 +23,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use cssparser::{ParseError, Parser, Token};
+use cssparser::{ParseError, Parser, Token, serialize_identifier};
 use lean_string::LeanStr;
 
 use stillwind_css::{
@@ -36,6 +37,11 @@ use super::{CustomUtility, CustomVariant};
 /// Candidate forms that add a marker class.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum MarkerForm {
+    /// The exact name adds the class, and the utility of that name also works without
+    /// it. Its body writes the class only as `:is(&, .name)`, which the element itself
+    /// matches. The class lets the rules of one element match another element with the
+    /// utility.
+    Optional,
     /// Only the exact name adds the class.
     Exact,
     /// The bare name and the name with a named modifier, such as `group/menu`, each add
@@ -146,8 +152,18 @@ impl MarkerClasses {
         let mut markers = Self::default();
         for utility in utilities {
             let origin = MarkerOrigin::Utility(utility.name.clone());
-            for name in body_class_names(&utility.body) {
-                markers.insert_selected(name, &origin);
+            let names = body_class_names(&utility.body);
+            let form = if names.contains(&utility.name) && self_or_class(utility) {
+                MarkerForm::Optional
+            } else {
+                MarkerForm::Exact
+            };
+            for name in names {
+                if name == utility.name && candidate_name(&name) {
+                    markers.insert(name, form, origin.clone());
+                } else {
+                    markers.insert_selected(name, &origin);
+                }
             }
         }
         for variant in variants {
@@ -203,6 +219,18 @@ fn parse_marker_statement(header: &str) -> Option<(LeanStr, MarkerForm)> {
         MarkerForm::Modifiable
     };
     parser.is_exhausted().then_some((name, form))
+}
+
+/// Whether the body of `utility` writes the utility's own class only as `:is(&, .name)`.
+fn self_or_class(utility: &CustomUtility) -> bool {
+    let mut class = String::new();
+    // Writing to a string cannot fail.
+    let _ = serialize_identifier(&utility.name, &mut class);
+    let body = utility
+        .body
+        .as_str()
+        .replace(&format!(":is(&, .{class})"), ":is(&)");
+    !body_class_names(&body).contains(&utility.name)
 }
 
 /// Returns the class names that the style rule selectors of a definition body select,

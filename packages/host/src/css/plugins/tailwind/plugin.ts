@@ -159,6 +159,7 @@ export class TailwindRuntime {
               )(value, {
                 modifier: null,
               }),
+              name,
             ),
           ),
           results: new Map(),
@@ -254,6 +255,12 @@ export class TailwindRuntime {
     if (dark) {
       this.#owner = this.#owners;
       api.addVariant("dark", dark);
+    }
+    for (const [name, css] of this.#theme.variants()) {
+      this.#variants.set(name, {
+        owner: this.#owners,
+        css,
+      });
     }
     // `config.prefix` is not applied: Stillwind generates unique class names, so it does not
     // prefix candidates.

@@ -348,7 +348,9 @@ fn candidate_lints(
 /// when it names no marker class, cannot add it, or `plan` applies ref conditions.
 fn added_marker(raw: &str, theme: &ThemeIndex, plan: &StyleVariantPlan) -> Option<LeanStr> {
     match marker_use(raw, theme)? {
-        MarkerUse::Class(class) if !plan.has_refs => Some(class.as_str().into()),
+        MarkerUse::Class(class) | MarkerUse::Optional(class) if !plan.has_refs => {
+            Some(class.as_str().into())
+        }
         _ => None,
     }
 }

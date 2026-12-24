@@ -117,9 +117,17 @@ const IS_VALID_UTILITY_NAME = /^[a-z@][a-zA-Z0-9/%._-]*$/;
  * registers both `outer` and `inner`.
  *
  * @param selector - One complex selector without top-level commas.
+ * @param conditions - Whether the classes in those arguments count too.
  * @returns The decoded class names with the range of each `.name`, in source order.
  */
-function utilityClasses(selector: string): { name: string; start: number; end: number }[] {
+function utilityClasses(
+  selector: string,
+  conditions = false,
+): {
+  name: string;
+  start: number;
+  end: number;
+}[] {
   const classes: {
     name: string;
     start: number;
@@ -142,7 +150,8 @@ function utilityClasses(selector: string): { name: string; start: number; end: n
     } else if (char === "]") {
       attribute--;
     } else if (char === "(") {
-      const condition = /:(?:not|nth-child|nth-last-child)$/i.test(selector.slice(0, index));
+      const condition =
+        !conditions && /:(?:not|nth-child|nth-last-child)$/i.test(selector.slice(0, index));
       parentheses.push(condition);
       excluded += condition ? 1 : 0;
     } else if (char === ")") {
@@ -296,7 +305,13 @@ export function utilityRules(
         // Each class becomes `&` in its own registration and stays literal in the others.
         for (const anchor of classes) {
           const relative = `${branch.slice(0, anchor.start)}&${branch.slice(anchor.end)}`;
-          for (const css of utilityBodies(body, relative, wrappers)) {
+          const own = {
+            name: anchor.name,
+            // The class also lets the rules match another element with the utility, such as a
+            // `prose` inside a `prose`, whose generated class can be a different one.
+            selector: `:is(&, .${identifier(anchor.name)})`,
+          };
+          for (const css of utilityBodies(body, relative, wrappers, own)) {
             register(anchor.name, css);
           }
         }
@@ -320,12 +335,14 @@ function scopeRule(key: string): boolean {
  * the compiler can collect the classes that they name without the declarations.
  *
  * @param input - CSS-in-JS body, or an array of them.
- * @returns Each selector key as written followed by `{}`, in source order. Selectors inside
- * conditional at-rules are included, and `@keyframes` and `@property` rules are skipped.
+ * @param own - Class name of the utility. {@link utilityBodies} replaces it, so the result does
+ * not name it.
+ * @returns Each selector key followed by `{}`, in source order. Selectors inside conditional
+ * at-rules are included, and `@keyframes` and `@property` rules are skipped.
  */
-export function selectorRules(input: unknown): string[] {
+export function selectorRules(input: unknown, own?: string): string[] {
   if (Array.isArray(input)) {
-    return input.flatMap(selectorRules);
+    return input.flatMap((entry) => selectorRules(entry, own));
   }
   if (!input || typeof input !== "object") {
     return [];
@@ -344,11 +361,40 @@ export function selectorRules(input: unknown): string[] {
       continue;
     }
     if (!key.startsWith("@")) {
-      rules.push(`${key}{}`);
+      rules.push(`${replaceClass(key, own, "&")}{}`);
     }
-    rules.push(...selectorRules(value));
+    // Rules inside `@scope` keep the class, as in `utilityBodies`.
+    rules.push(...selectorRules(value, scopeRule(key) ? undefined : own));
   }
   return rules;
+}
+
+/** How the nested selectors of a utility refer to the utility's own class. */
+export interface OwnClass {
+  /** Decoded class name that the plugin writes, such as `prose`. */
+  name: string;
+  /** Selector in place of the class. `&` is the element with the utility. */
+  selector: string;
+}
+
+/** Stands for the utility's element while selectors are nested. No CSS selector contains it. */
+const OWN_ELEMENT = "\u0001";
+
+/**
+ * Replaces the class `.name` everywhere in a selector.
+ *
+ * @param selector - Selector list.
+ * @param name - Decoded class name, or undefined to replace nothing.
+ * @param replacement - Text for each occurrence.
+ * @returns The selector with the replacements.
+ */
+function replaceClass(selector: string, name: string | undefined, replacement: string): string {
+  return utilityClasses(selector, true)
+    .filter((entry) => entry.name === name)
+    .reduceRight(
+      (text, { start, end }) => `${text.slice(0, start)}${replacement}${text.slice(end)}`,
+      selector,
+    );
 }
 
 /**
@@ -358,13 +404,21 @@ export function selectorRules(input: unknown): string[] {
  * @param input - CSS-in-JS body, or an array of them.
  * @param selector - Selector of the body relative to the utility class, `&` for the class itself.
  * @param conditions - Enclosing at-rule preludes, outermost first.
+ * @param own - The utility's own class, which nested selectors can name, as in
+ * `:where(.prose > p)` inside `.prose`, and its replacement. Tailwind replaces it with the class
+ * of the candidate, such as `md:prose`. Rules inside `@scope` keep it.
  * @returns Bodies in source order. Each one is either declarations, possibly inside
  * conditions, for `&`, one rule for another selector, one `@scope` rule with its nested rules
  * for `&` or another selector, or one `@keyframes` or `@property` rule inside its conditions.
  */
-export function utilityBodies(input: unknown, selector = "&", conditions: string[] = []): string[] {
+export function utilityBodies(
+  input: unknown,
+  selector = "&",
+  conditions: string[] = [],
+  own?: OwnClass,
+): string[] {
   if (Array.isArray(input)) {
-    return input.flatMap((entry) => utilityBodies(entry, selector, conditions));
+    return input.flatMap((entry) => utilityBodies(entry, selector, conditions, own));
   }
   if (!input || typeof input !== "object") {
     return [];
@@ -409,16 +463,21 @@ export function utilityBodies(input: unknown, selector = "&", conditions: string
         // the prelude `& :where(:scope > :first-child)`, where `:scope` matches `:root`.
         place(`${key}{${serializeCss(value)}}`);
       } else if (key.startsWith("@")) {
-        result.push(...utilityBodies(value, selector, [...conditions, key]));
+        result.push(...utilityBodies(value, selector, [...conditions, key], own));
       } else {
         // Each target keeps one selector, because a utility body holds one selector block.
         for (const parent of segment(selector, ",").map((part) => part.trim())) {
-          for (const child of segment(key, ",").map((part) => part.trim())) {
+          for (const part of segment(key, ",")) {
+            // The class is replaced after nesting, because an `&` for the utility's element is
+            // neither the parent rule nor a reason to leave the parent out.
+            const child = replaceClass(part.trim(), own?.name, OWN_ELEMENT);
+            const nested = substituteNesting(child, parent) ?? `${parent} ${child}`;
             result.push(
               ...utilityBodies(
                 value,
-                substituteNesting(child, parent) ?? `${parent} ${child}`,
+                nested.replaceAll(OWN_ELEMENT, own?.selector ?? ""),
                 conditions,
+                own,
               ),
             );
           }
