@@ -152,6 +152,19 @@ impl ThemeReferenceError {
         }
     }
 
+    /// Replaces the offset with `offset`, for a value whose own offsets do not address the
+    /// input.
+    #[must_use]
+    pub(super) fn at(mut self, offset: usize) -> Self {
+        match &mut self {
+            Self::Unterminated { offset: current }
+            | Self::InvalidProperty {
+                offset: current, ..
+            } => *current = offset,
+        }
+        self
+    }
+
     /// Moves the offset by `base`, for a value that starts at `base` in a longer input.
     #[must_use]
     pub(super) fn shifted(mut self, base: usize) -> Self {

@@ -249,11 +249,15 @@ fn apply_nested_selector(body: &str, selector: &str) -> Option<VariantApplicatio
         None => fragments,
     };
     // `&:hover, &` matches the element itself, and `:is()` cannot take an empty branch.
-    let fragment = match fragments.as_slice() {
+    let mut fragment = match fragments.as_slice() {
         [fragment] => fragment.clone(),
         fragments if fragments.iter().any(LeanString::is_empty) => LeanString::new(),
         fragments => format_args!(":is({})", fragments.join(",")).to_lean_string(),
     };
+    // `:has()` without an argument is not valid, and `:where()` matches nothing.
+    if fragment.is_empty() && slot_element == Some("") {
+        fragment.push('*');
+    }
     resolve_variant_body(&body.replace_text(":--value()", &fragment))
 }
 
@@ -642,6 +646,26 @@ mod tests {
             None
         );
         assert_eq!(apply_nested_selector("&:--value() { @slot; }", "div"), None);
+    }
+
+    #[test]
+    fn the_element_itself_becomes_universal_at_the_start_of_a_selector() {
+        for (body, expected) in [
+            ("&:has(:--value()) { @slot; }", "&:has(*)"),
+            (":where(:--value()) & { @slot; }", ":where(*) &"),
+            (
+                ":is(:where(.group):--value() &) { @slot; }",
+                ":is(:where(.group) &)",
+            ),
+        ] {
+            for selector in ["&", "&:hover, &"] {
+                assert_eq!(
+                    apply_nested_selector(body, selector),
+                    Some(VariantApplication::SelectorTemplate(expected.into())),
+                    "{body} {selector}"
+                );
+            }
+        }
     }
 
     #[test]

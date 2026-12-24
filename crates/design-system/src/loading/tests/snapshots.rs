@@ -457,6 +457,42 @@ fn external_imports_move_to_the_start_with_their_conditions_and_layer_order() {
     assert_eq!(snapshot.sources().skipped, []);
 }
 
+/// Browsers register a layer where its name first stands, so a layer that a condition or
+/// another layer encloses also needs its place in the statement.
+#[test]
+fn external_imports_keep_the_order_of_enclosed_and_adjacent_layers() {
+    for (root, imported, expected) in [
+        (
+            "@layer x;@import 'https://a.test/a.css' layer(a);@import 'https://b.test/b.css' layer(b);@import 'v.css';",
+            "",
+            "@layer x, a, b;\
+             @import \"https://a.test/a.css\" layer(a);@import \"https://b.test/b.css\" layer(b);",
+        ),
+        (
+            "@import 'v.css' layer(vendor);",
+            "@layer base; @import '//a.test/a.css' layer(fonts); @layer base { a { top: 0; } }",
+            "@layer vendor, vendor.base, vendor.fonts;\
+             @import \"data:text/css,@import%20%22https://a.test/a.css%22%20layer(fonts);\" layer(vendor);",
+        ),
+        (
+            "@import 'v.css' screen; @import 'https://a.test/a.css' layer(a);",
+            "@layer z { a { top: 0; } } @utility b { @layer unused { top: 0; } }",
+            "@layer z, a;@import \"https://a.test/a.css\" layer(a);",
+        ),
+    ] {
+        let mut loader =
+            DesignSystemLoader::new(DesignSystemOptions::default(), SourceRegistry::default());
+        let request = requests(loader.provide(0, "root.css".into(), None, None, root.into()));
+        let DesignSystemLoadStep::Complete(Ok(snapshot)) =
+            loader.provide(request[0].id, "v.css".into(), None, None, imported.into())
+        else {
+            panic!("expected loaded snapshot");
+        };
+        let css = snapshot.theme().custom_css();
+        assert!(css.starts_with(expected), "{root}\n{css}");
+    }
+}
+
 #[test]
 fn imports_nested_in_a_rule_expand_in_place() {
     let mut loader =

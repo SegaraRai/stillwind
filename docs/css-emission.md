@@ -357,6 +357,7 @@ of an `@theme inline` block and a reference with the `inline` keyword, such as
 `--theme(--x inline)`, become the value in every position. The values of tokens are
 resolved once, when the design system loads. When a condition uses a token such as
 `--breakpoint-md`, `var()` references in its value to other tokens become their values.
+The conditions of an `@import` that stays in the output also receive the values.
 
 An opacity modifier applies to the token and not to the fallback: `--theme(--x / 0.5)`
 and `--theme(--x / 50%)` mix 50%. A declaration whose functions have no value is
@@ -824,18 +825,19 @@ arguments of `:not()`, `:nth-child()`, and `:nth-last-child()`: `.outer .inner`
 registers `outer` with `& .inner` and `inner` with `.outer &`. Each registration names
 the other class, so both are [marker classes](#marker-classes). A top-level `@keyframes`
 or `@property` rule of `addUtilities` is global CSS. Such a rule inside a utility, including
-one that a `matchUtilities` callback returns, follows [Utility bodies](#utility-bodies). An empty at-rule object, such as `"@apply p-4": {}`,
-becomes the statement `@apply p-4;`. The CSS that a `matchUtilities`
-callback returns for one candidate becomes `@utility <candidate> (functional) { ... }`,
-which belongs to the functional utility of its root, so `duration-300` from
-`tailwindcss-animate` adds `animation-duration` to the package's `transition-duration`.
-When the plugin registers a `matchUtilities` or `matchVariant` callback, the host runs it
-for each value in `values`, except keys that start with `__`, and passes the selectors of
-the generated CSS in `@stillwind-marker-source` as empty rules. The classes that its selectors name are therefore markers
-before any candidate requests a value, so the class that a candidate adds does not depend
-on which module the host compiles first. Two more descriptors reproduce Tailwind's exceptions. A registration whose types
-include `any` and another type becomes `(functional, fallback)`, which applies only when
-no other definition resolves. When a typed callback rejects an arbitrary value because
+one that a `matchUtilities` callback returns, follows [Utility bodies](#utility-bodies).
+An empty at-rule object, such as `"@apply p-4": {}`, becomes the statement `@apply p-4;`.
+The CSS that a `matchUtilities` callback returns for one candidate becomes
+`@utility <candidate> (functional) { ... }`, which belongs to the functional utility of
+its root, so `duration-300` from `tailwindcss-animate` adds `animation-duration` to the
+package's `transition-duration`. When the plugin registers a `matchUtilities` or
+`matchVariant` callback, the host runs it for each value in `values`, except keys that
+start with `__`, and passes the selectors of the generated CSS in `@stillwind-marker-source`
+as empty rules. The classes that its selectors name are therefore markers before any candidate
+requests a value, so the class that a candidate adds does not depend on which module the host
+compiles first. Two more descriptors reproduce Tailwind's exceptions. A registration whose
+types include `any` and another type becomes `(functional, fallback)`, which applies only
+when no other definition resolves. When a typed callback rejects an arbitrary value because
 of an invalid modifier, `(functional, stop)` ends the evaluation of the definitions that
 Tailwind registers later. The output of each `@plugin` statement stays at the
 statement's position, and [CSS ordering](css-ordering.md#l1---declaration-order-inside-one-rule)
@@ -896,12 +898,12 @@ Tailwind. `aria: { polite: 'live="polite"' }` makes `aria-polite` mean
 `aria-[live="polite"]`. A string screen, and one with only `min`, becomes a
 `--breakpoint-*` variable. A screen with `max` or `raw`, and a list of screens, become a
 variant with a media query. A new name follows the breakpoints in the variant order, the
-name of a built-in variant such as `portrait` replaces it at its position, and an ordinary `--breakpoint-*` token of
-the same name wins. When `screens` replaces the default theme, the variants of the default
-breakpoints, such as `md`, remain, but `min-md` and `max-md` do not.
-`theme.container` adds a `container` definition after the package's one, as Tailwind
-does: `center` adds `margin-inline: auto`, `padding` adds `padding-inline` for the
-default and for each breakpoint, and `screens` replaces the maximum widths.
+name of a built-in variant such as `portrait` replaces it at its position, and an ordinary
+`--breakpoint-*` token of the same name wins. When `screens` replaces the default theme,
+the variants of the default breakpoints, such as `md`, remain, but `min-md` and `max-md`
+do not. `theme.container` adds a `container` definition after the package's one, as
+Tailwind does: `center` adds `margin-inline: auto`, `padding` adds `padding-inline` for
+the default and for each breakpoint, and `screens` replaces the maximum widths.
 
 `darkMode` redefines the `dark` variant with Tailwind's mapping. `"selector"` becomes
 `&:where(.dark, .dark *)`, `"class"` becomes `&:is(.dark *)`, and a `[mode, selector]`
@@ -920,10 +922,12 @@ completion resolves its CSS without adding that candidate to the application's u
 An `@import` of a URL that starts with `https://`, `http://`, `//`, or `data:` is not
 loaded. It stays in the output for the browser, before every rule, because browsers ignore
 an `@import` after other rules. When the stylesheet names cascade layers before the import,
-a `@layer` statement before the import keeps their order. An import in a file that has its
-own conditions, such as `@import "./fonts.css" layer(base) screen`, moves into a `data:`
-stylesheet that receives these conditions. Such an import inside a block, or in a file that
-a style rule imports, cannot apply there, so loading skips it.
+also inside other layers and conditions, a `@layer` statement before the import keeps
+their order. An import in a file that has its own conditions, such as
+`@import "./fonts.css" layer(base) screen`, moves into a `data:` stylesheet that receives
+these conditions. A URL that starts with `//` receives `https:` there, because it cannot be
+resolved against a `data:` URL. Such an import inside a block, or in a file that a style
+rule imports, cannot apply there, so loading skips it.
 
 CSS distributions load through `@import`. Their `--spacing(<value>)` becomes
 `calc(<spacing scale> * <value>)` with the theme's spacing scale, and
@@ -1044,10 +1048,10 @@ Inside support conditions, equal-valued `background` and `background-image`
 tests are equivalent for this comparison; ordinary declarations have no such exception.
 
 The parity check compares the cases that define utilities in both `utilityOrder` modes,
-and the other cases in the default mode. It fails for every other difference. `intended-differences.ts` lists the
-fixture candidates for which Stillwind generates different CSS by design, with the reason
-and the expected Stillwind CSS. The check also fails when such an output changes or
-becomes equal to Tailwind's.
+and the other cases in the default mode. It fails for every other difference.
+`intended-differences.ts` lists the fixture candidates for which Stillwind generates
+different CSS by design, with the reason and the expected Stillwind CSS. The check also
+fails when such an output changes or becomes equal to Tailwind's.
 
 The comparison retains layer bodies and conditions, property registrations,
 fallbacks, importance, selectors, keyframe contents, and interfering declaration

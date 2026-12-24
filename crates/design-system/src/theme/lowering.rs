@@ -23,10 +23,12 @@ use super::references::{
     resolve_theme_references,
 };
 use super::tokens::TokenLookup;
+use crate::loading::{import_stylesheet_url, stylesheet_url_import};
 use crate::{ThemeNamespaces, ThemeValueMode};
 
 /// At-rules whose conditions cannot refer to tokens with `var()`. Tailwind replaces the
-/// functions in the preludes of the same at-rules.
+/// functions in the preludes of the same at-rules. An `@import` statement is separate,
+/// because its prelude also contains a URL.
 const CONDITION_RULES: [&str; 4] = ["media", "container", "custom-media", "supports"];
 
 /// Whether `name`, a lowercase at-rule name without `@`, has a condition in which
@@ -278,8 +280,9 @@ impl ThemeIndex {
     /// `--spacing()` in authored CSS or in the body of a definition.
     ///
     /// Declarations refer to tokens with `var()`. The conditions of `@media`,
-    /// `@container`, `@custom-media`, and `@supports` receive the values of tokens. The
-    /// candidates of `@apply` stay unchanged, because they resolve on their own.
+    /// `@container`, `@custom-media`, `@supports`, and `@import` receive the values of
+    /// tokens. The candidates of `@apply` stay unchanged, because they resolve on their
+    /// own.
     ///
     /// A declaration whose functions have no value is removed, and so is a rule with
     /// its block when its selector or condition contains such a function. Returns
@@ -383,6 +386,18 @@ impl ThemeIndex {
                 CssNodeKind::Declaration { value, .. } => (value, None, None),
                 CssNodeKind::StyleRule { selector, block } => (selector, Some(block), None),
                 CssNodeKind::AtRule { name, .. } if name == "apply" => continue,
+                CssNodeKind::AtRule { name, prelude, .. } if name == "import" => {
+                    let text = &css[prelude.clone()];
+                    match self
+                        .lower_import(text)
+                        .map_err(|error| error.shifted(prelude.start))?
+                    {
+                        None => edits.push((removed_range(css, node), LeanString::new())),
+                        Some(lowered) if lowered != text => edits.push((prelude.clone(), lowered)),
+                        Some(_) => {}
+                    }
+                    continue;
+                }
                 CssNodeKind::AtRule {
                     name,
                     prelude,
@@ -492,6 +507,50 @@ impl ThemeIndex {
         ))
     }
 
+    /// Replaces the functions in the conditions of an `@import` statement with the
+    /// values of tokens. `prelude` is the text between `@import` and the semicolon.
+    ///
+    /// Loading puts an import with several sets of conditions into the `data:` URL of
+    /// another import, so the conditions in such a URL are also replaced. Returns
+    /// `Ok(None)` when a function has no value.
+    ///
+    /// # Errors
+    ///
+    /// Returns a malformed theme reference with its byte offset in `prelude`. A
+    /// reference inside a URL has the offset of the URL.
+    fn lower_import(&self, prelude: &str) -> Result<Option<LeanString>, ThemeReferenceError> {
+        if !may_contain_functions(prelude, self.namespaces()) {
+            return Ok(Some(prelude.to_lean_string()));
+        }
+        let mut parser = Parser::new(prelude);
+        let nested = match parser.next() {
+            Ok(Token::QuotedString(url)) => stylesheet_url_import(url),
+            _ => None,
+        };
+        let Some(nested) = nested else {
+            return self.lower_condition("import", prelude);
+        };
+        let end = parser.position().byte_index();
+        let start = prelude.len() - prelude.trim_start().len();
+        let inner = nested
+            .strip_prefix("@import ")
+            .and_then(|nested| nested.strip_suffix(';'))
+            .unwrap_or_default();
+        let Some(inner) = self.lower_import(inner).map_err(|error| error.at(start))? else {
+            return Ok(None);
+        };
+        let Some(conditions) = self
+            .lower_condition("import", &prelude[end..])
+            .map_err(|error| error.shifted(end))?
+        else {
+            return Ok(None);
+        };
+        let url = import_stylesheet_url(&format_args!("@import {inner};").to_lean_string());
+        Ok(Some(
+            format_args!("{}\"{url}\"{conditions}", &prelude[..start]).to_lean_string(),
+        ))
+    }
+
     /// Returns the value of `token` for the condition of an at-rule, which cannot
     /// contain `var()`: each reference to another token is replaced with the value of
     /// that token. References to other custom properties and to tokens that refer to
@@ -589,6 +648,20 @@ mod tests {
             (
                 "@supports (width: --spacing(4)) { .a{color:red} }",
                 Some("@supports (width: calc(var(--spacing) * 4)) { .a{color:red} }"),
+            ),
+            (
+                "@import \"https://a.test/a.css\" layer(a) (width >= theme(--breakpoint-md));",
+                Some("@import \"https://a.test/a.css\" layer(a) (width >= 48rem);"),
+            ),
+            (
+                "@import \"data:text/css,@import%20%22https://a.test/a.css%22%20(width%20%3E=%20theme(--breakpoint-md));\" (height >= theme(--breakpoint-md));",
+                Some(
+                    "@import \"data:text/css,@import%20%22https://a.test/a.css%22%20(width%20%3E=%2048rem);\" (height >= 48rem);",
+                ),
+            ),
+            (
+                "@import \"https://a.test/a.css\" (width >= theme(--breakpoint-nope));.b{}",
+                Some(".b{}"),
             ),
             (".a{@apply w-[--theme(--color-red)]}", None),
             (".a{content:'--theme(--nope)'}", None),

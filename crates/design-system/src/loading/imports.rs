@@ -390,7 +390,7 @@ fn ignored_in_rule(name: &str) -> bool {
 
 /// Whether an at-rule named `name`, in lowercase, groups rules, so an `@import` in its
 /// block is inlined there. `@layer` is handled separately because of its statement form.
-fn is_group(name: &str) -> bool {
+pub(super) fn is_group(name: &str) -> bool {
     matches!(
         name,
         "supports" | "media" | "container" | "scope" | "starting-style"
@@ -501,6 +501,51 @@ pub(super) fn import_statement(url: &str, wrappers: &[LeanStr]) -> LeanString {
     }
     statement.push(';');
     statement
+}
+
+/// Start of each URL that [`import_stylesheet_url`] returns, up to the imported URL.
+const IMPORT_STYLESHEET: &str = "data:text/css,@import%20%22";
+
+/// Returns the `data:` URL of a stylesheet that contains only the `@import` statement
+/// `statement`, in the form of [`import_statement`].
+///
+/// Parentheses stay as written, so build-time functions in the conditions remain visible
+/// to a search of the CSS text. A URL such as `//host/a.css` receives `https:`, because
+/// it cannot be resolved against a `data:` URL.
+pub(crate) fn import_stylesheet_url(statement: &str) -> LeanString {
+    let mut url = LeanString::from("data:text/css,");
+    let absolute = statement
+        .strip_prefix("@import \"//")
+        .map(|rest| format_args!("@import \"https://{rest}").to_lean_string());
+    for byte in absolute.as_deref().unwrap_or(statement).bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~:/?@!$&*+,;=()".contains(&byte) {
+            url.push(char::from(byte));
+        } else {
+            url.push_str(&format_args!("%{byte:02X}").to_lean_string());
+        }
+    }
+    url
+}
+
+/// Returns the statement from which [`import_stylesheet_url`] made `url`, or `None` for
+/// another URL.
+pub(crate) fn stylesheet_url_import(url: &str) -> Option<LeanString> {
+    if !url.starts_with(IMPORT_STYLESHEET) {
+        return None;
+    }
+    let mut bytes = url.strip_prefix("data:text/css,")?.bytes();
+    let mut statement = Vec::with_capacity(url.len());
+    while let Some(byte) = bytes.next() {
+        if byte == b'%' {
+            let mut digit = || char::from(bytes.next()?).to_digit(16);
+            let (high, low) = (digit()?, digit()?);
+            statement.push(u8::try_from(high * 16 + low).ok()?);
+        } else {
+            statement.push(byte);
+        }
+    }
+    let statement = String::from_utf8(statement).ok()?;
+    statement.ends_with(';').then(|| statement.into())
 }
 
 /// Returns the kind of the ignored Tailwind statement that an at-rule named `name`, in

@@ -31,5 +31,7 @@ pub use protocol::{
 };
 pub use state::{DesignSystemLoadError, DesignSystemLoader};
 
+pub(crate) use imports::{import_stylesheet_url, stylesheet_url_import};
+
 #[cfg(test)]
 mod tests;

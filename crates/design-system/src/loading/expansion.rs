@@ -15,26 +15,13 @@
 
 use std::ops::Range;
 
-use lean_string::{LeanStr, LeanString, ToLeanString};
+use lean_string::{LeanStr, LeanString, ToLeanStr, ToLeanString};
 
-use stillwind_css::{CssNodeKind, parse_structure, relative_css_urls};
+use stillwind_css::{CssNode, CssNodeKind, parse_structure, relative_css_urls};
 use stillwind_source::{CssSourceName, Fingerprint, SourceError, SourceFile, Span};
 
-use super::imports::{import_statement, layer_name};
+use super::imports::{import_statement, import_stylesheet_url, is_group, layer_name};
 use super::protocol::{CssResourceReference, CssSourceMapping};
-
-/// Encodes `text` for the body of a `data:` URL.
-fn percent_encoded(text: &str) -> LeanString {
-    let mut output = LeanString::new();
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-._~:/?@!$&*+,;=".contains(&byte) {
-            output.push(char::from(byte));
-        } else {
-            output.push_str(&format_args!("%{byte:02X}").to_lean_string());
-        }
-    }
-    output
-}
 
 /// One source's inlined text plus the mapping and resources it produced.
 #[derive(Clone, Debug, Default)]
@@ -60,12 +47,63 @@ pub(super) struct ExternalStatement {
     pub(super) offset: usize,
     /// The statement, with the conditions of the imports that led to it.
     pub(super) statement: LeanString,
-    /// Name of the outermost cascade layer of the statement, if it has a name.
+    /// Full name of the cascade layer that receives the imported rules, such as
+    /// `vendor.fonts`. `None` without a layer and when an enclosing layer is anonymous.
+    /// An anonymous layer inside a named one gives the name of the enclosing layer.
     pub(super) layer: Option<LeanStr>,
     /// Authored statement.
     pub(super) span: Span,
     /// Decoded URL as authored.
     pub(super) url: LeanStr,
+}
+
+/// Appends the full names of the cascade layers that `nodes` of `css` declare before the
+/// byte offset `end`, with the offsets of their rules, in source order.
+///
+/// `parent` is the full name of the enclosing layer. Layers inside an anonymous layer
+/// have no name that a statement can contain, and definitions such as `@utility` declare
+/// no layer until a class uses them, so neither is included.
+fn collect_layers(
+    css: &str,
+    nodes: &[CssNode],
+    end: usize,
+    parent: Option<&str>,
+    layers: &mut Vec<(usize, LeanString)>,
+) {
+    for node in nodes.iter().filter(|node| node.range.start < end) {
+        match &node.kind {
+            CssNodeKind::AtRule {
+                name,
+                prelude,
+                block,
+            } if name == "layer" => {
+                let names = css[prelude.clone()].trim();
+                if names.is_empty() {
+                    continue;
+                }
+                let first = layers.len();
+                layers.extend(names.split(',').map(|name| {
+                    let name = name.trim();
+                    let name = parent.map_or_else(
+                        || name.to_lean_string(),
+                        |parent| format_args!("{parent}.{name}").to_lean_string(),
+                    );
+                    (node.range.start, name)
+                }));
+                if block.is_some() {
+                    let name = layers[first].1.clone();
+                    collect_layers(css, node.children(), end, Some(&name), layers);
+                }
+            }
+            CssNodeKind::StyleRule { .. } => {
+                collect_layers(css, node.children(), end, parent, layers);
+            }
+            CssNodeKind::AtRule { name, .. } if is_group(name) => {
+                collect_layers(css, node.children(), end, parent, layers);
+            }
+            _ => {}
+        }
+    }
 }
 
 impl ExpandedSource {
@@ -94,7 +132,6 @@ impl ExpandedSource {
         wrappers: &[LeanStr],
         plugin: bool,
     ) -> Result<(), SourceError> {
-        let before = self.text.len();
         for wrapper in wrappers {
             self.append_text(wrapper)?;
             self.append_text("{")?;
@@ -105,14 +142,18 @@ impl ExpandedSource {
         if !wrappers.is_empty() {
             // `@import` cannot stand in a block. A `data:` stylesheet applies the conditions
             // to the import inside it, for every combination of layers and conditions.
+            let outer = layer_name(wrappers);
+            let anonymous = wrappers.first().is_some_and(|wrapper| wrapper == "@layer");
             for import in &mut self.external[external..] {
-                let encoded = percent_encoded(&import.statement);
-                import.offset = before;
-                import.statement = import_statement(
-                    &format_args!("data:text/css,{encoded}").to_lean_string(),
-                    wrappers,
-                );
-                import.layer = layer_name(wrappers);
+                import.statement =
+                    import_statement(&import_stylesheet_url(&import.statement), wrappers);
+                import.layer = match (&outer, import.layer.take()) {
+                    _ if anonymous => None,
+                    (Some(outer), Some(inner)) => {
+                        Some(format_args!("{outer}.{inner}").to_lean_str())
+                    }
+                    (outer, inner) => inner.or_else(|| outer.clone()),
+                };
             }
         }
         if plugin {
@@ -246,11 +287,11 @@ impl ExpandedSource {
     /// Moves the external imports to the start of the text, because browsers ignore an
     /// `@import` after other rules.
     ///
-    /// When the text declares cascade layers before the last import, a `@layer` statement
-    /// before the imports declares the layers of the text and of the imports in authored
-    /// order, so the move does not change their order. One statement is necessary, because
-    /// browsers also ignore an `@import` after a `@layer` statement that follows another
-    /// `@import`.
+    /// When the text declares cascade layers before the last import, also inside other
+    /// layers and conditions, a `@layer` statement before the imports declares the
+    /// layers of the text and of the imports in authored order, so the move does not
+    /// change their order. One statement is necessary, because browsers also ignore an
+    /// `@import` after a `@layer` statement that follows another `@import`.
     ///
     /// # Errors
     ///
@@ -260,31 +301,28 @@ impl ExpandedSource {
         let Some(last) = external.last().map(|import| import.offset) else {
             return Ok(self);
         };
-        let mut layers = parse_structure(&self.text)
-            .into_iter()
-            .filter(|node| node.range.start < last)
-            .filter_map(|node| match node.kind {
-                CssNodeKind::AtRule { name, prelude, .. } if name == "layer" => {
-                    let names = self.text[prelude].trim().to_lean_string();
-                    (!names.is_empty()).then_some((node.range.start, names))
-                }
-                _ => None,
-            })
-            .collect::<Vec<_>>();
+        let mut declared = Vec::new();
+        collect_layers(
+            &self.text,
+            &parse_structure(&self.text),
+            last,
+            None,
+            &mut declared,
+        );
         let mut output = Self::default();
-        if !layers.is_empty() {
-            layers.extend(external.iter().filter_map(|import| {
-                let layer = import.layer.as_ref()?;
-                Some((import.offset, layer.to_lean_string()))
-            }));
-            // An import stands before a layer of the text at the same offset.
-            layers.reverse();
+        if !declared.is_empty() {
+            // At one offset, an import stands before a layer of the text, and the imports
+            // keep their order. The sort is stable, so the imports come first here.
+            let mut layers = external
+                .iter()
+                .filter_map(|import| Some((import.offset, import.layer.as_ref()?.to_lean_string())))
+                .chain(declared)
+                .collect::<Vec<_>>();
             layers.sort_by_key(|(offset, _)| *offset);
             let mut names = Vec::new();
-            for name in layers.iter().flat_map(|(_, names)| names.split(',')) {
-                let name = name.trim();
-                if !names.contains(&name) {
-                    names.push(name);
+            for (_, name) in &layers {
+                if !names.contains(&name.as_str()) {
+                    names.push(name.as_str());
                 }
             }
             output.append_text(&format_args!("@layer {};", names.join(", ")).to_lean_string())?;

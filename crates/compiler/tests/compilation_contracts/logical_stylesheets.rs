@@ -3,7 +3,7 @@
 use stillwind_compiler::CompilerOptions;
 use stillwind_design_system::UtilityOrderMode;
 use stillwind_diagnostics::{LintKind, LintOverrides, LintSeverity, LogicalPropertiesOverride};
-use stillwind_test_support::PACKAGE_CSS;
+use stillwind_test_support::{CssAssertions as _, PACKAGE_CSS};
 
 use super::compile;
 use super::support::compile_with_options;
@@ -221,5 +221,30 @@ fn snap_and_resize_axes_write_logical_values() {
         assert!(result.diagnostics.is_empty(), "{result:#?}");
         assert!(result.lint_findings.is_empty(), "{result:#?}");
         assert!(result.css.contains(declaration), "{}", result.css);
+    }
+}
+
+#[test]
+fn divide_utilities_reverse_arbitrary_widths_and_read_the_default_width() {
+    const LOGICAL_DIVIDE: &str = include_str!("../../../../packages/core/css/logical/divide.css");
+    let css = format!("{PACKAGE_CSS}\n{LOGICAL_DIVIDE}\n@theme {{ --default-border-width: 2px; }}");
+    for (utilities, start_width) in [
+        ("divide-y divide-y-reverse", "2px"),
+        ("divide-y-[3px] divide-y-reverse", "3px"),
+    ] {
+        let (_, result) = compile(&format!("export const x = style('{utilities}');"), &css);
+        assert!(result.diagnostics.is_empty(), "{result:#?}");
+        assert!(
+            result.css.contains_css(&format!(
+                "border-block-start-width: calc({start_width} * var(--tw-divide-y-reverse));"
+            )),
+            "{}",
+            result.css
+        );
+        assert!(
+            result.css.find("--tw-divide-y-reverse:0") < result.css.find("--tw-divide-y-reverse:1"),
+            "{}",
+            result.css
+        );
     }
 }
