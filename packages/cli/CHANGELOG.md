@@ -1,5 +1,133 @@
 # @stillwind/cli
 
+## 0.18.0
+
+### Minor Changes
+
+- Tailwind CSS v3 configurations and plugins work in more cases.
+
+  - `theme.screens` accepts `{ min }`, `{ max }`, `{ raw }`, and lists, and `theme.aria`, `theme.data`, and `theme.supports` define their variants. Before, `aria-polite` tested `aria-polite="true"` instead of the configured condition.
+  - When `theme.screens` replaces the default screens, variants such as `md` keep their media query.
+  - A list in `theme.dropShadow` gives one `drop-shadow()` for each shadow instead of invalid CSS.
+  - Rules in which a plugin repeats the class of its own utility apply under variants and for `matchUtilities()`. With `@tailwindcss/typography`, `lg:prose-xl` now also sets the margins of the first and last child.
+  - Container sizes no longer work as variants without `@`. `xs:flex` and `3xs:flex` were container queries, and are now unknown variants, as in Tailwind CSS. Write `@xs:flex`, or define `--breakpoint-xs`.
+
+- Your stylesheet can now use more of the CSS features of Tailwind CSS 4.3.5:
+
+  - Conditions of `@media`, `@container`, `@custom-media`, and `@supports` accept `--theme()` and `theme()`, also in `@custom-variant`, arbitrary variants, plugins, and `--breakpoint-*` tokens. Before, one such condition stopped the whole stylesheet from compiling.
+  - `@custom-variant` accepts `@variant` in its block, so a variant can share a breakpoint such as `md`. It also accepts mixed lists such as `(&:hover, @media print)`, `@layer`, and a direct `@slot` beside nested rules. `group-*`, `peer-*`, `in-*`, and `has-*` accept variants such as `(.dark &)`.
+  - `@variant` wraps rules outside a style rule, such as `@variant dark { :root { ... } }`. Before, the block was left out without a report.
+  - `@utility` accepts `--default()`, `ratio`, and the `vector`, `generic-name`, `absolute-size`, and `relative-size` types. A candidate without a modifier now leaves out only the declarations that read `--modifier()`.
+  - `@theme` accepts the namespaces of single utilities, such as `--margin-*`, `--width-*`, `--background-color-*`, and `--border-width-*`, `--opacity-*` tokens as color modifiers, `--default-border-width` and similar defaults, `--text-*--letter-spacing` and `--font-*--font-feature-settings`, escaped names such as `--spacing-1\/2`, and `static inline`.
+  - `max-w-screen-*` utilities exist for each breakpoint, and `ease` and `animate` for `--ease` and `--animate`.
+
+- A `@utility` with the exact name of a built-in utility now adds to it instead of replacing it, as in Tailwind CSS 4.3.5. `@utility text-sm { color: red; }` keeps the font size of `text-sm`. When both set the same property, `utilityOrder` decides which one wins:
+
+  - With the default `"authored"`, your definition wins, so `@utility p-4 { padding: 3px; }` still changes the padding of `p-4`. Other declarations of the built-in utility now also apply.
+  - With `"tailwind"`, the built-in declaration wins, as in Tailwind CSS.
+
+  To replace the built-in utility completely, remove its name before your definition:
+
+  ```css
+  @stillwind-undef-utility text-sm;
+
+  @utility text-sm {
+    font-size: 13px;
+  }
+  ```
+
+  `@stillwind-undef-utility` with an exact name now also removes that name from definitions such as `p-*` and `shadow-*`, together with its modifiers, such as `shadow-lg/50`. The new `overridden-definition` lint rule warns about definitions that another definition of the same utility overrides.
+
+- More class names and stylesheets give the same CSS as Tailwind CSS 4.3.5.
+
+  New class names:
+
+  - `filter`, `filter-[...]`, `backdrop-filter`, `backdrop-filter-none`, `backdrop-filter-[...]`, `transform-[...]`, `@container-size`, `@container-size/<name>`, `@container-normal/<name>`, `bg-left-top`, `object-left-top`, `decoration-slice`, and `decoration-clone`.
+  - Arbitrary values in `rotate-x-*`, `rotate-y-*`, `rotate-z-*`, `scale-x-*`, `scale-y-*`, `-order-*`, `-bg-linear-*`, and `-hue-rotate-*`.
+  - Decimal ratios such as `aspect-8.5/11`, arbitrary interpolation modifiers such as `bg-linear-45/[in_hsl]`, and `text-[13px]/none`.
+  - More type hints, such as `bg-[length:120px_120px]`, `outline-[number:3]`, and `font-[generic-name:ui-serif]`.
+
+  Changed CSS:
+
+  - `skew-[...]`, `divide-x-[...]`, and `divide-y-[...]` combine with other transforms and with `divide-x-reverse`.
+  - Each shadow of a `drop-shadow-*` list becomes its own `drop-shadow()`, and `drop-shadow/25` works.
+  - Shadow colors with an opacity that contain a variable receive a fallback for older browsers.
+  - A theme token takes the place of a built-in utility with the same name, such as `--radius-full` for `rounded-full`.
+  - The declarations of a variant no longer depend on the variants after it. `before:hover:flex` sets `content` also without hover, and `before:if(--open):flex` creates an empty `::before` also when the condition does not hold. Write `if(--open):before:flex` to create it only under the condition.
+  - `has-[&>img]` tests a child of a descendant, as `:has(*>img)`.
+  - `@custom-variant` accepts declarations beside nested rules, and `@apply --one --two;` stays in the output.
+  - `--spacing(0px)` gives `0px`, `--spacing(1px)` gives the spacing scale, and `[color:red]/half` uses `--opacity-half`.
+
+  Class names that no longer match, because Tailwind rejects them too:
+
+  - Modifiers without an effect, such as `h-full/foo`, `max-lg/foo:flex`, and `nth-3/foo:flex`.
+  - Bare numbers in another spelling, such as `px-.75`, `px-2.50`, `px-0.375`, and `nth--3:flex`, and fractions of `grow-*` and `shrink-*`, such as `grow-1.5`. Write `px-[0.375rem]` or `grow-[1.5]` instead.
+  - A `@utility name-*` that does not read `--value()`.
+
+- Remote stylesheets, Tailwind plugins, and `@utility` types now work as in Tailwind CSS 4.3.5.
+
+  Fixed:
+
+  - `@import url("https://...")`, such as an import of Google Fonts, stays in the generated CSS. Before, it was removed with a warning.
+  - `matchUtilities()` and `matchVariant()` of plugins in the `tailwind.plugins` field of the project define their utilities and variants.
+  - In plugins and configurations, `theme("fontSize.base")` returns the size with its line height, `theme("fontSize.base[1].lineHeight")` works, and tokens with escaped names such as `--width-1\/2` replace the default values.
+  - A plugin from `plugin.withOptions()` receives its default options when `@plugin` has none.
+  - When a plugin registers `foo-bar` with `addUtilities()` and `foo-*` with `matchUtilities()`, `foo-bar` has the declarations of both.
+  - `--theme(--x inline, fallback)` uses the fallback when the value of `--x` is `initial`.
+  - A variant that uses `&` twice, such as `(&:checked + &)`, works inside `group-*`, `peer-*`, and `has-*`.
+  - `@media theme(...)` and an unknown function in the conditions of an `@import` no longer stop the whole stylesheet from compiling.
+
+  Changed:
+
+  - A `@utility` accepts only the types that `--value()` lists. With `--value([integer])`, `name-[1px]` and `name-(--x)` no longer match. Write `name-(integer:--x)`, or add `[*]` to accept every value. `--value(--color-*)` accepts only tokens; add `[color]` for arbitrary colors.
+
+### Patch Changes
+
+- Fix more generated CSS that differed from Tailwind CSS 4.3.5:
+
+  - A variant after a `@custom-variant` with a selector list applies to every selector of the list. With `(&:not(:hover), &:not(:active))`, `cant-hover:focus:underline` no longer underlines an element without focus.
+  - `@apply my-utility!` also makes the declarations of the utilities that `my-utility` applies important.
+  - `--color-\*: initial` resets a namespace, and `--value(--tab-size-\*)` and `--value([\*])` work, so formatters can escape the wildcard.
+  - An `--animate-*` token keeps all `@keyframes` rules that its value names, also in a list of animations or after the duration.
+  - `inset-shadow-[...]/25` keeps its inset shadow, and each shadow of an arbitrary list is inset.
+  - Arbitrary shadows accept a variable as color, as in `shadow-[0_1px_var(--x)]`, and shadows without a color use `currentcolor`.
+  - Arbitrary values with a variable inside a function set the property that the function fits. `text-[clamp(1rem,var(--x),3rem)]` sets the font size instead of the color.
+  - `mask-[cover]` sets the mask size, `mask-[50%]` sets the mask position, `inset-ring-[2px]` sets the ring width, and `ring-offset-(--x)` sets the color. `mask-linear-[...]`, `mask-radial-[...]`, `mask-conic-[...]`, and `mask-radial-at-[...]` combine with the mask stop utilities.
+
+- `space-x-reverse`, `space-y-reverse`, `divide-x-reverse`, and `divide-y-reverse` now work in the same string as the utility that they reverse, such as `style("space-x-4 space-x-reverse")`. Before, they had an effect only with `utilityOrder: "tailwind"` or under a JavaScript condition.
+
+  The `conflicting-utilities` lint rule no longer reports these pairs, or a size and a color of `drop-shadow-*`, such as `drop-shadow-lg drop-shadow-red-500`. It also accepts your own utilities that only set a custom property that the other utility reads, as long as their CSS comes later.
+
+- More combinations of class names give the same result as Tailwind CSS 4.3.5:
+
+  - Two or more of `rotate-x-*`, `rotate-y-*`, `rotate-z-*`, and `skew-*` in one string no longer apply the transform several times.
+  - A larger breakpoint overrides a smaller one that has another variant. For example, `lg:p-8` now wins over `md:motion-safe:p-4` on wide screens, and `md:opacity-75` wins over `sm:max-lg:opacity-50`.
+  - `group-*` and `peer-*` after a variant with an ancestor or descendant selector, such as `[.dark_&]:group-hover:flex`, no longer depend on whether the group is inside or outside that ancestor.
+  - `group-*` and `peer-*` after a pseudo-element of an element with an attribute condition, such as `data-open:after:group-hover:opacity-50`, now compile and match.
+  - `in-[&>img]` tests a child of any element. Before, its CSS was not valid.
+  - `-m-0`, `-top-0`, `-inset-0`, `-scroll-m-0`, `-indent-0`, and similar class names set `0px`. Before, their CSS was not valid.
+  - `group-hover/[name]` and `peer-hover/[name]` are accepted and equal `group-hover/name` and `peer-hover/name`.
+
+  `@stillwind-format transform compose-space` is no longer part of the package stylesheet. If your own utilities rely on it to join several `transform` values, add the line to your stylesheet.
+
+- Fix generated CSS that differed from Tailwind CSS 4.3.5:
+
+  - Two `@utility` definitions of one name no longer join into one broken declaration when a body does not end with a semicolon.
+  - `--theme()` in `@utility` bodies, and `--alpha()` and `--spacing()` in `@theme` tokens, are replaced instead of written to the output.
+  - `--theme(--color-red-500 / 0.5)` mixes 50% instead of 0.5%.
+  - `@keyframes` in `@theme inline` and `@theme reference` blocks, and keyframes that only an arbitrary value such as `animate-[spin_1s]` uses, are emitted.
+  - Tokens of `@theme reference` blocks have their value as the fallback of `var()`.
+  - `inset-shadow-*`, `drop-shadow-*`, and `text-shadow-*` colors apply the opacity that a shadow size utility sets.
+  - `color-mix()` colors in your own CSS and your own `@property` rules receive fallbacks for older browsers.
+  - `--text-*: initial` keeps `text-shadow-*` utilities, and `--spacing: initial` keeps utilities such as `p-px`.
+  - `--theme(--x, initial)` keeps its declaration, `@apply --mixin;` stays in the output, and `@apply` works in `@page` rules.
+  - `@import` accepts the `theme()`, `prefix()`, and `source()` modifiers, which it ignores, instead of failing.
+
+- Updated dependencies:
+  - @stillwind/analysis@0.18.0
+  - @stillwind/language-server@0.18.0
+  - @stillwind/native@0.18.0
+
 ## 0.17.3
 
 ### Patch Changes

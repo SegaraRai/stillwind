@@ -82,6 +82,18 @@
   dir: packages/cli
   intents:
     - good-plums-deny
+"@stillwind/cli@0.18.0":
+  dir: packages/cli
+  intents:
+    - bold-screens-gather
+    - calm-breakpoints-share
+    - clear-names-stack
+    - lists-keep-focus
+    - reversed-gaps-hold
+    - small-shadows-align
+    - steady-steps-align
+    - whole-values-arrive
+    - wide-roads-connect
 "@stillwind/cli@0.2.0":
   dir: packages/cli
   intents:
@@ -513,6 +525,18 @@ stillwind@0.17.3:
   dir: packages/core
   intents:
     - strong-geckos-return
+stillwind@0.18.0:
+  dir: packages/core
+  intents:
+    - bold-screens-gather
+    - calm-breakpoints-share
+    - clear-names-stack
+    - lists-keep-focus
+    - reversed-gaps-hold
+    - small-shadows-align
+    - steady-steps-align
+    - whole-values-arrive
+    - wide-roads-connect
 stillwind@0.2.0:
   dir: packages/core
   intents:

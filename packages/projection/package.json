@@ -1,6 +1,6 @@
 {
   "name": "@stillwind/projection",
-  "version": "0.17.3",
+  "version": "0.18.0",
   "description": "Source documents and coordinate mappings for Stillwind compilation and TypeScript checks",
   "keywords": [
     "stillwind"
