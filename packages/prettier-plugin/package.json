@@ -1,6 +1,6 @@
 {
   "name": "prettier-plugin-stillwind",
-  "version": "0.17.3",
+  "version": "0.18.0",
   "description": "Prettier plugin that sorts Stillwind utilities in JavaScript, TypeScript, Astro, Svelte, Vue, and CSS files",
   "keywords": [
     "astro",

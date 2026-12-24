@@ -1,5 +1,15 @@
 # @stillwind/integration
 
+## 0.18.0
+
+### Patch Changes
+
+- Updated dependencies:
+  - @stillwind/config@0.18.0
+  - @stillwind/host@0.18.0
+  - @stillwind/native@0.18.0
+  - stillwind@0.18.0
+
 ## 0.17.3
 
 ### Patch Changes
