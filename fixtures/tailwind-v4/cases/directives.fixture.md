@@ -772,3 +772,49 @@ bg-legacy legacy-skew
   }
 }
 ```
+
+## `directives.apply-important-recursion`
+
+### Input CSS
+
+```css
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+
+@layer base {
+  body {
+    @apply a;
+  }
+}
+@utility a {
+  @apply focus:b;
+}
+@utility b {
+  @apply my-flex!;
+}
+@utility my-flex {
+  @apply flex;
+}
+```
+
+### Candidates
+
+```text
+a
+```
+
+### Expected CSS
+
+```css
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer utilities {
+  .a:focus {
+    display: flex !important;
+  }
+}
+@layer base {
+  body:focus {
+    display: flex !important;
+  }
+}
+```

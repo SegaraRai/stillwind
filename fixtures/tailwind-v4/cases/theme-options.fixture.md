@@ -265,3 +265,104 @@ bg-brand
   }
 }
 ```
+
+## `theme-options.escaped-wildcards`
+
+### Input CSS
+
+```css
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+
+@theme {
+  --color-red: #f00;
+  --text-md: 16px;
+}
+@theme {
+  --color-\*: initial;
+}
+@theme {
+  --color-green: #0f0;
+}
+```
+
+### Candidates
+
+```text
+accent-red text-md accent-green
+```
+
+### Expected CSS
+
+```css
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer theme {
+  :root, :host {
+    --text-md: 16px;
+    --color-green: #0f0;
+  }
+}
+@layer utilities {
+  .text-md {
+    font-size: var(--text-md);
+  }
+  .accent-green {
+    accent-color: var(--color-green);
+  }
+}
+```
+
+## `theme-options.keyframes-in-animation-lists`
+
+### Input CSS
+
+```css
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+
+@theme {
+  --animate-test: 500ms both fade-in, 1000ms linear 500ms slide infinite;
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes slide {
+    to {
+      translate: 100%;
+    }
+  }
+}
+```
+
+### Candidates
+
+```text
+animate-test
+```
+
+### Expected CSS
+
+```css
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer theme {
+  :root, :host {
+    --animate-test: 500ms both fade-in, 1000ms linear 500ms slide infinite;
+  }
+}
+@layer utilities {
+  .animate-test {
+    animation: var(--animate-test);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes slide {
+  to {
+    translate: 100%;
+  }
+}
+```

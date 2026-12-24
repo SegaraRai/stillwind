@@ -384,6 +384,174 @@ min-[calc(100px+1rem)]:flex max-[calc(100px-1rem)]:flex min-[theme(--breakpoint-
 }
 ```
 
+## `variants.unused-modifiers`
+
+### Input CSS
+
+```css
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+```
+
+### Candidates
+
+```text
+max-lg/foo:flex min-sm/foo:flex supports-gap/foo:grid supports-[display:grid]/foo:flex aria-[invalid=spelling]/foo:flex data-[potato=salad]/foo:flex nth-3/foo:flex nth-[2n+1]/foo:flex
+```
+
+### Expected CSS
+
+```css
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer utilities;
+```
+
+## `variants.negative-nth`
+
+### Input CSS
+
+```css
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+```
+
+### Candidates
+
+```text
+nth--3:flex nth-last--3:flex nth-of-type--3:flex
+```
+
+### Expected CSS
+
+```css
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer utilities;
+```
+
+## `variants.supports-operator-spacing`
+
+### Input CSS
+
+```css
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+```
+
+### Candidates
+
+```text
+supports-[(display:grid)or(display:flex)]:grid supports-[not(display:grid)]:flex supports-[((display:grid)or(display:flex))]:grid supports-[selector([data-foo="("])or(display:grid)]:flex supports-[foo-not(display:grid)]:flex
+```
+
+### Expected CSS
+
+```css
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer utilities {
+  @supports ((display:grid) or (display:flex)) {
+    .supports-\[\(\(display\:grid\)or\(display\:flex\)\)\]\:grid {
+      display: grid;
+    }
+  }
+  @supports (display:grid) or (display:flex) {
+    .supports-\[\(display\:grid\)or\(display\:flex\)\]\:grid {
+      display: grid;
+    }
+  }
+  @supports foo-not(display:grid) {
+    .supports-\[foo-not\(display\:grid\)\]\:flex {
+      display: flex;
+    }
+  }
+  @supports  not (display:grid) {
+    .supports-\[not\(display\:grid\)\]\:flex {
+      display: flex;
+    }
+  }
+  @supports selector([data-foo="("]) or (display:grid) {
+    .supports-\[selector\(\[data-foo\=\"\(\"\]\)or\(display\:grid\)\]\:flex {
+      display: flex;
+    }
+  }
+}
+```
+
+## `variants.has-with-nesting-selector`
+
+### Input CSS
+
+```css
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+```
+
+### Candidates
+
+```text
+has-[&>img]:flex group-has-[&>img]:flex peer-has-[&>img]:flex
+```
+
+### Expected CSS
+
+```css
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer utilities {
+  :is(:where(.group):has(* > img) .group-has-\[\&\>img\]\:flex) {
+    display: flex;
+  }
+  :is(:where(.peer):has(* > img) ~ .peer-has-\[\&\>img\]\:flex) {
+    display: flex;
+  }
+  .has-\[\&\>img\]\:flex:has(* > img) {
+    display: flex;
+  }
+}
+```
+
+## `variants.pseudo-element-before-state`
+
+### Input CSS
+
+```css
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+```
+
+### Candidates
+
+```text
+before:hover:flex
+```
+
+### Expected CSS
+
+```css
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer properties;
+@layer utilities {
+  .before\:hover\:flex::before {
+    content: var(--tw-content);
+    &:hover {
+      @media (hover: hover) {
+        display: flex;
+      }
+    }
+  }
+}
+@property --tw-content {
+  syntax: "*";
+  initial-value: "";
+  inherits: false;
+}
+@layer properties {
+  @supports ((-webkit-hyphens: none) and (not (margin-trim: block))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))) {
+    *, ::before, ::after, ::backdrop {
+      --tw-content: "";
+    }
+  }
+}
+```
+
 ## `variants.invalid-arbitrary-selectors`
 
 ### Input CSS

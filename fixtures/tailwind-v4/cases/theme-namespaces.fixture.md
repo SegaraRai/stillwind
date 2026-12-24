@@ -1315,3 +1315,401 @@ text-shadow-sm font-bold inset-shadow-sm p-px
   }
 }
 ```
+
+## `theme-namespaces.static-utility-tokens`
+
+### Input CSS
+
+```css
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+
+@theme {
+  --z-index-auto: 42;
+  --order-first: 1;
+  --grid-column-auto: 5;
+  --grid-column-start-auto: 7;
+  --grid-row-end-auto: 13;
+  --line-clamp-none: 0;
+  --transform-origin-top: 10px 20px;
+  --perspective-origin-top: 10px 20px;
+  --perspective-none: 400px;
+  --list-style-type-none: disc;
+  --list-style-image-none: url(../foo.png);
+  --columns-auto: 3;
+  --grid-auto-columns-auto: 2fr;
+  --grid-template-columns-none: 200px 1fr;
+  --radius-full: 99999px;
+  --radius-none: 1px;
+  --object-position-center: top left;
+  --animate-none: bounce 1s infinite;
+  --blur-none: 2px;
+  --backdrop-blur-none: 2px;
+  --transition-property-opacity: opacity;
+  --transition-property-colors: transform;
+  --ease-linear: steps(4);
+  --leading-none: 2;
+  --text-underline-offset-auto: 4px;
+}
+```
+
+### Candidates
+
+```text
+z-auto order-first col-auto col-start-auto row-end-auto line-clamp-none origin-top perspective-origin-top perspective-none list-none list-image-none columns-auto auto-cols-auto grid-cols-none rounded-full rounded-s-none object-center animate-none blur-none backdrop-blur-none transition-opacity transition-colors ease-linear leading-none underline-offset-auto
+```
+
+### Expected CSS
+
+```css
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer properties;
+@layer theme {
+  :root, :host {
+    --default-transition-duration: 150ms;
+    --default-transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    --z-index-auto: 42;
+    --order-first: 1;
+    --grid-column-auto: 5;
+    --grid-column-start-auto: 7;
+    --grid-row-end-auto: 13;
+    --line-clamp-none: 0;
+    --transform-origin-top: 10px 20px;
+    --perspective-origin-top: 10px 20px;
+    --perspective-none: 400px;
+    --list-style-type-none: disc;
+    --list-style-image-none: url(../foo.png);
+    --columns-auto: 3;
+    --grid-auto-columns-auto: 2fr;
+    --grid-template-columns-none: 200px 1fr;
+    --radius-full: 99999px;
+    --radius-none: 1px;
+    --object-position-center: top left;
+    --animate-none: bounce 1s infinite;
+    --blur-none: 2px;
+    --backdrop-blur-none: 2px;
+    --transition-property-opacity: opacity;
+    --transition-property-colors: transform;
+    --ease-linear: steps(4);
+    --leading-none: 2;
+    --text-underline-offset-auto: 4px;
+  }
+}
+@layer utilities {
+  .z-auto {
+    z-index: var(--z-index-auto);
+  }
+  .order-first {
+    order: var(--order-first);
+  }
+  .col-auto {
+    grid-column: var(--grid-column-auto);
+  }
+  .col-start-auto {
+    grid-column-start: var(--grid-column-start-auto);
+  }
+  .row-end-auto {
+    grid-row-end: var(--grid-row-end-auto);
+  }
+  .line-clamp-none {
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--line-clamp-none);
+  }
+  .origin-top {
+    transform-origin: var(--transform-origin-top);
+  }
+  .animate-none {
+    animation: var(--animate-none);
+  }
+  .list-none {
+    list-style-type: var(--list-style-type-none);
+  }
+  .list-image-none {
+    list-style-image: var(--list-style-image-none);
+  }
+  .columns-auto {
+    columns: var(--columns-auto);
+  }
+  .auto-cols-auto {
+    grid-auto-columns: var(--grid-auto-columns-auto);
+  }
+  .grid-cols-none {
+    grid-template-columns: var(--grid-template-columns-none);
+  }
+  .rounded-full {
+    border-radius: var(--radius-full);
+  }
+  .rounded-s-none {
+    border-start-start-radius: var(--radius-none);
+    border-end-start-radius: var(--radius-none);
+  }
+  .object-center {
+    object-position: var(--object-position-center);
+  }
+  .leading-none {
+    --tw-leading: var(--leading-none);
+    line-height: var(--leading-none);
+  }
+  .underline-offset-auto {
+    text-underline-offset: var(--text-underline-offset-auto);
+  }
+  .blur-none {
+    --tw-blur: blur(var(--blur-none));
+    filter: var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, );
+  }
+  .backdrop-blur-none {
+    --tw-backdrop-blur: blur(var(--backdrop-blur-none));
+    -webkit-backdrop-filter: var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, );
+    backdrop-filter: var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, );
+  }
+  .transition-colors {
+    transition-property: var(--transition-property-colors);
+    transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
+    transition-duration: var(--tw-duration, var(--default-transition-duration));
+  }
+  .transition-opacity {
+    transition-property: var(--transition-property-opacity);
+    transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
+    transition-duration: var(--tw-duration, var(--default-transition-duration));
+  }
+  .ease-linear {
+    --tw-ease: var(--ease-linear);
+    transition-timing-function: var(--ease-linear);
+  }
+  .perspective-none {
+    perspective: var(--perspective-none);
+  }
+  .perspective-origin-top {
+    perspective-origin: var(--perspective-origin-top);
+    perspective: var(--perspective-origin-top);
+  }
+}
+@property --tw-leading {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-blur {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-brightness {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-contrast {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-grayscale {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-hue-rotate {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-invert {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-opacity {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-saturate {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-sepia {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-drop-shadow {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-drop-shadow-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-drop-shadow-alpha {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+@property --tw-drop-shadow-size {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-backdrop-blur {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-backdrop-brightness {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-backdrop-contrast {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-backdrop-grayscale {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-backdrop-hue-rotate {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-backdrop-invert {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-backdrop-opacity {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-backdrop-saturate {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-backdrop-sepia {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-ease {
+  syntax: "*";
+  inherits: false;
+}
+@keyframes bounce {
+  0%, 100% {
+    transform: translateY(-25%);
+    animation-timing-function: cubic-bezier(0.8, 0, 1, 1);
+  }
+  50% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0, 0, 0.2, 1);
+  }
+}
+@layer properties {
+  @supports ((-webkit-hyphens: none) and (not (margin-trim: block))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))) {
+    *, ::before, ::after, ::backdrop {
+      --tw-leading: initial;
+      --tw-blur: initial;
+      --tw-brightness: initial;
+      --tw-contrast: initial;
+      --tw-grayscale: initial;
+      --tw-hue-rotate: initial;
+      --tw-invert: initial;
+      --tw-opacity: initial;
+      --tw-saturate: initial;
+      --tw-sepia: initial;
+      --tw-drop-shadow: initial;
+      --tw-drop-shadow-color: initial;
+      --tw-drop-shadow-alpha: 100%;
+      --tw-drop-shadow-size: initial;
+      --tw-backdrop-blur: initial;
+      --tw-backdrop-brightness: initial;
+      --tw-backdrop-contrast: initial;
+      --tw-backdrop-grayscale: initial;
+      --tw-backdrop-hue-rotate: initial;
+      --tw-backdrop-invert: initial;
+      --tw-backdrop-opacity: initial;
+      --tw-backdrop-saturate: initial;
+      --tw-backdrop-sepia: initial;
+      --tw-ease: initial;
+    }
+  }
+}
+```
+
+## `theme-namespaces.missing-transition-defaults`
+
+### Input CSS
+
+```css
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+
+@theme {
+  --default-transition-duration: initial;
+  --default-transition-timing-function: initial;
+}
+```
+
+### Candidates
+
+```text
+transition transition-all transition-colors
+```
+
+### Expected CSS
+
+```css
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer utilities {
+  .transition {
+    transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to, opacity, box-shadow, transform, translate, scale, rotate, filter, -webkit-backdrop-filter, backdrop-filter, display, content-visibility, overlay, pointer-events;
+    transition-timing-function: var(--tw-ease, ease);
+    transition-duration: var(--tw-duration, 0s);
+  }
+  .transition-all {
+    transition-property: all;
+    transition-timing-function: var(--tw-ease, ease);
+    transition-duration: var(--tw-duration, 0s);
+  }
+  .transition-colors {
+    transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to;
+    transition-timing-function: var(--tw-ease, ease);
+    transition-duration: var(--tw-duration, 0s);
+  }
+}
+```
+
+## `theme-namespaces.container-breakpoint-units`
+
+### Input CSS
+
+```css
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+
+@theme {
+  --breakpoint-*: initial;
+  --breakpoint-a: 40rem;
+  --breakpoint-b: 30px;
+  --breakpoint-c: 48em;
+  --breakpoint-d: 1600px;
+}
+```
+
+### Candidates
+
+```text
+container
+```
+
+### Expected CSS
+
+```css
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer utilities {
+  .container {
+    width: 100%;
+    @media (width >= 48em) {
+      max-width: 48em;
+    }
+    @media (width >= 30px) {
+      max-width: 30px;
+    }
+    @media (width >= 1600px) {
+      max-width: 1600px;
+    }
+    @media (width >= 40rem) {
+      max-width: 40rem;
+    }
+  }
+}
+```

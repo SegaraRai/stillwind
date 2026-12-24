@@ -19,6 +19,17 @@ production builds before updating these fixtures.
 
 The compatibility baseline is Tailwind CSS 4.3.5. These contracts still need work:
 
+- `vp run test:tailwind` fails for 39 fixture cases that reproduce differences found with
+  the inputs of Tailwind's own tests. Each case isolates one cause, such as unused
+  modifiers, negative bare values, missing type hints, tokens that replace static
+  utilities, and the fallbacks of relative colors for older browsers. For each case, match
+  Tailwind, or record the difference in `intended-differences.ts` and in the
+  compatibility guide.
+- The parity check does not load `@plugin` or `@config`. Tailwind's plugin tests show
+  differences in nested selectors with the class of a dynamic utility, several
+  `matchUtilities()` registrations of one name, `screens` with `max` or `raw`, `aria`,
+  `data`, and `supports` keys of a configuration, and the order of `container` padding.
+  Add these cases to the plugin tests of the host.
 - Arbitrary breakpoint variants such as `max-[64rem]:flex` and selector variants
   such as `[&_::before]:flex` remain unchanged instead of using the named or child
   variants that Tailwind suggests. Verify equivalent output before adding replacements.

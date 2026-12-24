@@ -452,3 +452,94 @@ dark:flex group-dark:flex group-dark/menu:flex peer-dark:flex in-dark:flex has-d
   }
 }
 ```
+
+## `custom-variants.selector-list-stacking`
+
+### Input CSS
+
+```css
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+
+@custom-variant cant-hover (&:not(:hover), &:not(:active));
+```
+
+### Candidates
+
+```text
+cant-hover:focus:underline focus:cant-hover:underline
+```
+
+### Expected CSS
+
+```css
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer utilities {
+  :is(.cant-hover\:focus\:underline:not(:hover), .cant-hover\:focus\:underline:not(:active)):focus {
+    text-decoration-line: underline;
+  }
+  .focus\:cant-hover\:underline:focus:not(:hover), .focus\:cant-hover\:underline:focus:not(:active) {
+    text-decoration-line: underline;
+  }
+}
+```
+
+## `custom-variants.declarations-beside-nested-rules`
+
+### Input CSS
+
+```css
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+
+@custom-variant custom-before {
+  & {
+    --has-before: 1;
+    &::before {
+      @slot;
+    }
+  }
+}
+@custom-variant oriented {
+  @media (orientation: landscape) {
+    @media screen {
+      @slot;
+    }
+    @media print {
+      display: none;
+    }
+  }
+}
+```
+
+### Candidates
+
+```text
+custom-before:underline oriented:underline
+```
+
+### Expected CSS
+
+```css
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer utilities {
+  .custom-before\:underline {
+    --has-before: 1;
+  }
+  .custom-before\:underline::before {
+    text-decoration-line: underline;
+  }
+  @media (orientation: landscape) {
+    @media screen {
+      .oriented\:underline {
+        text-decoration-line: underline;
+      }
+    }
+    @media print {
+      .oriented\:underline {
+        display: none;
+      }
+    }
+  }
+}
+```

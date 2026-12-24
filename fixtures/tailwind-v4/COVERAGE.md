@@ -42,3 +42,5 @@ The upstream test suites consulted when expanding this map are:
 - `packages/tailwindcss/src/variants.test.ts`
 - `packages/tailwindcss/src/candidate.test.ts`
 - `packages/tailwindcss/src/index.test.ts`
+- `packages/tailwindcss/src/css-functions.test.ts`
+- `packages/tailwindcss/src/compat/legacy-utilities.test.ts`

@@ -842,3 +842,74 @@ legacy
   background: color-mix(in oklab, oklch(63.7% 0.237 25.331) 50%, transparent);
 }
 ```
+
+## `functions.spacing-lengths`
+
+### Input CSS
+
+```css
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+
+@theme {
+  --spacing: 0.25rem;
+}
+.a {
+  margin: --spacing(0px);
+  padding: --spacing(1px);
+}
+```
+
+### Candidates
+
+```text
+
+```
+
+### Expected CSS
+
+```css
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer theme {
+  :root, :host {
+    --spacing: 0.25rem;
+  }
+}
+@layer utilities;
+.a {
+  margin: 0px;
+  padding: var(--spacing);
+}
+```
+
+## `functions.initial-fallback-chain`
+
+### Input CSS
+
+```css
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+
+@theme reference {
+  --default-font-family: --theme(--font-family, initial);
+}
+.a {
+  font-family: --theme(--default-font-family, Potato Sans, sans-serif);
+}
+```
+
+### Candidates
+
+```text
+
+```
+
+### Expected CSS
+
+```css
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer utilities;
+.a {
+  font-family: var(--default-font-family, Potato Sans, sans-serif);
+}
+```

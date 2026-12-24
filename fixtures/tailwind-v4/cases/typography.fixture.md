@@ -119,3 +119,39 @@ font-serif text-3xl text-red-500 text-center font-bold italic underline decorati
   }
 }
 ```
+
+## `typography.unit-line-height-modifier`
+
+### Input CSS
+
+```css
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+```
+
+### Candidates
+
+```text
+text-sm/none text-[10px]/none
+```
+
+### Expected CSS
+
+```css
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer theme {
+  :root, :host {
+    --text-sm: 0.875rem;
+  }
+}
+@layer utilities {
+  .text-\[10px\]\/none {
+    font-size: 10px;
+    line-height: 1;
+  }
+  .text-sm\/none {
+    font-size: var(--text-sm);
+    line-height: 1;
+  }
+}
+```

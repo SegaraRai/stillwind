@@ -398,3 +398,192 @@ shadow-lg p-4 text-sm hover:text-sm bg-red-500 p-5
   }
 }
 ```
+
+## `custom-utilities.escaped-wildcards`
+
+### Input CSS
+
+```css
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+
+@theme {
+  --example-a: 8;
+}
+@utility example-* {
+  --resolved: --value(--example-\*);
+}
+@utility any-* {
+  --resolved: --value([\*]);
+}
+```
+
+### Candidates
+
+```text
+example-a any-[76] any-(--x)
+```
+
+### Expected CSS
+
+```css
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer theme {
+  :root, :host {
+    --example-a: 8;
+  }
+}
+@layer utilities {
+  .any-\(--x\) {
+    --resolved: var(--x);
+  }
+  .any-\[76\] {
+    --resolved: 76;
+  }
+  .example-a {
+    --resolved: var(--example-a);
+  }
+}
+```
+
+## `custom-utilities.default-with-modifier`
+
+### Input CSS
+
+```css
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+
+@utility example-* {
+  --resolved-value: --value(integer, --default(4));
+  --resolved-modifier: --modifier(integer);
+}
+```
+
+### Candidates
+
+```text
+example example-3 example-3/2
+```
+
+### Expected CSS
+
+```css
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer utilities {
+  .example-3\/2 {
+    --resolved-value: 3;
+    --resolved-modifier: 2;
+  }
+  .example {
+    --resolved-value: 4;
+  }
+  .example-3 {
+    --resolved-value: 3;
+  }
+}
+```
+
+## `custom-utilities.without-value`
+
+### Input CSS
+
+```css
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+
+@utility example-* {
+  --resolved-value: 4;
+}
+```
+
+### Candidates
+
+```text
+example-foo
+```
+
+### Expected CSS
+
+```css
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer utilities;
+```
+
+## `custom-utilities.token-sub-properties`
+
+### Input CSS
+
+```css
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+
+@utility example-* {
+  font-size: --value(--text);
+  line-height: --value(--text-* --line-height);
+  line-height: --modifier(number);
+}
+```
+
+### Candidates
+
+```text
+example-xs example-xs/6
+```
+
+### Expected CSS
+
+```css
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer theme {
+  :root, :host {
+    --text-xs: 0.75rem;
+    --text-xs--line-height: calc(1 / 0.75);
+  }
+}
+@layer utilities {
+  .example-xs\/6 {
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--line-height);
+    line-height: 6;
+  }
+  .example-xs {
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--line-height);
+  }
+}
+```
+
+## `custom-utilities.ratio-beside-number`
+
+### Input CSS
+
+```css
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+
+@utility example-* {
+  --value-as-number: --value(number);
+  --value-as-ratio: --value(ratio);
+}
+```
+
+### Candidates
+
+```text
+example-2/3 example-1.2/3 example-2
+```
+
+### Expected CSS
+
+```css
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer utilities {
+  .example-2 {
+    --value-as-number: 2;
+  }
+  .example-2\/3 {
+    --value-as-ratio: 2 / 3;
+  }
+}
+```

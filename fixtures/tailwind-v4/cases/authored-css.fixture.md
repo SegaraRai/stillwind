@@ -127,3 +127,34 @@
   margin: calc(var(--spacing) * 4);
 }
 ```
+
+## `authored-css.apply-mixin-lists`
+
+### Input CSS
+
+```css
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+
+.a {
+  @apply --one --two;
+  @apply --one() --two();
+}
+```
+
+### Candidates
+
+```text
+
+```
+
+### Expected CSS
+
+```css
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer utilities;
+.a {
+  @apply --one --two;
+  @apply --one() --two();
+}
+```
