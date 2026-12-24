@@ -43,8 +43,9 @@ The two levels meet the requirement differently:
 
 - L2 matches Tailwind exactly. The package's variant definitions are placed in
   Tailwind's variant order, so the emitted block order is the same.
-- L1 matches Tailwind effectively. Every ordering a user can observe is the same, and a
-  difference that cannot be observed is allowed (the pairs are listed under L1).
+- L1 matches Tailwind effectively. Every ordering a user can observe is the same, except
+  between alternatives of one utility in the default `utilityOrder`, and a difference
+  that cannot be observed is allowed (both are described under L1).
 
 L3 and L4 are Stillwind contracts. Composition and host transport have no Tailwind
 counterpart, so they are specified here instead of matched.
@@ -60,7 +61,8 @@ Rule:
 
 - The package's utilities are effectively compatible with Tailwind CSS v4's declaration
   order: every pair of declarations that can affect each other keeps Tailwind's relative
-  order, and pairs that cannot affect each other may differ.
+  order, and pairs that cannot affect each other may differ. Alternatives of one utility
+  are the exception described below.
 - A `@stillwind-utility` definition takes its position from its directive. These
   definitions share one global source order; when they are split across files, the
   package manifest's import order decides the cross-file order. Arbitrary-property
@@ -105,7 +107,17 @@ Tailwind's generated property table orders the utilities within it. Grouping the
 price is that properties which cannot affect each other may sit in a different relative
 order than in Tailwind, which is unobservable and therefore accepted.
 
-Which pairs must match Tailwind's order:
+Alternatives of one utility set the same properties to different values, such as
+`blur-3xl` and `blur-none`, or `m-3.5` and `-m-1.5`. Only one of them takes effect, and
+`conflicting-utilities` reports the pair. With `utilityOrder: "authored"`, the position
+of their definitions decides which one wins, and this can differ from Tailwind. With
+`utilityOrder: "tailwind"`, their order follows Tailwind.
+
+Utilities that are written to be combined are not alternatives. `space-x-reverse` changes
+a variable that `space-x-4` resets, so the definition of each `*-reverse` utility comes
+after all definitions of the `space-*` or `divide-*` utility that it changes.
+
+Which pairs must match Tailwind's order, except alternatives of one utility:
 
 - the same property written twice,
 - a shorthand and any of its longhands, recursively and including reset longhands, such
@@ -149,6 +161,9 @@ Rule:
   utility string was spelled.
 - The canonical order reproduces Tailwind CSS v4's variant order; that compatibility is
   a requirement rather than a preference.
+- A block with several variants is placed by its last variant in the canonical order, and
+  then by the ones before it. Two breakpoints are different variants, so
+  `md:hover:p-4` comes before `lg:p-8`.
 - Arbitrary variants follow every registered variant. Two arbitrary variants compare by
   their selector after `&` insertion, as in Tailwind 4.3.3: `[:hover]` compares as
   `&:is(:hover)`, `[.dark_&]` as `.dark &`, and an at-rule such as `[@media_print]` as

@@ -38,8 +38,9 @@ compilers on the same input and fails when their results differ:
   and compares the computed styles in Chrome.
 
 The declarations inside a rule can stand in a different order from Tailwind's, as
-[CSS ordering](/docs/concepts/css-ordering) describes. The order of two declarations
-that can affect each other stays the same, so the computed styles do not change.
+[CSS ordering](/docs/concepts/css-ordering) describes. The computed styles stay the
+same, except when you write [alternatives of one utility](#alternatives-of-one-utility)
+together.
 
 ## Plugins and CSS packages
 
@@ -166,6 +167,35 @@ renders. To avoid it, place elements with different `prose` sizes next to each o
 instead of inside each other. `not-prose` does not help, because it also excludes a
 `prose` inside it.
 
+### Alternatives of one utility
+
+Two classes such as `blur-3xl` and `blur-none` set the same property to different
+values, so only one of them takes effect. When you write both without a JavaScript
+condition, Stillwind can choose a different one than Tailwind:
+
+| Classes              | Tailwind    | Stillwind  |
+| -------------------- | ----------- | ---------- |
+| `blur-3xl blur-none` | `blur-none` | `blur-3xl` |
+| `m-3.5 -m-1.5`       | `m-3.5`     | `-m-1.5`   |
+
+The [conflicting-utilities](/docs/lints/conflicting-utilities) lint rule reports these
+pairs. Keep only the class that you want. If you cannot change the classes yet, set
+[`utilityOrder: "tailwind"`](/docs/configuration#generated-css) to choose the same
+class as Tailwind in these examples.
+
+A class under a JavaScript condition comes after the classes without one, so it wins,
+and the lint rule does not report it:
+
+```tsx
+style("blur-3xl", clear && "blur-none");
+style("md:blur-3xl", clear && "blur-none");
+```
+
+When `clear` is true, both calls remove the blur. In the second call, this also
+applies to wide screens. In Tailwind, `md:blur-3xl` wins there, because `md:` rules
+come after rules without a variant. `utilityOrder` does not change this order. To
+keep the blur on wide screens, write `clear && "max-md:blur-none"`.
+
 ### Other differences
 
 | Tailwind                                           | Stillwind                                                                                                            |
@@ -181,6 +211,7 @@ instead of inside each other. `not-prose` does not help, because it also exclude
 | Utilities that generate invalid CSS                | Rejected, such as `justify-baseline`, because `justify-content` has no such value                                    |
 | `mask-t-from-[-25%]` and other negative mask stops | Accepted, because a gradient stop can have a negative position; Tailwind rejects them                                |
 | `@import url("./local.css")`                       | Loaded like `@import "./local.css"`; Tailwind leaves it for the browser or bundler. Both keep imports of remote URLs |
+| `before:group-hover:flex`, also with `peer-*`      | Styles `::before` while the group is hovered; in Tailwind it has no effect. `group-hover:before:flex` works in both  |
 | `supports-[foo(x)]` with an unknown function       | Rejected, because the condition is never true                                                                        |
 | `addVariant()` with the v3 `:merge()` form         | Skipped, as in Tailwind CSS v4                                                                                       |
 
