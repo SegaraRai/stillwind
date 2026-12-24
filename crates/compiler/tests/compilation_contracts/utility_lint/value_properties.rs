@@ -256,7 +256,7 @@ fn arbitrary_spacing_uses_mapped_domains_and_keeps_named_values_valid() {
             .collect::<Vec<_>>();
         assert_eq!(properties, ["padding", "width"]);
     }
-    for candidate in ["box-good", "box-(--runtime)", "box-[0px]"] {
+    for candidate in ["box-good", "box-(length:--runtime)", "box-[0px]"] {
         assert_eq!(
             kinds(&format!("const x=style('{candidate}');"), css, &options),
             [] as [LintKind; 0]

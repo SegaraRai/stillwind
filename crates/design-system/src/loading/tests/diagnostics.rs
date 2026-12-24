@@ -149,6 +149,54 @@ fn unresolved_nested_imports_keep_their_authored_sources() {
     assert_eq!(snapshot.theme().custom_css(), ".scope { color: red;  }");
 }
 
+/// An external import cannot apply to one rule, so a file that is imported inside a rule
+/// loses it, and the record points at the statement.
+#[test]
+fn external_imports_of_files_inside_rules_are_skipped() {
+    let mut loader =
+        DesignSystemLoader::new(DesignSystemOptions::default(), SourceRegistry::default());
+    let request = requests(loader.provide(
+        0,
+        "root.css".into(),
+        None,
+        None,
+        ".a { @import 'b.css'; }".into(),
+    ));
+    let DesignSystemLoadStep::Complete(Ok(snapshot)) = loader.provide_many([input(
+        request[0].id,
+        "b.css",
+        "@import 'https://c.test/c.css'; b { color: red; }",
+    )]) else {
+        panic!("expected a snapshot")
+    };
+    assert_eq!(snapshot.theme().custom_css(), ".a {  b { color: red; } }");
+    let [import] = snapshot.sources().skipped.as_slice() else {
+        panic!("{:?}", snapshot.sources().skipped);
+    };
+    assert_eq!(
+        snapshot.sources().sources[1]
+            .source
+            .slice(import.span)
+            .unwrap(),
+        "@import 'https://c.test/c.css';"
+    );
+}
+
+/// `@media theme(inline)` is the form that Tailwind gives to import modifiers. It does not
+/// stop loading, and the definitions inside it apply.
+#[test]
+fn functions_that_stand_for_a_condition_do_not_fail_the_load() {
+    let source = "@media theme(inline) { @theme { --color-a: red; } } @media (width >= theme(--w)) { .a { color: red; } }";
+    let mut loader =
+        DesignSystemLoader::new(DesignSystemOptions::default(), SourceRegistry::default());
+    let DesignSystemLoadStep::Complete(Ok(snapshot)) =
+        loader.provide(0, "root.css".into(), None, None, source.into())
+    else {
+        panic!("expected a snapshot")
+    };
+    assert!(snapshot.theme().custom_property("--color-a").is_some());
+}
+
 /// A definition inside a style rule is ignored, and an import inside a style rule is
 /// left out when the imported graph contains a statement that only the top level
 /// accepts. Each record points at the statement that the author can change.

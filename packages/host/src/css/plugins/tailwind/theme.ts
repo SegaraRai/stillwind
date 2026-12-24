@@ -160,7 +160,8 @@ export function toKeyPath(path: string): string[] {
 
 /**
  * Reads a key path from a config object. A missing key joins the next one with `-`, so
- * `colors.red.500` also finds a `red-500` entry.
+ * `colors.red.500` also finds a `red-500` entry. A key can be an array index, as in
+ * `fontSize.base[1].lineHeight`.
  *
  * @param value - Config object.
  * @param path - Keys below `value`.
@@ -170,14 +171,14 @@ function read(value: unknown, path: readonly string[]): unknown {
   const keys = [...path];
   for (let index = 0; index < keys.length; index++) {
     const key = keys[index];
-    if (!object(value) || !Object.hasOwn(value, key)) {
+    if (value === null || typeof value !== "object" || !Object.hasOwn(value, key)) {
       if (keys[index + 1] === undefined) {
         return undefined;
       }
       keys[index + 1] = `${key}-${keys[index + 1]}`;
       continue;
     }
-    value = value[key];
+    value = (value as Dictionary)[key];
   }
   return value;
 }
@@ -297,7 +298,14 @@ export class PluginTheme {
     tokens: readonly NativeThemeToken[],
     legacyKeys: readonly NativeLegacyThemeKey[],
   ) {
-    this.#tokens = new Map(tokens.map((token) => [token.name, token]));
+    this.#tokens = new Map(
+      tokens.map((token) => {
+        // Tailwind keeps `--width-1\/2` under the name without escapes, which is also the
+        // name that the key path `width.1/2` gives.
+        const name = token.name.replace(/\\(.)/g, "$1");
+        return [name, { ...token, name }];
+      }),
+    );
     this.#namespaces = Object.fromEntries(legacyKeys.map(({ key, namespace }) => [key, namespace]));
     /**
      * Splits a config's `theme` into its replacing and extending parts.
@@ -409,10 +417,12 @@ export class PluginTheme {
       // that it would define. Declaring it would make the variable invalid through a cycle. The
       // `reference` mode keeps the value out of the generated CSS even when a `var()` refers to
       // it, so utilities inline the reference and the plugin's own CSS defines the variable.
+      // A key such as `1/2` or `50%` needs escapes in the name of a custom property.
+      const property = `--${name.replace(/[/%]/g, "\\$&")}`;
       if (selfReference(name, value)) {
-        inline += `--${name}:${String(value)};`;
+        inline += `${property}:${String(value)};`;
       } else {
-        declarations += `--${name}:${String(value)};`;
+        declarations += `${property}:${String(value)};`;
       }
     }
     // Tailwind points the preflight fonts of documents and code at the configured `sans` and
@@ -555,6 +565,22 @@ export class PluginTheme {
         }
       }
       value = copy;
+    } else if (Array.isArray(css) && Array.isArray(options)) {
+      // Each part of a `[size, { lineHeight }]` tuple yields to the config on its own.
+      const [size, extra] = css as [string, Dictionary];
+      const [sizeOption, extraOptions] = options as [number, Record<string, number>];
+      const [configSize, configExtra] = Array.isArray(config) ? (config as unknown[]) : [];
+      value = [
+        sizeOption & DEFAULT_OPTION ? (configSize ?? size) : size,
+        Object.fromEntries(
+          Object.entries(extra).map(([key, entry]) => [
+            key,
+            extraOptions[key] & DEFAULT_OPTION && object(configExtra)
+              ? (configExtra[key] ?? entry)
+              : entry,
+          ]),
+        ),
+      ];
     } else {
       // A specific key such as `colors.foo` returns its `DEFAULT` when CSS also defines
       // `--color-foo-bar`. Namespace root lookups keep the whole object.
@@ -597,7 +623,9 @@ export class PluginTheme {
       if (token.name !== `--${name}` && !token.name.startsWith(`--${name}-`)) {
         continue;
       }
-      const key = token.name === `--${name}` ? null : token.name.slice(name.length + 3);
+      // `--text-base--line-height` belongs to `--text-base` itself, so its key keeps `--`.
+      const rest = token.name.slice(name.length + 2);
+      const key = rest === "" ? null : rest.startsWith("--") ? rest : rest.slice(1);
       if (key === null || !key.includes("--")) {
         values.set(key, token.value);
         options.set(key, option(token));

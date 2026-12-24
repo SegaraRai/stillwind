@@ -15,12 +15,26 @@
 
 use std::ops::Range;
 
-use lean_string::{LeanStr, ToLeanString};
+use lean_string::{LeanStr, LeanString, ToLeanString};
 
-use stillwind_css::relative_css_urls;
+use stillwind_css::{CssNodeKind, parse_structure, relative_css_urls};
 use stillwind_source::{CssSourceName, Fingerprint, SourceError, SourceFile, Span};
 
+use super::imports::{import_statement, layer_name};
 use super::protocol::{CssResourceReference, CssSourceMapping};
+
+/// Encodes `text` for the body of a `data:` URL.
+fn percent_encoded(text: &str) -> LeanString {
+    let mut output = LeanString::new();
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~:/?@!$&*+,;=".contains(&byte) {
+            output.push(char::from(byte));
+        } else {
+            output.push_str(&format_args!("%{byte:02X}").to_lean_string());
+        }
+    }
+    output
+}
 
 /// One source's inlined text plus the mapping and resources it produced.
 #[derive(Clone, Debug, Default)]
@@ -34,6 +48,24 @@ pub(super) struct ExpandedSource {
     pub(super) resources: Vec<CssResourceReference>,
     /// Byte ranges of `text` that answer `@plugin` statements, in emitted order.
     pub(super) plugin_ranges: Vec<Range<usize>>,
+    /// Imports that only the browser can load, in emitted order. `text` does not contain
+    /// them until [`Self::with_external_imports`] adds them.
+    pub(super) external: Vec<ExternalStatement>,
+}
+
+/// One `@import` statement that stays in the output.
+#[derive(Clone, Debug)]
+pub(super) struct ExternalStatement {
+    /// Byte offset in the expanded text where the statement was authored.
+    pub(super) offset: usize,
+    /// The statement, with the conditions of the imports that led to it.
+    pub(super) statement: LeanString,
+    /// Name of the outermost cascade layer of the statement, if it has a name.
+    pub(super) layer: Option<LeanStr>,
+    /// Authored statement.
+    pub(super) span: Span,
+    /// Decoded URL as authored.
+    pub(super) url: LeanStr,
 }
 
 impl ExpandedSource {
@@ -62,12 +94,27 @@ impl ExpandedSource {
         wrappers: &[LeanStr],
         plugin: bool,
     ) -> Result<(), SourceError> {
+        let before = self.text.len();
         for wrapper in wrappers {
             self.append_text(wrapper)?;
             self.append_text("{")?;
         }
         let start = self.text.len();
+        let external = self.external.len();
         self.append(other)?;
+        if !wrappers.is_empty() {
+            // `@import` cannot stand in a block. A `data:` stylesheet applies the conditions
+            // to the import inside it, for every combination of layers and conditions.
+            for import in &mut self.external[external..] {
+                let encoded = percent_encoded(&import.statement);
+                import.offset = before;
+                import.statement = import_statement(
+                    &format_args!("data:text/css,{encoded}").to_lean_string(),
+                    wrappers,
+                );
+                import.layer = layer_name(wrappers);
+            }
+        }
         if plugin {
             self.plugin_ranges.push(start..self.text.len());
         }
@@ -188,7 +235,66 @@ impl ExpandedSource {
                 .iter()
                 .map(|range| range.start + offset..range.end + offset),
         );
+        self.external
+            .extend(other.external.iter().map(|import| ExternalStatement {
+                offset: import.offset + offset,
+                ..import.clone()
+            }));
         Ok(())
+    }
+
+    /// Moves the external imports to the start of the text, because browsers ignore an
+    /// `@import` after other rules.
+    ///
+    /// When the text declares cascade layers before the last import, a `@layer` statement
+    /// before the imports declares the layers of the text and of the imports in authored
+    /// order, so the move does not change their order. One statement is necessary, because
+    /// browsers also ignore an `@import` after a `@layer` statement that follows another
+    /// `@import`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SourceError::TooLarge`] when the result exceeds the source limit.
+    pub(super) fn with_external_imports(mut self) -> Result<Self, SourceError> {
+        let external = std::mem::take(&mut self.external);
+        let Some(last) = external.last().map(|import| import.offset) else {
+            return Ok(self);
+        };
+        let mut layers = parse_structure(&self.text)
+            .into_iter()
+            .filter(|node| node.range.start < last)
+            .filter_map(|node| match node.kind {
+                CssNodeKind::AtRule { name, prelude, .. } if name == "layer" => {
+                    let names = self.text[prelude].trim().to_lean_string();
+                    (!names.is_empty()).then_some((node.range.start, names))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let mut output = Self::default();
+        if !layers.is_empty() {
+            layers.extend(external.iter().filter_map(|import| {
+                let layer = import.layer.as_ref()?;
+                Some((import.offset, layer.to_lean_string()))
+            }));
+            // An import stands before a layer of the text at the same offset.
+            layers.reverse();
+            layers.sort_by_key(|(offset, _)| *offset);
+            let mut names = Vec::new();
+            for name in layers.iter().flat_map(|(_, names)| names.split(',')) {
+                let name = name.trim();
+                if !names.contains(&name) {
+                    names.push(name);
+                }
+            }
+            output.append_text(&format_args!("@layer {};", names.join(", ")).to_lean_string())?;
+        }
+        for import in &external {
+            output.append_text(&import.statement)?;
+        }
+        output.append_text("\n")?;
+        output.append(&self)?;
+        Ok(output)
     }
 
     /// Translates a span in this expanded text into the source buffer it came from, or

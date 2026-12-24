@@ -980,7 +980,7 @@ test("CSS LSP requests complete cold incomplete buffers and resolve dialect and 
   const definitions = `@stillwind-theme-namespace --color-* [color];
 @theme { --color-brand:red; --color-surface:light-dark(red, blue); }
 @utility flex {display:flex;}
-@utility bg-* {background-color:--value(--color-*);}
+@utility bg-* {background-color:--value(--color-*, [color]);}
 @custom-variant hover (&:hover);
 `;
   let text = `${definitions}/* 日本語 🦀 */ .a { @apply fl`;

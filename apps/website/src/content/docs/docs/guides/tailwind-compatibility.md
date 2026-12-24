@@ -147,6 +147,7 @@ describes. In a plugin, `prefix()` returns the class name unchanged.
 | `theme(--color-red-500)` in a declaration    | Becomes `var(--color-red-500)` instead of the value; conditions receive the value                        |
 | `@custom-variant x (@media print, screen)`   | One media query list, as in CSS; Tailwind reads `screen` as a selector                                   |
 | `@utility p-4 { padding: 3px; }`             | Overrides the built-in padding; `utilityOrder: "tailwind"` matches Tailwind, where the built-in one wins |
+| `--theme(--color-red-500 / 50)`              | Mixes 50%; Tailwind writes 5000%, which browsers reject                                                  |
 | `!important` on a `@theme` token             | Stays in the declaration of the token                                                                    |
 | `theme(colors.red.500)`                      | Stays in the CSS, where browsers reject it; use `--theme(--color-red-500)`                               |
 | `blocklist`                                  | Has no effect; use the `no-restricted-utilities` lint rule                                               |

@@ -21,7 +21,7 @@
 use std::ops::Range;
 
 use cssparser::{ParseError, Parser, Token};
-use lean_string::{LeanStr, ToLeanStr, ToLeanString};
+use lean_string::{LeanStr, LeanString, ToLeanStr, ToLeanString};
 
 use stillwind_css::{ParsedDeclaration, parse_declaration_list};
 use stillwind_diagnostics::CompileDiagnostic;
@@ -49,6 +49,20 @@ pub(super) struct Import {
     pub(super) plugin: Option<Vec<ParsedDeclaration>>,
     /// Whether a style rule encloses the statement, directly or through groups.
     pub(super) in_rule: bool,
+}
+
+/// A top-level `@import` of a URL that only the browser loads, such as
+/// `https://fonts.example/inter.css`.
+#[derive(Clone, Debug)]
+pub(super) struct ExternalImport {
+    /// Byte range of the statement in the buffer, including the semicolon.
+    pub(super) range: Range<usize>,
+    /// Decoded URL.
+    pub(super) url: LeanStr,
+    /// The complete statement with only the modifiers that CSS defines.
+    pub(super) statement: LeanString,
+    /// Name of the cascade layer in the statement, if it has one.
+    pub(super) layer: Option<LeanStr>,
 }
 
 /// A Tailwind feature in a stylesheet that the loader ignores.
@@ -96,6 +110,8 @@ pub fn ignored_tailwind_features(css: &str) -> Vec<IgnoredTailwindFeature> {
 pub(super) struct Scan {
     /// `@import` and `@plugin` statements in source order.
     pub(super) imports: Vec<Import>,
+    /// Imports that stay in the output, in source order. They are not in `imports`.
+    pub(super) external: Vec<ExternalImport>,
     /// Ignored features in source order.
     pub(super) ignored: Vec<IgnoredTailwindFeature>,
     /// Invalid `@import` and `@plugin` statements and the statements ignored inside
@@ -293,7 +309,7 @@ fn at_rule(
     scan: &mut Scan,
 ) -> Result<bool, CompileDiagnostic> {
     if name == "import" {
-        import(parser, start, level.rule, scan);
+        import(parser, start, level, scan);
         return Ok(true);
     }
     if level.rule && ignored_in_rule(name) {
@@ -382,9 +398,11 @@ fn is_group(name: &str) -> bool {
 }
 
 /// Reads the rest of an `@import` statement after its keyword into `scan`. `start` is
-/// the offset of the keyword, and `in_rule` tells whether a style rule encloses it. An
-/// invalid specifier or invalid modifiers record the statement in [`Scan::skipped`].
-fn import(parser: &mut Parser<'_>, start: usize, in_rule: bool, scan: &mut Scan) {
+/// the offset of the keyword, and `level` tells which blocks enclose it. An invalid
+/// specifier or invalid modifiers record the statement in [`Scan::skipped`]. An external URL
+/// at the top level is recorded in [`Scan::external`]. In a block, where browsers ignore
+/// `@import`, the host answers it as unresolved.
+fn import(parser: &mut Parser<'_>, start: usize, level: Level, scan: &mut Scan) {
     // A failed parse is rewound, so a misplaced `;` still ends this statement.
     let specifier = parser
         .try_parse(|parser| {
@@ -410,10 +428,18 @@ fn import(parser: &mut Parser<'_>, start: usize, in_rule: bool, scan: &mut Scan)
                 &mut scan.ignored,
             )?,
             plugin: None,
-            in_rule,
+            in_rule: level.rule,
         })
     });
     match import {
+        Ok(import) if level.depth == 0 && is_external(&import.specifier) => {
+            scan.external.push(ExternalImport {
+                range: start..end,
+                statement: import_statement(&import.specifier, &import.wrappers),
+                layer: layer_name(&import.wrappers),
+                url: import.specifier,
+            });
+        }
         Ok(import) => {
             scan.imports.push(import);
         }
@@ -421,6 +447,60 @@ fn import(parser: &mut Parser<'_>, start: usize, in_rule: bool, scan: &mut Scan)
             scan.skipped.push((start..end, reason));
         }
     }
+}
+
+/// Whether `specifier` is a URL with a host or a `data:` URL, which a browser loads.
+fn is_external(specifier: &str) -> bool {
+    let starts = |prefix: &str| {
+        specifier
+            .get(..prefix.len())
+            .is_some_and(|start| start.eq_ignore_ascii_case(prefix))
+    };
+    ["http://", "https://", "//", "data:"]
+        .into_iter()
+        .any(starts)
+}
+
+/// Returns the name of the cascade layer that `wrappers` start with, or `None` without a
+/// layer and for an anonymous one.
+pub(super) fn layer_name(wrappers: &[LeanStr]) -> Option<LeanStr> {
+    wrappers
+        .first()?
+        .strip_prefix("@layer ")
+        .map(|name| name.trim().into())
+}
+
+/// Returns the `@import` statement for `url` with the conditions of `wrappers`, which have
+/// the form and the order of [`Import::wrappers`].
+pub(super) fn import_statement(url: &str, wrappers: &[LeanStr]) -> LeanString {
+    let mut statement = LeanString::from("@import \"");
+    for character in url.chars() {
+        match character {
+            '"' | '\\' => {
+                statement.push('\\');
+                statement.push(character);
+            }
+            // The only characters that end a string and cannot be escaped by themselves.
+            '\n' => statement.push_str("\\a "),
+            _ => statement.push(character),
+        }
+    }
+    statement.push('"');
+    for wrapper in wrappers {
+        statement.push(' ');
+        if let Some(name) = wrapper.strip_prefix("@layer") {
+            statement.push_str("layer");
+            if !name.is_empty() {
+                statement.push_str(&format_args!("({})", name.trim()).to_lean_string());
+            }
+        } else if let Some(condition) = wrapper.strip_prefix("@supports ") {
+            statement.push_str(&format_args!("supports({condition})").to_lean_string());
+        } else {
+            statement.push_str(wrapper.strip_prefix("@media ").unwrap_or(wrapper));
+        }
+    }
+    statement.push(';');
+    statement
 }
 
 /// Returns the kind of the ignored Tailwind statement that an at-rule named `name`, in
@@ -590,7 +670,9 @@ fn skip_at_rule(parser: &mut Parser<'_>, start: usize) -> Result<(), CompileDiag
 /// # Errors
 ///
 /// Returns [`SkipReason::ImportModifiers`] for a misplaced or repeated modifier, a
-/// modifier that cannot be tokenized, or a modifier with a malformed block.
+/// modifier that cannot be tokenized, a modifier with a malformed block, or an unknown
+/// function.
+#[allow(clippy::too_many_lines)] // One loop over the ordered modifiers.
 fn import_wrappers(
     tail: &str,
     base_offset: usize,
@@ -681,6 +763,13 @@ fn import_wrappers(
                     range: base_offset + state.position().byte_index()
                         ..base_offset + parser.position().byte_index(),
                     kind: IgnoredTailwindFeatureKind::ImportModifier(name),
+                });
+            }
+            // CSS reserves other functions for the future, and browsers treat such a condition
+            // as false.
+            Token::Function(name) if !name.starts_with("--") => {
+                return Err(SkipReason::ImportModifiers {
+                    detail: format_args!("`{name}()` is not a condition").to_lean_str(),
                 });
             }
             _ => {
@@ -892,12 +981,36 @@ mod tests {
             "supports(display:grid) layer(a)",
             "supports()",
             "supports(display:grid) supports(color:red)",
+            "foo(bar)",
         ] {
             assert!(wrappers(invalid, 0).is_err(), "{invalid}");
         }
         let framework = imports("@import 'stillwind' supports(display:grid);");
         assert_eq!(framework[0].specifier, "stillwind");
         assert_eq!(framework[0].wrappers, vec!["@supports (display:grid)"]);
+    }
+
+    #[test]
+    fn external_urls_keep_their_statement() {
+        let css = "@import url('https://a.test/x.css?a=1;b') theme(static) layer(a) supports(display:grid) screen; @import '//b.test/y.css'; @import './z.css'; @media print { @import 'https://c.test/w.css'; }";
+        let scan = scan(css).unwrap();
+        assert_eq!(
+            scan.external
+                .iter()
+                .map(|import| import.statement.as_str())
+                .collect::<Vec<_>>(),
+            [
+                r#"@import "https://a.test/x.css?a=1;b" layer(a) supports((display:grid)) screen;"#,
+                r#"@import "//b.test/y.css";"#,
+            ]
+        );
+        assert_eq!(
+            scan.imports
+                .iter()
+                .map(|import| import.specifier.as_str())
+                .collect::<Vec<_>>(),
+            ["./z.css", "https://c.test/w.css"]
+        );
     }
 
     #[test]

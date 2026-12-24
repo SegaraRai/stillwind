@@ -422,6 +422,41 @@ fn config_statements_are_removed_from_the_expansion() {
     assert!(css.contains(".a") && css.contains(".b"), "{css}");
 }
 
+/// Browsers ignore an `@import` after other rules, and an import in a block. The layers keep
+/// the order in which the stylesheet names them.
+#[test]
+fn external_imports_move_to_the_start_with_their_conditions_and_layer_order() {
+    let mut loader =
+        DesignSystemLoader::new(DesignSystemOptions::default(), SourceRegistry::default());
+    let request = requests(loader.provide(
+        0,
+        "root.css".into(),
+        None,
+        None,
+        "@layer first; @import 'a.css' layer(second) print; @import url(//b.test/b.css) layer(third); .c { color: red; }".into(),
+    ));
+    assert_eq!(request.len(), 1);
+    let DesignSystemLoadStep::Complete(Ok(snapshot)) = loader.provide(
+        request[0].id,
+        "a.css".into(),
+        None,
+        None,
+        "@import 'https://a.test/a.css'; .a { color: blue; }".into(),
+    ) else {
+        panic!("expected loaded snapshot");
+    };
+    let css = snapshot.theme().custom_css();
+    let (imports, rest) = css.split_once('\n').unwrap();
+    assert_eq!(
+        imports,
+        "@layer first, second, third;\
+         @import \"data:text/css,@import%20%22https://a.test/a.css%22;\" layer(second) print;\
+         @import \"//b.test/b.css\" layer(third);"
+    );
+    assert!(!rest.contains("@import"), "{rest}");
+    assert_eq!(snapshot.sources().skipped, []);
+}
+
 #[test]
 fn imports_nested_in_a_rule_expand_in_place() {
     let mut loader =

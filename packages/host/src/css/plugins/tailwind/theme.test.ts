@@ -121,6 +121,43 @@ test("namespace roots retain DEFAULT while leaf lookups return the value", () =>
   }
 });
 
+test("font sizes read as tuples whose parts keep CSS and config precedence", () => {
+  const theme = new PluginTheme(
+    [
+      {
+        theme: {
+          extend: {
+            fontSize: {
+              base: ["2rem", { lineHeight: "3rem" }],
+              huge: ["9rem", { lineHeight: "8rem" }],
+            },
+          },
+        },
+      },
+    ],
+    [
+      token("--text-base", "1rem"),
+      token("--text-base--line-height", "1.5rem", true),
+      token("--text-sm", "0.5rem"),
+      token("--text-sm--line-height", "1rem"),
+    ],
+    legacyKeys,
+  );
+  expect(theme.get("fontSize.sm")).toEqual(["0.5rem", { lineHeight: "1rem" }]);
+  expect(theme.get("fontSize.base")).toEqual(["1rem", { lineHeight: "3rem" }]);
+  expect(theme.get("fontSize.huge[1].lineHeight")).toBe("8rem");
+});
+
+test("escaped token names give the keys that a config would use", () => {
+  const theme = new PluginTheme(
+    [{ theme: { extend: { width: { "7/9": "77%" } } } }],
+    [token("--width-1\\/2", "60%")],
+    legacyKeys,
+  );
+  expect(theme.get("width")).toMatchObject({ "1/2": "60%", "7/9": "77%" });
+  expect(theme.css()).toContain("--width-7\\/9:77%;");
+});
+
 test("namespace DEFAULT values keep CSS and config precedence", () => {
   for (const fallback of [false, true]) {
     const theme = new PluginTheme(

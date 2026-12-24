@@ -15,6 +15,17 @@ use stillwind_syntax::{
 use super::spelling::{arbitrary, value_candidate};
 use crate::query::DesignSystemQuery;
 
+/// Type hints that a theme token's variable can need, most specific first.
+const VARIABLE_HINTS: [&str; 7] = [
+    "color",
+    "length",
+    "percentage",
+    "number",
+    "time",
+    "image",
+    "shadow",
+];
+
 impl DesignSystemQuery {
     /// Returns `raw` with legacy syntax replaced by its current form.
     ///
@@ -28,6 +39,7 @@ impl DesignSystemQuery {
     /// # Errors
     ///
     /// Returns malformed requirements of a utility definition that the method checks.
+    #[allow(clippy::too_many_lines)] // One rewrite of the parts of a candidate, in order.
     pub(super) fn migrate_candidate(&self, raw: &str) -> Result<LeanStr, UtilityResolutionError> {
         let Some(parsed) = parse_candidate(raw) else {
             return Ok(raw.to_lean_str());
@@ -94,7 +106,16 @@ impl DesignSystemQuery {
             }
         };
         let modifier = extracted.as_deref().unwrap_or(modifier);
-        let migrated = format!("{prefix}{utility}{modifier}{important}").to_lean_str();
+        let assemble =
+            |utility: &str| format!("{prefix}{utility}{modifier}{important}").to_lean_str();
+        let mut migrated = assemble(&utility);
+        if migrated != raw && self.context.canonical_preview(&migrated)?.is_none() {
+            if let Some(typed) = self.typed_variable(&utility, &assemble)? {
+                migrated = typed;
+            } else if self.context.canonical_preview(raw)?.is_some() {
+                return Ok(raw.to_lean_str());
+            }
+        }
         let importance_only = raw[split..]
             .strip_prefix('!')
             .is_some_and(|base| migrated == format!("{}{base}!", &raw[..split]));
@@ -124,6 +145,31 @@ impl DesignSystemQuery {
             }
         }
         Ok(migrated)
+    }
+
+    /// Returns the candidate for `utility`, such as `tone-(--color-red)`, with the first type
+    /// hint that makes it resolve, or `None` without a variable value or such a hint.
+    ///
+    /// A `@utility` of a stylesheet accepts a variable only with a hint. `assemble` adds the
+    /// variants, the modifier, and the priority to a utility.
+    fn typed_variable(
+        &self,
+        utility: &str,
+        assemble: &impl Fn(&str) -> LeanStr,
+    ) -> Result<Option<LeanStr>, UtilityResolutionError> {
+        let Some((root, variable)) = utility
+            .strip_suffix(')')
+            .and_then(|utility| utility.split_once("-(--"))
+        else {
+            return Ok(None);
+        };
+        for hint in VARIABLE_HINTS {
+            let candidate = assemble(&format!("{root}-({hint}:--{variable})"));
+            if self.context.canonical_preview(&candidate)?.is_some() {
+                return Ok(Some(candidate));
+            }
+        }
+        Ok(None)
     }
 }
 

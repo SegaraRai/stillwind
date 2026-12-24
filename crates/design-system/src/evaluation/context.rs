@@ -30,6 +30,7 @@ pub(in crate::evaluation) struct EvaluationContext<'a> {
     arbitrary_check: ArbitraryValueCheck,
     reference_context: ReferenceContext,
     requires_fraction: bool,
+    strict_types: bool,
 }
 
 impl<'a> EvaluationContext<'a> {
@@ -42,6 +43,7 @@ impl<'a> EvaluationContext<'a> {
             arbitrary_check: ArbitraryValueCheck::Grammar,
             reference_context: ReferenceContext::ArbitraryValue,
             requires_fraction: false,
+            strict_types: false,
         }
     }
 
@@ -66,6 +68,7 @@ impl<'a> EvaluationContext<'a> {
             arbitrary_check,
             reference_context: ReferenceContext::ArbitraryValue,
             requires_fraction: false,
+            strict_types: false,
         }
     }
 
@@ -80,6 +83,19 @@ impl<'a> EvaluationContext<'a> {
     /// Returns whether a `--value()` without a fraction does not resolve.
     pub(in crate::evaluation) const fn requires_fraction(&self) -> bool {
         self.requires_fraction
+    }
+
+    /// Sets whether the domains accept only what Tailwind accepts for the `@utility`
+    /// definitions of a stylesheet, which excludes the CSS of plugins: a typed domain rejects a variable without a type hint,
+    /// and a theme namespace rejects arbitrary values and variables.
+    pub(in crate::evaluation) const fn with_strict_types(mut self, strict: bool) -> Self {
+        self.strict_types = strict;
+        self
+    }
+
+    /// Returns whether the domains follow the rules for the definitions of a stylesheet.
+    pub(in crate::evaluation) const fn strict_types(&self) -> bool {
+        self.strict_types
     }
 
     /// Returns how the theme references of an arbitrary value are replaced.

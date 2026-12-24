@@ -461,9 +461,13 @@ fn with_opacity(color: &str, opacity: &str) -> LeanString {
 }
 
 /// Adds `fallback` to the `var()` reference `value`. The innermost reference receives
-/// it when the fallbacks are themselves references. Any other value, including a
+/// it when the fallbacks are themselves references. The value `initial`, which a token has
+/// when its own reference has no value, becomes `fallback`. Any other value, including a
 /// reference with a different fallback, is returned unchanged.
 fn with_variable_fallback(value: &str, fallback: &str) -> LeanString {
+    if value.trim() == "initial" {
+        return fallback.to_lean_string();
+    }
     let Some(call) = find_css_functions(value, &["var"], 0)
         .into_iter()
         .next()
@@ -519,7 +523,7 @@ mod tests {
     ) -> Result<Option<LeanString>, ThemeReferenceError> {
         let block = |css, mode| extract_theme_declarations(FileId(1), css, 0, mode).unwrap();
         let mut tokens = block(
-            "--red: oklch(60% 0.2 25); --alias: --theme(--red);",
+            "--red: oklch(60% 0.2 25); --alias: --theme(--red); --unset: --theme(--absent inline, initial);",
             ThemeValueMode::Default,
         );
         tokens.extend(block(
@@ -619,6 +623,11 @@ mod tests {
                 Some("rgb(1, 2, 3)"),
             ),
             ("--theme(--missing, initial)", Declaration, Some("initial")),
+            (
+                "--theme(--unset inline, Arial, serif)",
+                Declaration,
+                Some("Arial, serif"),
+            ),
             ("--theme(--missing, initial)", Token, None),
             ("--theme(--missing)", Declaration, None),
             (r"--theme(--missing\,part)", Declaration, None),

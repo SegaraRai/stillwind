@@ -267,6 +267,40 @@ fn resolves_user_utilities_with_the_same_value_domains_as_built_ins() {
     assert!(resolve_utility("alpha-brand/50", &theme).is_none());
 }
 
+/// The definitions of a stylesheet accept only the listed types, as in Tailwind.
+#[test]
+fn stylesheet_utilities_reject_values_that_match_no_listed_type() {
+    let source = SourceFile::new(
+        FileId(1),
+        None,
+        None,
+        r"@theme { --color-brand: red; }
+@utility count-* { order: --value([integer]); }
+@utility tone-* { color: --value(--color-*); }
+@utility any-* { --any: --value([*]); }",
+    )
+    .unwrap();
+    let theme = parse_fixture_theme(&source).unwrap();
+    for (candidate, resolves) in [
+        ("count-[3]", true),
+        ("count-(integer:--x)", true),
+        ("count-(--x)", false),
+        ("count-[var(--x)]", false),
+        ("count-[1px]", false),
+        ("tone-brand", true),
+        ("tone-[red]", false),
+        ("tone-(--x)", false),
+        ("any-(--x)", true),
+        ("any-[1px_2px]", true),
+    ] {
+        assert_eq!(
+            resolve_utility(candidate, &theme).is_some(),
+            resolves,
+            "{candidate}"
+        );
+    }
+}
+
 #[test]
 fn tries_overloaded_css_utility_definitions_in_reverse_source_order() {
     let source = SourceFile::new(
@@ -431,8 +465,8 @@ fn untyped_variables_select_the_earliest_registered_overload() {
         FileId(1),
         None,
         None,
-        r"@utility probe-* { tab-size: --value([integer]); }
-@utility probe-* { outline-color: --value([color]); }",
+        r"@stillwind-utility probe-* { tab-size: --value([integer]); }
+@stillwind-utility probe-* { outline-color: --value([color]); }",
     )
     .unwrap();
     let theme = parse_fixture_theme(&source).unwrap();

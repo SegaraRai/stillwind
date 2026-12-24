@@ -318,6 +318,7 @@ pub(in crate::evaluation) fn resolve_css_declarations(
     arbitrary_check: ArbitraryValueCheck,
     implementation: bool,
     requires_fraction: bool,
+    strict_types: bool,
 ) -> Option<ResolvedCssDeclarations> {
     let expanded;
     let prepared = if let Some(prepared) = theme.programs().declarations(body) {
@@ -339,6 +340,7 @@ pub(in crate::evaluation) fn resolve_css_declarations(
         arbitrary_check,
         implementation,
         requires_fraction,
+        strict_types,
     )
 }
 
@@ -373,6 +375,7 @@ fn resolve_prepared_declarations(
     arbitrary_check: ArbitraryValueCheck,
     implementation: bool,
     requires_fraction: bool,
+    strict_types: bool,
 ) -> Option<ResolvedCssDeclarations> {
     let PreparedDeclarations {
         declarations,
@@ -400,6 +403,7 @@ fn resolve_prepared_declarations(
                 arbitrary_check,
                 implementation,
                 requires_fraction,
+                strict_types,
             ) else {
                 continue;
             };
@@ -457,7 +461,8 @@ fn resolve_prepared_declarations(
             continue;
         }
         let tracked = EvaluationContext::tracked(theme, arbitrary_check)
-            .with_required_fraction(requires_fraction);
+            .with_required_fraction(requires_fraction)
+            .with_strict_types(strict_types);
         let theme = &tracked;
         let authored_declaration = &authored.text;
         let contains_placeholder = authored_declaration.contains("--value(")
@@ -667,6 +672,7 @@ mod tests {
                 ArbitraryValueCheck::Grammar,
                 false,
                 false,
+                false,
             )
             .is_none()
         );
@@ -679,6 +685,7 @@ mod tests {
             false,
             true,
             ArbitraryValueCheck::Grammar,
+            false,
             false,
             false,
         )

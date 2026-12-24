@@ -94,11 +94,36 @@ fn mask_functions(
     }
 }
 
+/// Whether the token at the byte offset `offset` of `prelude` is outside parentheses,
+/// brackets, and functions.
+fn is_top_level(prelude: &str, offset: usize) -> bool {
+    let mut parser = Parser::new(prelude);
+    loop {
+        let start = parser.position().byte_index();
+        if start >= offset {
+            return start == offset;
+        }
+        let Ok(token) = parser.next_including_whitespace_and_comments() else {
+            return false;
+        };
+        if matches!(
+            token,
+            Token::Function(_) | Token::ParenthesisBlock | Token::SquareBracketBlock
+        ) {
+            let _ = parser.parse_nested_block(|inner| {
+                while inner.next_including_whitespace_and_comments().is_ok() {}
+                Ok::<_, ParseError<()>>(())
+            });
+        }
+    }
+}
+
 /// Returns `css` with the build-time syntax masked that a CSS parser rejects, or `None`
 /// when there is none. Every byte offset and line break stays in place.
 ///
 /// A length replaces each `theme()` call and each dashed function, such as `--theme()`
-/// and `--spacing()`, in the conditions of `@media`, `@container`, and `@custom-media`.
+/// and `--spacing()`, in the conditions of `@media`, `@container`, and `@custom-media`, and
+/// a condition replaces a call that is not inside one.
 /// Spaces replace the `@apply` statements of an `@page` rule and the functions among the
 /// modifiers of an `@import` statement, such as `theme(static)`, which loading ignores.
 pub(super) fn mask_build_time_syntax(css: &str) -> Option<LeanString> {
@@ -113,13 +138,18 @@ pub(super) fn mask_build_time_syntax(css: &str) -> Option<LeanString> {
             if let CssNodeKind::AtRule { name, prelude, .. } = &node.kind {
                 match name.as_str() {
                     "media" | "container" | "custom-media" => {
-                        mask_functions(
-                            css,
-                            prelude,
-                            "1px",
-                            &|name| name.starts_with("--") || name.eq_ignore_ascii_case("theme"),
-                            masks,
-                        );
+                        let build_time = |name: &str| {
+                            name.starts_with("--") || name.eq_ignore_ascii_case("theme")
+                        };
+                        // A function that stands for a whole condition, as in
+                        // `@media theme(inline)`, cannot become a length.
+                        let first = masks.len();
+                        mask_functions(css, prelude, "1px", &build_time, masks);
+                        for (range, mask) in &mut masks[first..] {
+                            if is_top_level(&css[prelude.clone()], range.start - prelude.start) {
+                                *mask = "(x)";
+                            }
+                        }
                     }
                     "import" => mask_functions(
                         css,

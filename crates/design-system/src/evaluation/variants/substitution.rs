@@ -233,6 +233,21 @@ fn apply_nested_selector(body: &str, selector: &str) -> Option<VariantApplicatio
     let Some(fragments) = fragments else {
         return apply_enclosing_selector(body, selector);
     };
+    // Another `&`, as in `&:checked + &`, also stands for the element at the slot.
+    let element = selector_repeats_subject(selector)
+        .then(|| slot_compound(&mut Parser::new(body)))
+        .flatten()
+        .map(|(element, _)| match &body[element] {
+            "" => "*",
+            element => element,
+        });
+    let fragments = match element {
+        Some(element) => fragments
+            .iter()
+            .map(|fragment| instantiate_selector(fragment, element))
+            .collect(),
+        None => fragments,
+    };
     // `&:hover, &` matches the element itself, and `:is()` cannot take an empty branch.
     let fragment = match fragments.as_slice() {
         [fragment] => fragment.clone(),

@@ -10,7 +10,8 @@ import { pluginOptions } from "./css.ts";
  *
  * @param plugin - Handler, `{ handler, config }`, or factory from `plugin.withOptions()`.
  * @param options - Declarations of the statement's options block, empty without a block.
- * @returns The factory's result for converted `options`, or the plugin in object form.
+ * @returns The factory's result for converted `options`, or for no argument when `options` is
+ * empty, or the plugin in object form.
  * @throws If a handler that is not a factory receives options, or an option value is invalid.
  */
 export function configurePlugin(
@@ -22,8 +23,10 @@ export function configurePlugin(
     "__isOptionsFunction" in plugin &&
     plugin.__isOptionsFunction
   ) {
-    return (plugin as unknown as (options: Record<string, unknown>) => PluginWithConfig)(
-      pluginOptions(options),
+    // Without options, Tailwind calls the factory without an argument, so that its default
+    // parameter applies.
+    return (plugin as unknown as (options?: Record<string, unknown>) => PluginWithConfig)(
+      options.length ? pluginOptions(options) : undefined,
     );
   }
   if (options.length) {

@@ -371,7 +371,7 @@ export class TailwindRuntime {
    * @returns The CSS of all statements in order.
    */
   #all(): string {
-    return Array.from({ length: this.#owners }, (_, owner) => this.css(owner)).join("\n");
+    return Array.from({ length: this.#owners + 1 }, (_, owner) => this.css(owner)).join("\n");
   }
 
   /**

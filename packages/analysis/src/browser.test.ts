@@ -89,7 +89,7 @@ test("diagnostics, queries and builds share CSS across source edits and reload o
 test("CSS colors recover cold buffers while sorting requires original CSS after recovery", async () => {
   const uri = "file:///workspace/theme.css";
   const definitions =
-    "@stillwind-theme-namespace --color-* [color]; @theme {--color-brand:red;} @utility a {display:block;} @utility b {padding:1px;} @utility bg-* {background-color:--value(--color-*);}";
+    "@stillwind-theme-namespace --color-* [color]; @theme {--color-brand:red;} @utility a {display:block;} @utility b {padding:1px;} @utility bg-* {background-color:--value(--color-*, [color]);}";
   const source = `${definitions} /* 日本語 🦀 */ .a { @apply bg-brand`;
   const workspace = new BrowserAnalysisWorkspace({
     config: "config",

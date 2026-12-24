@@ -32,7 +32,8 @@ use crate::{ThemeIndex, ThemeValue};
 /// namespace domain without a suffix reads the bare token of the namespace, such as
 /// `--radius` for `--radius` or `--radius-*`. A CSS grammar domain accepts either a
 /// parenthesized variable (whose optional hint must fit) or an arbitrary value (whose
-/// value and hint must fit). When `theme` checks [`ArbitraryValueCheck::WellFormed`]
+/// value and hint must fit). With [`EvaluationContext::strict_types`], a variable needs a
+/// hint for every type except `[*]`, and a namespace accepts only its tokens. When `theme` checks [`ArbitraryValueCheck::WellFormed`]
 /// values, every well-formed arbitrary value without a hint fits a CSS grammar domain.
 /// A named token of a later namespace takes precedence over a multiple of a scale, as in
 /// Tailwind: with `--container-4`, `max-w-4` uses the token instead of `--spacing`.
@@ -77,6 +78,9 @@ pub(in crate::evaluation) fn resolve_value_domains(
         }
         if let Some((namespace, suffix)) = theme_domain_pattern(domain, theme) {
             return match capture {
+                // In Tailwind, a namespace contributes only its tokens. Its own utilities,
+                // which the package definitions stand for, also accept arbitrary values.
+                Some(capture) if theme.strict_types() && capture.starts_with(['[', '(']) => None,
                 Some(capture) => namespace.resolve(capture, suffix, theme),
                 None => suffix
                     .is_empty()
@@ -94,9 +98,14 @@ pub(in crate::evaluation) fn resolve_value_domains(
                 }
             });
         }
-        let expected = ValueDomain::from_hint(domain.strip_prefix('[')?.strip_suffix(']')?.trim())?;
+        let hint = domain.strip_prefix('[')?.strip_suffix(']')?.trim();
+        let expected = ValueDomain::from_hint(hint)?;
+        // The type of a variable is unknown, so only `[*]` accepts it without a hint.
+        let needs_hint = theme.strict_types() && hint != "*";
         if let Some(variable) = parse_css_variable(capture?) {
-            let hint_is_compatible = variable.hint.is_none_or(|hint| expected.accepts_hint(hint));
+            let hint_is_compatible = variable
+                .hint
+                .map_or(!needs_hint, |hint| expected.accepts_hint(hint));
             return hint_is_compatible.then(|| {
                 theme.record_variable_token(variable.name);
                 format_args!("var({})", variable.name).to_lean_str()
@@ -108,7 +117,11 @@ pub(in crate::evaluation) fn resolve_value_domains(
         let value = theme
             .lower_value(&decode_arbitrary_value(value), theme.reference_context())
             .ok()??;
-        let hint_is_compatible = hint.is_empty() || expected.accepts_hint(hint);
+        let hint_is_compatible = if hint.is_empty() {
+            !(needs_hint && value.starts_with("var("))
+        } else {
+            expected.accepts_hint(hint)
+        };
         let accepted = accepts_runtime_value(expected, &value)
             || (hint.is_empty()
                 && theme.arbitrary_check() == ArbitraryValueCheck::WellFormed

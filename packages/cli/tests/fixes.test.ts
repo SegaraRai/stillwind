@@ -195,7 +195,7 @@ test("lint fixes remove redundant variants and add variable type hints", async (
     );
     await writeFile(
       path.join(root, "root.css"),
-      "@custom-variant hover (&:hover); @custom-variant sm (@media (width >= 40rem)); @custom-variant md (@media (width >= 48rem)); @utility flex { display: flex; } @utility tone-* { color: --value([color]); } @utility tone-* { font-size: --value([length]); } @stillwind-slot utilities;",
+      "@custom-variant hover (&:hover); @custom-variant sm (@media (width >= 40rem)); @custom-variant md (@media (width >= 48rem)); @utility flex { display: flex; } @stillwind-utility tone-* { color: --value([color]); } @stillwind-utility tone-* { font-size: --value([length]); } @stillwind-slot utilities;",
     );
     await writeFile(
       file,

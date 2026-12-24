@@ -59,6 +59,11 @@ class name.
 | `[integer]`    | An arbitrary value of the type | `tab-width-[3]`   |
 | `--default(4)` | A candidate without a value    | `tab-width`       |
 
+As in Tailwind CSS, a `@utility` rejects every other value. For `tab-width-*` with
+`[integer]`, `tab-width-[1px]` is an invalid utility. The type of a variable is not
+known, so write it: `tab-width-(integer:--size)`. `[*]` accepts every value and every
+variable.
+
 <CompiledExample>
 
 ```css

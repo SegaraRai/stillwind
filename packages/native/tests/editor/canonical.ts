@@ -251,7 +251,7 @@ export function registerCanonicalEditorContract(specifier: string): void {
       `@stillwind-theme-namespace --spacing-* [length] scale;
 @theme { --spacing:.25rem; --color-brand:red; --text-body:1rem; --leading-tight:1.25rem; --breakpoint-narrow:40rem; }
 @utility p-* { padding:--value(--spacing-*, --spacing(), [length]); }
-@utility bg-* { background-color:--value(--color-*, [color]); }
+@stillwind-utility bg-* { background-color:--value(--color-*, [color]); }
 @utility text-* { font-size:--value(--text-*, [length]); line-height:--modifier(--leading-*, [length]); }
 @variant hover { &:hover { @slot; } }
 @stillwind-variant group-* (value: [variant]) { &:is(:where(.group):--value() *) { @slot; } }

@@ -102,12 +102,14 @@ directives that loading skips, and `ignored-definition-condition` reports defini
 whose condition loading ignores. These rules check only stylesheets.
 
 An arbitrary value without a type hint is emitted as written when the grammar of
-every matching utility definition rejects it, as in Tailwind: `w-[1/2]` emits
+every matching utility definition of the package rejects it, as in Tailwind: `w-[1/2]` emits
 `width: 1/2`, and `text-[12px_foo]` emits `color: 12px foo`. The hazard rule
 `incompatible-property-value` reports these values and defaults to `deny`. Its severity
 does not change the output. A value with a type hint that the utility rejects, such as
 `p-[color:red]`, and a value that is not well formed, such as `p-[calc(1rem+)]`, are
-invalid utilities and are omitted.
+invalid utilities and are omitted. A `@utility` definition of a stylesheet accepts only the
+types that it lists, as [Functional utility
+values](css-emission.md#functional-utility-values) describes.
 
 `incompatible-property-value` also reports these emitted values:
 

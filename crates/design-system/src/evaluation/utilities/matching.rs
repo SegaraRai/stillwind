@@ -617,11 +617,13 @@ fn resolve_functional_layers(
             None => layers.extend(resolve_group(theme.registry().matching_utilities(lookup))?),
         }
     }
-    // An exact definition hides the `(functional)` definitions of the same candidate.
-    let functional = if theme.has_exact_utility(key) || !package {
-        Vec::new()
-    } else {
+    // An exact definition of the package hides the `(functional)` definitions of the same
+    // candidate. Other exact definitions, such as a plugin's `foo-bar` beside its `foo-*`,
+    // are static utilities, which Tailwind emits together with the functional one.
+    let functional = if package {
         theme.functional_utilities(key)
+    } else {
+        Vec::new()
     };
     let mut fallbacks = Vec::new();
     for definition in functional {

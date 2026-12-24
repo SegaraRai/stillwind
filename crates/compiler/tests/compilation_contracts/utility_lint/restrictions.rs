@@ -365,7 +365,7 @@ fn literal_inline_variables_are_checked_only_with_unambiguous_local_consumers() 
         ..LintOverrides::default()
     });
     let (source, result) = compile_with_options(
-        "const x=style('paint-(--fg) pad-(--gap)', {'--fg':'#abc','--gap':'13px'});",
+        "const x=style('paint-(color:--fg) pad-(length:--gap)', {'--fg':'#abc','--gap':'13px'});",
         VALUE_CSS,
         &options,
     );
@@ -381,11 +381,11 @@ fn literal_inline_variables_are_checked_only_with_unambiguous_local_consumers() 
         assert_eq!(source.slice(finding.labels[0].span).unwrap(), text);
     }
     for input in [
-        "'paint-(--fg)',{'--fg':color}",
-        "'paint-(--fg)', active && {'--fg':'#abc'}",
-        "'paint-(--fg)',{'--fg':'#abc'},{'--fg':color}",
+        "'paint-(color:--fg)',{'--fg':color}",
+        "'paint-(color:--fg)', active && {'--fg':'#abc'}",
+        "'paint-(color:--fg)',{'--fg':'#abc'},{'--fg':color}",
         "{'--unused':'#abc'}",
-        "'paint-(--a)',{'--a':'var(--b)','--b':'var(--a)'}",
+        "'paint-(color:--a)',{'--a':'var(--b)','--b':'var(--a)'}",
     ] {
         let findings = kinds(&format!("const x=style({input});"), VALUE_CSS, &options);
         assert!(
@@ -395,7 +395,7 @@ fn literal_inline_variables_are_checked_only_with_unambiguous_local_consumers() 
     }
     assert!(
         kinds(
-            "const x=style('paint-(--a)',{'--a':'var(--b)','--b':'#abc'});",
+            "const x=style('paint-(color:--a)',{'--a':'var(--b)','--b':'#abc'});",
             VALUE_CSS,
             &options
         )

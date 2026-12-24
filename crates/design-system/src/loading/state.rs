@@ -28,8 +28,8 @@ use stillwind_source::{
     SourceRegistryError, SourceUri, Span,
 };
 
-use super::expansion::ExpandedSource;
-use super::imports::{Import, scan};
+use super::expansion::{ExpandedSource, ExternalStatement};
+use super::imports::{ExternalImport, Import, scan};
 use super::protocol::{
     CssDependencyKind, CssFileInput, CssFileRequest, CssSource, CssSourceEdge, CssSourceGraph,
     DesignSystemLoadStep,
@@ -116,6 +116,9 @@ struct Node {
     /// Byte ranges of the `@config` statements and the skipped import statements in
     /// source order, which expansion removes. They never overlap an import's range.
     removed: Vec<Range<usize>>,
+    /// Imports that stay in the output, in source order. Expansion moves them out of the
+    /// source text.
+    external: Vec<ExternalImport>,
     /// Name of a statement in the source that an `@import` inside a style rule cannot
     /// inline, as in [`Scan::top_level_only`](super::imports::Scan::top_level_only).
     top_level_only: Option<LeanStr>,
@@ -364,6 +367,7 @@ impl DesignSystemLoader {
 
     /// Expands the complete graph and parses it into the final snapshot. Imports that
     /// close a cycle are skipped and recorded first.
+    #[allow(clippy::too_many_lines)] // One sequence of steps from the graph to the snapshot.
     fn complete(&mut self) -> Result<DesignSystemLoadStep, DesignSystemLoadError> {
         let (order, cycles) = self.source_order()?;
         for &(source, import) in &cycles {
@@ -397,7 +401,15 @@ impl DesignSystemLoader {
         skipped_imports.extend_from_slice(&self.unresolved);
         let nested = self.skip_nested_definitions(&order, &skipped_imports)?;
         skipped_imports.extend(nested);
-        let output = self.expand(&order, &skipped_imports)?;
+        let (output, dropped) = self.expand(&order, &skipped_imports)?;
+        self.skipped
+            .extend(dropped.into_iter().map(|import| SkippedCss {
+                span: import.span,
+                reason: SkipReason::UnresolvedImport {
+                    specifier: import.url,
+                },
+            }));
+        let output = output.with_external_imports()?;
         let root = self
             .graph
             .sources
@@ -686,6 +698,7 @@ impl DesignSystemLoader {
             imports,
             requests,
             removed,
+            external: scan.external,
             top_level_only,
         });
         self.known.insert(name.clone(), index);
@@ -750,12 +763,15 @@ impl DesignSystemLoader {
     /// `order` is the postorder from [`Self::source_order`], so a source is expanded
     /// only after its imports and can reuse their cached expansion. The imports in
     /// `skipped`, as (source index, import index), are left out with their statements.
-    /// Returns only the root's expansion.
+    /// Returns only the root's expansion, and the external imports of files that an import
+    /// inside a style rule inlines. Such an import cannot apply to one rule, so the
+    /// expansion leaves it out.
     fn expand(
         &self,
         order: &[usize],
         skipped: &[ImportSlot],
-    ) -> Result<ExpandedSource, DesignSystemLoadError> {
+    ) -> Result<(ExpandedSource, Vec<ExternalStatement>), DesignSystemLoadError> {
+        let mut dropped = Vec::new();
         let mut cache: BTreeMap<usize, ExpandedSource> = BTreeMap::new();
         for &index in order {
             let source = &self
@@ -772,9 +788,27 @@ impl DesignSystemLoader {
             let mut output = ExpandedSource::default();
             let mut cursor = 0;
             let mut removed = node.removed.iter().peekable();
+            let mut external = node.external.iter().peekable();
             // Copies the source up to `end`, leaving out the `@config` statements before it.
+            // Imports for the browser are left out and recorded with their position.
             let mut copy = |output: &mut ExpandedSource, cursor: usize, end: usize| {
                 let mut start = cursor;
+                while let Some(import) = external.next_if(|import| import.range.end <= end) {
+                    while let Some(range) = removed.next_if(|range| range.end <= import.range.start)
+                    {
+                        output.append_source(source, name, start..range.start)?;
+                        start = range.end;
+                    }
+                    output.append_source(source, name, start..import.range.start)?;
+                    start = import.range.end;
+                    output.external.push(ExternalStatement {
+                        offset: output.text.len(),
+                        statement: import.statement.clone(),
+                        layer: import.layer.clone(),
+                        span: source_span(source.id(), &import.range)?,
+                        url: import.url.clone(),
+                    });
+                }
                 while let Some(range) = removed.next_if(|range| range.end <= end) {
                     output.append_source(source, name, start..range.start)?;
                     start = range.end;
@@ -793,14 +827,31 @@ impl DesignSystemLoader {
                 let imported = cache
                     .get(&target)
                     .ok_or(DesignSystemLoadError::InvalidGraph)?;
+                let external = output.external.len();
                 output.append_import(imported, &import.wrappers, import.plugin.is_some())?;
+                if import.in_rule {
+                    dropped.extend(output.external.drain(external..));
+                }
                 cursor = import.end;
             }
             copy(&mut output, cursor, source.text().len())?;
             cache.insert(index, output);
         }
-        cache.remove(&0).ok_or(DesignSystemLoadError::InvalidGraph)
+        let root = cache
+            .remove(&0)
+            .ok_or(DesignSystemLoadError::InvalidGraph)?;
+        Ok((root, dropped))
     }
+}
+
+/// Returns the span of `range` in the source `file`.
+fn source_span(file: FileId, range: &Range<usize>) -> Result<Span, SourceError> {
+    let position = |offset| u32::try_from(offset).map_err(|_| SourceError::TooLarge(offset));
+    Ok(Span::new(
+        file,
+        position(range.start)?,
+        position(range.end)?,
+    ))
 }
 
 /// Number of validated source texts that the process keeps before it clears the set.
@@ -874,6 +925,7 @@ mod tests {
                 requests,
                 targets,
                 removed: Vec::new(),
+                external: Vec::new(),
                 top_level_only: None,
             });
             loader.graph.sources.push(CssSource {
@@ -896,7 +948,7 @@ mod tests {
         let output = loader
             .expand(&loader.source_order().unwrap().0, &[])
             .unwrap();
-        assert_eq!(output.text, ".x{color:red;}");
+        assert_eq!(output.0.text, ".x{color:red;}");
     }
 
     #[test]

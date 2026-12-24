@@ -577,6 +577,13 @@ The bare type `ratio` accepts two integers such as `4/3`, which a candidate writ
 value and a modifier. The hint types include `vector`, `generic-name`, `absolute-size`,
 and `relative-size`. `[*]` accepts every value and every type hint.
 
+As in Tailwind, a `@utility` definition of a stylesheet accepts only what it lists. With
+`@utility count-* { order: --value([integer]); }`, `count-[1px]` does not match, and
+`count-(--x)` needs a hint, as in `count-(integer:--x)`. A namespace such as
+`--value(--color-*)` accepts only its tokens, and `[color]` adds arbitrary values. The
+`@stillwind-utility` definitions of the package also accept untyped variables and the
+arbitrary values of a namespace's types.
+
 A token name can contain an escaped character. `--spacing-1\.5` and `--spacing-1_5` are
 the token of `p-1.5`, and `--spacing-1\/2` is the token of `p-1/2`. The package utilities
 try such a token before the fraction `1/2`.
@@ -892,6 +899,14 @@ prefixes theme variables. Blocked candidates still generate CSS. The
 
 Editor catalogs list finite candidates without running their callbacks. Selecting a
 completion resolves its CSS without adding that candidate to the application's used CSS.
+An `@import` of a URL that starts with `https://`, `http://`, `//`, or `data:` is not
+loaded. It stays in the output for the browser, before every rule, because browsers ignore
+an `@import` after other rules. When the stylesheet names cascade layers before the import,
+a `@layer` statement before the import keeps their order. An import in a file that has its
+own conditions, such as `@import "./fonts.css" layer(base) screen`, moves into a `data:`
+stylesheet that receives these conditions. Such an import inside a block, or in a file that
+a style rule imports, cannot apply there, so loading skips it.
+
 CSS distributions load through `@import`. Their `--spacing(<value>)` becomes
 `calc(<spacing scale> * <value>)` with the theme's spacing scale, and
 `--alpha(<color> / <alpha>)` becomes a `color-mix()` as in Tailwind. The scale function
@@ -899,7 +914,8 @@ comes from the registry statement `@stillwind-theme-namespace --spacing-* [lengt
 which makes `--spacing` the scale of the `spacing` namespace. Any stylesheet can declare
 another namespace with a scale in the same way. Tailwind multiplies every plain number in
 `--alpha()` by 100, so `--alpha(red / 50)` is 5000%, which `color-mix()` rejects; write
-`50%` or `0.5`.
+`50%` or `0.5`. In `--theme()`, a number above 1 is a percentage, so
+`--theme(--color-red-500 / 50)` mixes 50%.
 
 `scale(px: 1px)` also declares fixed captures. Both `--value(--spacing())` and
 `--value(--spacing-*)` try named tokens before fixed captures and numeric multiples.

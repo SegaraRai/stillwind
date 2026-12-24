@@ -58,6 +58,27 @@ test("registrations become ordinary utilities and functional definitions of thei
   expect(tailwind.resolve(["probe-4"])).toBe(false);
 });
 
+test("factories without statement options receive their default parameter", () => {
+  const tailwind = runtime(
+    plugin.withOptions<{ gap: string }>((options = { gap: "3px" }) => (api) => {
+      api.addUtilities({ ".row": { gap: options.gap } });
+    }),
+  );
+  expect(tailwind.css(0)).toBe("@utility row{gap:3px;}");
+});
+
+test("callbacks of the project configuration resolve candidates", () => {
+  const tailwind = new TailwindRuntime([], [], legacyKeys, {
+    plugins: [
+      plugin((api) =>
+        api.matchUtilities({ probe: (value) => ({ width: value }) }, { values: { 4: "4px" } }),
+      ),
+    ],
+  });
+  expect(tailwind.resolve(["probe-4"])).toBe(true);
+  expect(tailwind.settingsCss()).toContain("@utility probe-4 (functional){width:4px;}");
+});
+
 test("dynamic registrations pass the selectors of their named values as marker sources", () => {
   const tailwind = runtime(
     plugin((api) => {

@@ -115,7 +115,7 @@ fn arbitrary_properties_with_invalid_names_emit_nothing_and_report_invalid_utili
 /// spellings.
 #[test]
 fn invalid_property_values_are_emitted_independently_of_reporting() {
-    let css = "@utility pad-* { padding: --value([length-percentage]); } @utility tone-* { color: --value([color]); } @utility tone-* { font-size: --value([length]); }";
+    let css = "@stillwind-utility pad-* { padding: --value([length-percentage]); } @stillwind-utility tone-* { color: --value([color]); } @stillwind-utility tone-* { font-size: --value([length]); }";
     let code = "export const x = style('pad-[1/2] pad-[2px] [width:1/2] tone-[12px_foo]');";
     let expected = compile(code, css).1;
     for severity in [LintSeverity::Deny, LintSeverity::Warn, LintSeverity::Off] {
@@ -128,7 +128,7 @@ fn invalid_property_values_are_emitted_independently_of_reporting() {
         };
         let (source, result) = CompilationFixture::new(css, &options).compile(code);
         assert!(result.diagnostics.is_empty(), "{result:#?}");
-        for declaration in ["padding: 1/2;", "width:1/2;", "color: 12px foo;"] {
+        for declaration in ["padding:1/2;", "width:1/2;", "color:12px foo;"] {
             assert!(result.css.contains(declaration), "{}", result.css);
         }
         assert_eq!(result.css, expected.css);

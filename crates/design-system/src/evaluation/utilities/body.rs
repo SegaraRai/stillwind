@@ -345,6 +345,9 @@ fn resolve_valid_utility_body(
     let selector = prepared.selector.clone();
     let parent_body = prepared.parent_body.as_deref();
     let required_properties = prepared.required_properties.clone();
+    // In a stylesheet's `@utility`, Tailwind accepts only the listed types. A definition in a
+    // plugin's CSS has no counterpart in Tailwind.
+    let strict_types = utility.position.is_none() && !utility.plugin;
     let resolve = |body: &str, color_compatibility| {
         resolve_css_declarations(
             body,
@@ -357,9 +360,10 @@ fn resolve_valid_utility_body(
             arbitrary_check,
             utility.implementation,
             modifier.is_some() && prepared.requires_fraction,
+            strict_types,
         )
     };
-    if utility.role.typed && arbitrary_check == ArbitraryValueCheck::WellFormed {
+    if (utility.role.typed || strict_types) && arbitrary_check == ArbitraryValueCheck::WellFormed {
         return None;
     }
     // As in Tailwind, a wildcard definition of a stylesheet must read the value, because it
