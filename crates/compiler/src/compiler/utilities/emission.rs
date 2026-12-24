@@ -22,7 +22,7 @@ use stillwind_diagnostics::CompileDiagnostic;
 
 use super::super::CssContribution;
 use super::super::stylesheet::{applied_banners, expand_authored_directives};
-use super::declaration_order::{combine_declarations_for_theme, order_utilities};
+use super::declaration_order::{combine_declarations, order_utilities};
 use super::render::render_utility_rule;
 use super::resolve::CompiledUtility;
 use crate::identifiers::IdentifierContext;
@@ -225,14 +225,14 @@ fn emit_utility_css<const FLAGS: u8>(
     let mut plain = Vec::new();
     for utility in base {
         if utility.nested.iter().any(|nested| nested.inside) {
-            emit_base_utility_group::<FLAGS>(output, class_selector, &plain, theme);
+            emit_base_utility_group::<FLAGS>(output, class_selector, &plain);
             plain.clear();
-            emit_base_utility_group::<FLAGS>(output, class_selector, &[utility], theme);
+            emit_base_utility_group::<FLAGS>(output, class_selector, &[utility]);
         } else {
             plain.push(utility);
         }
     }
-    emit_base_utility_group::<FLAGS>(output, class_selector, &plain, theme);
+    emit_base_utility_group::<FLAGS>(output, class_selector, &plain);
     let mut variant_utilities = utilities
         .iter()
         .copied()
@@ -252,7 +252,7 @@ fn emit_utility_css<const FLAGS: u8>(
     });
     for (_, utility) in variant_utilities {
         let declaration = assemble_nested_declarations::<FLAGS>(
-            &combine_declarations_for_theme(&[utility], theme),
+            &combine_declarations(&[utility]),
             &utility
                 .nested
                 .iter()
@@ -297,9 +297,8 @@ fn emit_base_utility_group<const FLAGS: u8>(
     output: &mut LeanString,
     class_selector: &str,
     utilities: &[&CompiledUtility],
-    theme: &ThemeIndex,
 ) {
-    let base = combine_declarations_for_theme(utilities, theme);
+    let base = combine_declarations(utilities);
     let nested = utilities
         .iter()
         .flat_map(|utility| &utility.nested)

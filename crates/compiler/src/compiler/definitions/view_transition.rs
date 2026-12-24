@@ -15,7 +15,7 @@ use super::super::emission::collect_declarations;
 use super::super::lexer::lex_utilities;
 use super::super::symbols::named_declaration;
 use super::super::utilities::{
-    check, combine_declarations_for_theme, invalid_property_value_finding, resolve_first_targets,
+    check, combine_declarations, invalid_property_value_finding, resolve_first_targets,
     unresolved_utility_finding,
 };
 use super::super::variants::{condition_paths, wrap_conditions};
@@ -146,7 +146,7 @@ pub(crate) fn emit_view_transition_utilities(
                 .required_properties
                 .extend(resolved.required_properties.clone());
             contribution.banners.extend(resolved.banners.clone());
-            let declaration = combine_declarations_for_theme(&[&resolved], theme);
+            let declaration = combine_declarations(&[&resolved]);
             for path in paths {
                 let rule = format_args!("{selector}{{ {declaration}}}").to_lean_string();
                 conditional.push_str(&wrap_conditions(&rule, &path));
@@ -162,10 +162,7 @@ pub(crate) fn emit_view_transition_utilities(
         }
         output.push_str(selector);
         output.push_str("{ ");
-        output.push_str(&combine_declarations_for_theme(
-            &plain.iter().collect::<Vec<_>>(),
-            theme,
-        ));
+        output.push_str(&combine_declarations(&plain.iter().collect::<Vec<_>>()));
         output.push('}');
     }
     output.push_str(&conditional);

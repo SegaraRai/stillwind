@@ -1,8 +1,8 @@
-//! Registry metadata for declaration composition, value typing and dependencies.
+//! Registry metadata for value typing, token dependencies, and legacy names.
 //!
-//! `compose-space` specifies declaration composition and `zero-length` supplies
-//! the length type required by arithmetic consumers. Neither requests formatting.
-//! Whitespace, color spelling and arithmetic optimization belong to the host.
+//! The declaration format `zero-length` supplies the length type required by arithmetic
+//! consumers. It does not request formatting. Whitespace, color spelling and arithmetic
+//! optimization belong to the host.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -194,11 +194,11 @@ mod tests {
     #[test]
     fn merges_declaration_metadata() {
         let formats = parse_declaration_formats(
-            "@stillwind-format transform zero-length; @stillwind-format transform compose-space;",
+            "@stillwind-format margin zero-length; @stillwind-format margin other;",
         );
         assert_eq!(
-            formats.get("transform").map(LeanStr::as_str),
-            Some("zero-length compose-space")
+            formats.get("margin").map(LeanStr::as_str),
+            Some("zero-length other")
         );
         assert_eq!(
             parse_omit_token_prefixes("@stillwind-omit-token-prefix --shadow- --tw-shadow:;"),

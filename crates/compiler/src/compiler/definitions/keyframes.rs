@@ -16,7 +16,7 @@ use super::super::lexer::lex_utilities;
 use super::super::style_variants::StyleVariantPlan;
 use super::super::symbols::named_declaration;
 use super::super::utilities::{
-    check, combine_declarations_for_theme, invalid_property_value_finding, resolve_first_targets,
+    check, combine_declarations, invalid_property_value_finding, resolve_first_targets,
     unresolved_utility_finding,
 };
 use super::super::variants::{OptionCondition, application_condition_paths, wrap_conditions};
@@ -273,7 +273,7 @@ pub(crate) fn resolve_frame(
         .iter()
         .flat_map(|utility| utility.banners.clone())
         .collect();
-    let declaration = combine_declarations_for_theme(&utilities.iter().collect::<Vec<_>>(), theme);
+    let declaration = combine_declarations(&utilities.iter().collect::<Vec<_>>());
     (declaration, properties, banners)
 }
 

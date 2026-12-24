@@ -481,8 +481,8 @@ mod tests {
             },
         );
         assert_context(
-            "@stillwind-format --* compose-|space;",
-            "compose-space",
+            "@stillwind-format --* zero-|length;",
+            "zero-length",
             Kind::DirectiveArgument {
                 directive: "stillwind-format",
                 first: false,

@@ -228,7 +228,7 @@ fn hidden_names_keep_hover_and_semantic_argument_catalogs() {
         [] as [LeanStr; 0]
     );
 
-    let source = css_source(FileId(1), "@stillwind-property --example { syntax:'<number>'; inherits:false; initial-value:0; } @stillwind-format --* compose-space;").unwrap();
+    let source = css_source(FileId(1), "@stillwind-property --example { syntax:'<number>'; inherits:false; initial-value:0; } @stillwind-format --* zero-length;").unwrap();
     let query = DesignSystemQuery::new(
         DesignSystemSnapshot::from_source(
             &source,
@@ -243,7 +243,7 @@ fn hidden_names_keep_hover_and_semantic_argument_catalogs() {
             "@utility example { @stillwind-require-properties --ex",
             "--example",
         ),
-        ("@stillwind-format --* compose-", "compose-space"),
+        ("@stillwind-format --* zero-", "zero-length"),
     ] {
         let items = query
             .complete_stylesheet(css, css.len(), StylesheetCompletionOptions::default())

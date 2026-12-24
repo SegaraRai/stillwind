@@ -487,8 +487,7 @@ fn custom_utilities_keep_sibling_selectors_and_expand_applications() {
 fn custom_utility_rules_keep_declarations_and_conditions_in_source_order() {
     let (_, result) = compile(
         "const x = style('ordered');",
-        r"@stillwind-format transform compose-space;
-@utility ordered {
+        r"@utility ordered {
   transform:translateX(1px);
   color:red;
   & { color:blue; transform:none; }
