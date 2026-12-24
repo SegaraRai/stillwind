@@ -5,10 +5,9 @@
 //! token without checking its value, so `bg-brand` emits `var(--color-brand)` even when
 //! the token holds a length. [`theme_value_mismatch`] finds such values for lint.
 
-use cssparser::Token;
 use lean_string::{LeanStr, ToLeanStr};
 
-use stillwind_css::{ValueType, find_css_functions, split_top_level};
+use stillwind_css::find_css_functions;
 
 use crate::ThemeIndex;
 
@@ -49,16 +48,7 @@ pub fn theme_value_mismatch(
     {
         return None;
     }
-    let accepts = |value_type: &ValueType| {
-        if *value_type == ValueType::Shadow {
-            split_top_level(value, |token| matches!(token, Token::Comma))
-                .into_iter()
-                .all(|item| value_type.accepts(item.trim()))
-        } else {
-            value_type.accepts(value)
-        }
-    };
-    (!types.iter().any(accepts)).then(|| ThemeValueMismatch {
+    (!types.iter().any(|value_type| value_type.accepts(value))).then(|| ThemeValueMismatch {
         namespace: namespace.name.clone(),
         expected: types
             .iter()

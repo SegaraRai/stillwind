@@ -31,6 +31,7 @@ use super::syntax::{
     contains_custom_property_reference, content_value, gradient_arguments, gradient_position,
     property_value, transform_function_arguments,
 };
+use crate::lists::split_top_level;
 
 /// Generic font families that Tailwind recognizes as `generic-name`.
 const GENERIC_FAMILIES: &[&str] = &[
@@ -130,7 +131,7 @@ pub enum ValueType {
     Position,
     /// `bg-size`: `<bg-size>`.
     BackgroundSize,
-    /// `shadow`: one box shadow; list splitting is a separate operation.
+    /// `shadow`: one or more box shadows, separated by commas.
     Shadow,
     /// `content`: the primitive `content` productions; bare identifiers are rejected.
     Content,
@@ -501,7 +502,9 @@ impl ValueType {
             Self::Url => Url::parse_string(value).is_ok(),
             Self::Position => Position::parse_string(value).is_ok(),
             Self::BackgroundSize => BackgroundSize::parse_string(value).is_ok(),
-            Self::Shadow => BoxShadow::parse_string(value).is_ok(),
+            Self::Shadow => split_top_level(value, |token| matches!(token, Token::Comma))
+                .into_iter()
+                .all(|shadow| BoxShadow::parse_string(shadow.trim()).is_ok()),
             // Lightning CSS has no typed `content` property parser yet. Keep this
             // narrow exception here rather than treating the whole property as
             // unchecked: it accepts the primitive content productions used by Tailwind
@@ -606,6 +609,11 @@ mod tests {
             (ValueType::Position, "right 1rem bottom 2px", "red"),
             (ValueType::BackgroundSize, "cover", "red"),
             (ValueType::Shadow, "0 1px 2px #000", "1rem"),
+            (
+                ValueType::Shadow,
+                "0 1px rgb(1, 2, 3), inset 0 2px blue",
+                "0 1px red,",
+            ),
             (ValueType::Content, "'stillwind'", "stillwind"),
             (
                 ValueType::LinearGradientArguments,
