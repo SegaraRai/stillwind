@@ -299,12 +299,14 @@ impl PreparedUtilityBody {
         let Some((body, nested)) = split_nested_conditions(direct) else {
             return Ok(None);
         };
-        let bodies =
-            || std::iter::once(body.as_str()).chain(nested.iter().map(|rule| rule.body.as_str()));
+        let bodies = || {
+            std::iter::once(body.as_str())
+                .chain(nested.iter().map(|rule| rule.body.as_str()))
+                .chain(parent_body)
+        };
         let reads_modifier = bodies().any(|body| body.contains("--modifier"));
         let reads_fraction = bodies().any(reads_fraction);
-        let reads_value = bodies().any(|body| body.contains("--value"))
-            || parent_body.is_some_and(|body| body.contains("--value"));
+        let reads_value = bodies().any(|body| body.contains("--value"));
         Ok(Some(Self {
             body: (body).into(),
             selector: selector.map(Into::into),
@@ -330,7 +332,9 @@ impl PreparedUtilityBody {
 /// the candidate, and `arbitrary_check` controls value acceptance. The definition's
 /// implementation descriptor classifies fixed declarations in every retained target.
 /// Returns `None` when a required branch or modifier does not match, or no target
-/// remains. The inputs are unchanged.
+/// remains. The branches of a package definition must match on their own. In another
+/// definition, declarations that do not match are left out, and the requirements apply to
+/// the whole body, as in Tailwind. The inputs are unchanged.
 #[allow(clippy::too_many_lines)] // One definition body resolves base, nested, and parent branches.
 fn resolve_valid_utility_body(
     utility: &CustomUtility,
@@ -348,6 +352,7 @@ fn resolve_valid_utility_body(
     // In a stylesheet's `@utility`, Tailwind accepts only the listed types. A definition in a
     // plugin's CSS has no counterpart in Tailwind.
     let strict_types = utility.position.is_none() && !utility.plugin;
+    let package = utility.position.is_some();
     let resolve = |body: &str, color_compatibility| {
         resolve_css_declarations(
             body,
@@ -355,7 +360,7 @@ fn resolve_valid_utility_body(
             name,
             modifier,
             theme,
-            utility.position.is_some(),
+            package,
             color_compatibility,
             arbitrary_check,
             utility.implementation,
@@ -368,7 +373,7 @@ fn resolve_valid_utility_body(
     }
     // As in Tailwind, a wildcard definition of a stylesheet must read the value, because it
     // would accept every value otherwise.
-    if utility.position.is_none() && utility.name.ends_with('*') && !prepared.reads_value {
+    if !package && utility.name.ends_with('*') && !prepared.reads_value {
         return None;
     }
     // A slash modifier is meaningful only when a branch explicitly consumes it. This
@@ -381,6 +386,8 @@ fn resolve_valid_utility_body(
         return None;
     }
     let declarations = resolve(body, true)?;
+    let mut requirements = declarations.requirements;
+    let mut matches = declarations.matches;
     let policy_declarations = declarations.policy_declarations;
     let mut out_of_range_alpha = declarations.diagnostic_data.out_of_range_alpha;
     let mut token_uses = declarations.diagnostic_data.token_uses;
@@ -406,6 +413,8 @@ fn resolve_valid_utility_body(
         body,
     } in nested
     {
+        // The rule expands to nothing when the theme has no token for its condition.
+        requirements.value |= body.contains("--value(");
         for (condition, body) in expand_theme_wildcard_nested(condition, body, theme) {
             let uses_modifier = body.contains("--modifier(")
                 || body.contains("--modifier-map(")
@@ -415,6 +424,8 @@ fn resolve_valid_utility_body(
             let Some(declarations) = resolve(&body, color_compatibility) else {
                 continue;
             };
+            requirements.merge(declarations.requirements);
+            matches.merge(declarations.matches);
             let declaration = declarations.base;
             if out_of_range_alpha.is_none() {
                 out_of_range_alpha =
@@ -463,11 +474,26 @@ fn resolve_valid_utility_body(
             }
         }
     }
-    if modifier.is_some() && consumes_modifier && !modifier_resolved {
+    let parent = match parent_body {
+        Some(body) => {
+            let parent = resolve(body, true)?;
+            requirements.merge(parent.requirements);
+            matches.merge(parent.matches);
+            modifier_resolved |= body.contains("--modifier(")
+                || body.contains("--modifier-map(")
+                || reads_fraction(body);
+            Some(parent)
+        }
+        None => None,
+    };
+    if package {
+        if modifier.is_some() && !modifier_resolved {
+            return None;
+        }
+    } else if !requirements.met_by(matches, modifier.is_none()) {
         return None;
     }
-    if let Some(parent_body) = parent_body {
-        let parent = resolve(parent_body, true)?;
+    if let Some(parent) = parent {
         for usage in &mut token_uses {
             usage.base = false;
         }
@@ -484,7 +510,7 @@ fn resolve_valid_utility_body(
             .or(out_of_range_alpha);
         token_uses.extend(parent.diagnostic_data.token_uses);
         let parent_declaration = parent.base;
-        let parent_nested = parent
+        let parent_nested: Vec<_> = parent
             .compat_modern
             .into_iter()
             .map(|modern| NestedUtilityRule {
@@ -497,15 +523,20 @@ fn resolve_valid_utility_body(
                 inside: true,
             })
             .collect();
-        let additional = (!declaration.is_empty() || !resolved_nested.is_empty()).then(|| {
-            vec![ResolvedUtilityTarget {
+        let has_target = !declaration.is_empty() || !resolved_nested.is_empty();
+        if package && !has_target {
+            return None;
+        }
+        let additional: Vec<_> = has_target
+            .then(|| ResolvedUtilityTarget {
                 policy_declarations,
                 declaration: (declaration).into(),
                 selector,
                 nested: resolved_nested,
                 order: None,
-            }]
-        })?;
+            })
+            .into_iter()
+            .collect();
         (!parent_declaration.is_empty() || !additional.is_empty()).then_some(UtilityResolution {
             policy_declarations: parent.policy_declarations,
             diagnostic_data: UtilityResolutionDiagnosticData {

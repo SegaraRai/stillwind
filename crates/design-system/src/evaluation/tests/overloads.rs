@@ -267,6 +267,67 @@ fn resolves_user_utilities_with_the_same_value_domains_as_built_ins() {
     assert!(resolve_utility("alpha-brand/50", &theme).is_none());
 }
 
+/// As in Tailwind, one matching `--value()` and one matching `--modifier()` anywhere in the
+/// body are sufficient, and other declarations that do not match are left out.
+#[test]
+fn stylesheet_utilities_check_the_whole_body_for_a_matching_value() {
+    let theme = project(
+        "@utility inner-* { width: --value(integer); &:hover { line-height: --modifier(integer); } }
+@utility outer-* { line-height: --modifier(integer); &:hover { width: --value(integer); } }
+@utility typed-* { width: --value(integer); &::before { content: --value([*]); } }
+@utility print-* { color: red; @media print { width: --value(integer); } }
+@utility grid-only-* { @supports (display: grid) { width: --value(integer); } color: --value([color]); }",
+    );
+    let css =
+        |candidate: &str| {
+            let resolved = resolve_utility(candidate, &theme)?;
+            let targets = std::iter::once((
+                resolved.selector.clone(),
+                resolved.declaration.clone(),
+                resolved.nested.clone(),
+            ))
+            .chain(resolved.additional.iter().map(|target| {
+                (
+                    target.selector.clone(),
+                    target.declaration.clone(),
+                    target.nested.clone(),
+                )
+            }));
+            Some(
+                targets
+                    .flat_map(|(selector, declaration, nested)| {
+                        let selector =
+                            selector.map_or_else(String::new, |selector| selector.to_string());
+                        std::iter::once(format!("{selector}{{{declaration}}}"))
+                            .chain(nested.into_iter().map(|rule| {
+                                format!("({}){{{}}}", rule.condition, rule.declaration)
+                            }))
+                            .collect::<Vec<_>>()
+                    })
+                    .filter(|rule| !rule.ends_with("{}"))
+                    .collect::<String>()
+                    .replace(' ', ""),
+            )
+        };
+    for (candidate, expected) in [
+        ("inner-3", Some("{width:3;}")),
+        ("inner-3/4", Some("{width:3;}&:hover{line-height:4;}")),
+        ("inner-3/x", None),
+        ("inner-x", None),
+        ("inner-x/4", None),
+        ("outer-3", Some("&:hover{width:3;}")),
+        ("outer-3/4", Some("{line-height:4;}&:hover{width:3;}")),
+        ("typed-3", Some("{width:3;}")),
+        ("typed-[a]", Some("&::before{content:a;}")),
+        ("print-3", Some("{color:red;}(print){width:3;}")),
+        ("print-x", None),
+        ("grid-only-3", Some("(display:grid){width:3;}")),
+        ("grid-only-[red]", Some("{color:red;}")),
+    ] {
+        assert_eq!(css(candidate).as_deref(), expected, "{candidate}");
+    }
+}
+
 /// The definitions of a stylesheet accept only the listed types, as in Tailwind.
 #[test]
 fn stylesheet_utilities_reject_values_that_match_no_listed_type() {

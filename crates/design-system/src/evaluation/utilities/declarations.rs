@@ -45,8 +45,10 @@ pub(in crate::evaluation) struct ResolvedCssDeclarations {
     /// Modern-color variants of the base declarations that differ from the legacy text,
     /// to be emitted inside the capability query.
     pub(in crate::evaluation) compat_modern: Vec<ResolvedCssBranch>,
+    /// Requirements of the authored declarations, including descendant blocks.
+    pub(in crate::evaluation) requirements: DeclarationRequirements,
     /// Requirements satisfied by retained declarations, including descendant blocks.
-    matches: DeclarationMatches,
+    pub(in crate::evaluation) matches: DeclarationRequirements,
 }
 
 /// Modern CSS and declaration records for one color compatibility branch.
@@ -66,17 +68,47 @@ fn reads_modifier(declaration: &str) -> bool {
     declaration.contains("--modifier(") || declaration.contains("--modifier-map(")
 }
 
-/// Placeholder requirements matched by a declaration group and its nested blocks.
+/// The kinds of placeholders in the declarations of a group and its nested blocks. One
+/// value describes the authored declarations, and another one those that resolved.
 #[derive(Clone, Copy, Debug, Default)]
-struct DeclarationMatches {
-    /// At least one declaration with a recognized placeholder resolved.
+pub(in crate::evaluation) struct DeclarationRequirements {
+    /// At least one declaration has a recognized placeholder.
     placeholder: bool,
-    /// At least one declaration containing `--value()` resolved.
-    value: bool,
-    /// At least one declaration containing `--modifier()` resolved.
+    /// At least one declaration contains `--value()`.
+    pub(in crate::evaluation) value: bool,
+    /// At least one declaration contains `--modifier()` or `--modifier-map()`.
     modifier: bool,
-    /// Number of resolved declarations containing `--stillwind-builtin-shadow-color()`.
+    /// Number of declarations containing `--stillwind-builtin-shadow-color()`.
     required: usize,
+}
+
+impl DeclarationRequirements {
+    /// Adds the declarations of another group.
+    pub(in crate::evaluation) fn merge(&mut self, other: Self) {
+        self.placeholder |= other.placeholder;
+        self.value |= other.value;
+        self.modifier |= other.modifier;
+        self.required += other.required;
+    }
+
+    /// Whether the resolved declarations `matches` satisfy these requirements.
+    ///
+    /// Static declarations in a functional body are supporting declarations, not an
+    /// independent branch. For example, the generic `translate-*` body must not emit
+    /// `translate: …` when none of its typed values match.
+    ///
+    /// With `optional_modifier`, the declarations that read the modifier can all be left
+    /// out. A body without a `--value()`, such as the name without a value of a
+    /// `--default()` definition, then needs no resolved placeholder.
+    pub(in crate::evaluation) fn met_by(self, matches: Self, optional_modifier: bool) -> bool {
+        (!self.placeholder || matches.placeholder || (optional_modifier && !self.value))
+            // A modifier-only sibling (such as `text-*/leading`) cannot make an unresolved
+            // value branch valid. This is what prevents a color token from being
+            // misinterpreted as a spacing value merely because both spellings use a slash.
+            && (!self.value || matches.value)
+            && (!self.modifier || matches.modifier || optional_modifier)
+            && matches.required == self.required
+    }
 }
 
 /// Direct source selections and alpha checks retained for one declaration group.
@@ -97,15 +129,8 @@ pub(in crate::evaluation) struct DeclarationDiagnosticData {
 pub(in crate::evaluation) struct PreparedDeclarations {
     /// Direct declarations and nested blocks in authored order.
     declarations: Vec<PreparedDeclaration>,
-    /// This group or a descendant contains a recognized placeholder.
-    uses_placeholder: bool,
-    /// This group or a descendant contains `--value()`.
-    uses_value: bool,
-    /// This group or a descendant contains `--modifier()`.
-    requires_modifier: bool,
-    /// Number of declarations containing `--stillwind-builtin-shadow-color()` that
-    /// must resolve across this group and its descendants.
-    required_declarations: usize,
+    /// Placeholders of this group and its descendants.
+    requirements: DeclarationRequirements,
 }
 
 impl PreparedDeclarations {
@@ -178,7 +203,7 @@ impl PreparedDeclarations {
                 PreparedDeclaration::new(declaration, nested, theme)
             })
             .collect();
-        let uses_placeholder = declarations.iter().any(|declaration| {
+        let placeholder = declarations.iter().any(|declaration| {
             let declaration = &declaration.text;
             declaration.contains("--value(")
                 || declaration.contains("--value-map(")
@@ -189,13 +214,13 @@ impl PreparedDeclarations {
                 || declaration.contains("--compat-color(")
                 || declaration.contains("--stillwind-builtin-shadow-color(")
         });
-        let uses_value = declarations
+        let value = declarations
             .iter()
             .any(|declaration| declaration.text.contains("--value("));
-        let requires_modifier = declarations
+        let modifier = declarations
             .iter()
             .any(|declaration| reads_modifier(&declaration.text));
-        let required_declarations = declarations
+        let required = declarations
             .iter()
             .map(|declaration| {
                 declaration.nested.as_ref().map_or_else(
@@ -206,16 +231,18 @@ impl PreparedDeclarations {
                                 .contains("--stillwind-builtin-shadow-color("),
                         )
                     },
-                    |nested| nested.declarations.required_declarations,
+                    |nested| nested.declarations.requirements.required,
                 )
             })
             .sum();
         Self {
             declarations,
-            uses_placeholder,
-            uses_value,
-            requires_modifier,
-            required_declarations,
+            requirements: DeclarationRequirements {
+                placeholder,
+                value,
+                modifier,
+                required,
+            },
         }
     }
 }
@@ -302,9 +329,11 @@ struct PreparedNestedDeclarations {
 /// fixed declarations and their token uses. Declarations with executable placeholders
 /// retain ordinary classifications.
 ///
-/// Returns resolved CSS and diagnostic selections, or [`None`] when a required
-/// placeholder remains unresolved. An empty static body
-/// can return an empty result. The inputs are not modified.
+/// Returns resolved CSS and diagnostic selections. For a Stillwind definition, returns
+/// [`None`] when a required placeholder remains unresolved. For another definition, the
+/// caller must check [`DeclarationRequirements::met_by`] for all groups of the body
+/// together. An empty static body can return an empty result. The inputs are not
+/// modified.
 // One flag per evaluation policy of the caller.
 #[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
 pub(in crate::evaluation) fn resolve_css_declarations(
@@ -356,9 +385,11 @@ pub(in crate::evaluation) fn resolve_css_declarations(
 /// declaration classifications, diagnostic selections, and matched requirements from
 /// retained blocks. The inputs are unchanged.
 ///
-/// Returns `None` when this group fails a required placeholder gate. A nested group
-/// that fails its gates is omitted, and its requirements remain unsatisfied in its
-/// parent. An empty static group can return an empty result.
+/// Returns `None` when `stillwind` is set and this group does not meet its requirements.
+/// A nested group that does not meet them is omitted, and its requirements remain
+/// unsatisfied in its parent. Other definitions follow Tailwind, which leaves out single
+/// declarations and checks the requirements once for the whole body, so every group
+/// returns a result. An empty static group can return an empty result.
 #[allow(
     clippy::too_many_arguments,
     clippy::too_many_lines,
@@ -379,16 +410,12 @@ fn resolve_prepared_declarations(
 ) -> Option<ResolvedCssDeclarations> {
     let PreparedDeclarations {
         declarations,
-        uses_placeholder,
-        uses_value,
-        requires_modifier,
-        required_declarations,
+        requirements,
     } = prepared;
-    let mut resolved_placeholder = false;
-    let mut resolved_value = false;
-    let mut resolved_modifier = false;
-    let mut resolved_required_declarations = 0;
-    let mut output = ResolvedCssDeclarations::default();
+    let mut output = ResolvedCssDeclarations {
+        requirements: *requirements,
+        ..ResolvedCssDeclarations::default()
+    };
 
     for authored in declarations {
         if let Some(nested) = &authored.nested {
@@ -407,10 +434,7 @@ fn resolve_prepared_declarations(
             ) else {
                 continue;
             };
-            resolved_placeholder |= resolved.matches.placeholder;
-            resolved_value |= resolved.matches.value;
-            resolved_modifier |= resolved.matches.modifier;
-            resolved_required_declarations += resolved.matches.required;
+            output.matches.merge(resolved.matches);
             output
                 .policy_declarations
                 .extend(
@@ -495,7 +519,12 @@ fn resolve_prepared_declarations(
             } else {
                 (resolve_declaration_value(&declaration, theme, stillwind)).into()
             };
-            resolved_placeholder |= contains_placeholder;
+            output.matches.merge(DeclarationRequirements {
+                placeholder: contains_placeholder,
+                value: contains_value,
+                modifier: contains_modifier,
+                required: usize::from(contains_required),
+            });
             record_tokens(
                 &mut output.diagnostic_data,
                 theme.take_selections(),
@@ -503,9 +532,6 @@ fn resolve_prepared_declarations(
                 &declaration,
                 implementation && static_value.is_some(),
             );
-            resolved_value |= contains_value;
-            resolved_modifier |= contains_modifier;
-            resolved_required_declarations += usize::from(contains_required);
             let fallback = color_compatibility
                 .then(|| {
                     relative_color_fallback(&declaration, theme)
@@ -541,32 +567,7 @@ fn resolve_prepared_declarations(
         }
     }
 
-    output.matches = DeclarationMatches {
-        placeholder: resolved_placeholder,
-        value: resolved_value,
-        modifier: resolved_modifier,
-        required: resolved_required_declarations,
-    };
-
-    // Static declarations in a functional body are supporting declarations, not an
-    // independent branch. For example the generic `translate-*` body must not emit
-    // `translate: …` when none of its typed values match.
-    // A stylesheet's definition without a `--value()` that remains, such as the name without
-    // a value of a `--default()` definition, can leave out all declarations that read the
-    // modifier.
-    let optional_modifier = !stillwind && modifier.is_none();
-    (!*uses_placeholder || resolved_placeholder || (optional_modifier && !*uses_value))
-        .then_some(())
-        // A modifier-only sibling (such as `text-*/leading`) cannot make an unresolved
-        // value branch valid. This is what prevents a color token from being
-        // misinterpreted as a spacing value merely because both spellings use a slash.
-        .filter(|()| !*uses_value || resolved_value)
-        // In a stylesheet's definition, a candidate without a modifier leaves out the
-        // declarations that read it, as in Tailwind. The package definitions of a name
-        // divide their candidates by the presence of the modifier.
-        .filter(|()| !*requires_modifier || resolved_modifier || optional_modifier)
-        .filter(|()| resolved_required_declarations == *required_declarations)
-        .map(|()| output)
+    (!stillwind || requirements.met_by(output.matches, false)).then_some(output)
 }
 
 /// Parses the declaration list `css` into records with `base: true`.
@@ -667,7 +668,7 @@ mod tests {
                 "w-[red]",
                 None,
                 &theme,
-                false,
+                true,
                 true,
                 ArbitraryValueCheck::Grammar,
                 false,
@@ -682,7 +683,7 @@ mod tests {
             "x-[red]",
             None,
             &theme,
-            false,
+            true,
             true,
             ArbitraryValueCheck::Grammar,
             false,

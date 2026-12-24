@@ -552,11 +552,15 @@ A definition only adds to a utility. `@stillwind-undef-utility` removes definiti
 
 A declaration of a `@utility` body that reads `--modifier()` is left out when the
 candidate has no modifier, and the other declarations still apply. A modifier that no
-declaration accepts makes the candidate unknown. The package definitions of one name
-divide their candidates by the presence of the modifier instead. When a body reads the
-modifier only as part of a fraction or a `ratio`, a candidate with a modifier keeps only the
-declarations that use both numbers: with `@utility box-* { width: --value(integer);
-aspect-ratio: --value(ratio); }`, `box-4/3` sets only `aspect-ratio`.
+declaration accepts makes the candidate unknown. The whole body, including its nested
+rules, decides whether a candidate matches: when the body reads `--value()`, at least one
+of these declarations must accept the value, and the others are left out. The package
+definitions of one name divide their candidates by the presence of the modifier instead,
+and each nested rule must match on its own. When a body reads the modifier only as part
+of a fraction or a `ratio`, a candidate with a modifier keeps only the declarations that
+use both numbers: with
+`@utility box-* { width: --value(integer); aspect-ratio: --value(ratio); }`, `box-4/3`
+sets only `aspect-ratio`.
 
 A `@utility` with `*` that reads no value, such as `@utility box-* { color: red; }`,
 matches no candidate, because it would accept every value.
