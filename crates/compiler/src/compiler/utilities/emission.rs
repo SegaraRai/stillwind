@@ -16,8 +16,7 @@ use stillwind_css::{
     CssNode, CssNodeKind, declaration_ranges, important_declarations, parse_structure,
 };
 use stillwind_design_system::{
-    NestedUtilityAtRule, NestedUtilityRule, ThemeIndex, UtilityImportance,
-    compare_variant_sequences,
+    NestedUtilityAtRule, NestedUtilityRule, ThemeIndex, UtilityImportance, VariantSequenceOrder,
 };
 use stillwind_diagnostics::CompileDiagnostic;
 
@@ -243,14 +242,15 @@ fn emit_utility_css<const FLAGS: u8>(
                 || utility.selector.is_some()
                 || utility.container.is_some()
         })
+        .map(|utility| (VariantSequenceOrder::new(&utility.variants, theme), utility))
         .collect::<Vec<_>>();
-    variant_utilities.sort_by(|left, right| {
-        compare_variant_sequences(&left.variants, &right.variants, theme).then_with(|| {
+    variant_utilities.sort_by(|(left_variants, left), (right_variants, right)| {
+        left_variants.compare(right_variants).then_with(|| {
             left.order
                 .compare(&left.candidate, &right.order, &right.candidate)
         })
     });
-    for utility in variant_utilities {
+    for (_, utility) in variant_utilities {
         let declaration = assemble_nested_declarations::<FLAGS>(
             &combine_declarations_for_theme(&[utility], theme),
             &utility

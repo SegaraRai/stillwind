@@ -76,6 +76,16 @@ export default async function setup(project: TestProject) {
       properties: ["filter"],
     },
     {
+      name: "rotations and skews combine in one transform",
+      candidates: ["rotate-x-6", "rotate-z-12", "skew-x-3"],
+      properties: ["transform"],
+    },
+    {
+      name: "a larger breakpoint overrides a stacked smaller breakpoint",
+      candidates: ["min-[1px]:motion-safe:p-4", "min-[2px]:p-8"],
+      properties: ["padding"],
+    },
+    {
       name: "transform-cpu inherits unregistered input",
       candidates: ["transform-cpu"],
       properties: ["transform"],

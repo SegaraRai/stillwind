@@ -204,25 +204,28 @@ fn contains_scope(application: &VariantApplication) -> bool {
 /// Each selector of the list starts with `&`, wraps a relationship ending in `&` in
 /// `:is()`, or has `&` at another position, as [`apply_enclosing_selector`] describes.
 /// The leading `&` is removed; the wrapped subject becomes `*` so the fragment tests the
-/// element at the slot. An `&` before a combinator also becomes `*` in `:has()`, as in
-/// Tailwind: `has-[&>img]` gives `:has(*>img)`. The fragments of a list are joined in
-/// `:is()`, so that every branch tests the element at the slot. A selector with a
-/// pseudo-element, such as `&::before`, returns `None` for every body, as in Tailwind.
-/// The package relationship variants place the slot inside `:is()`, `:where()`, or
-/// `:has()`, and those functions cannot contain pseudo-elements.
+/// element at the slot. An `&` before a combinator also becomes `*` where the slot
+/// stands at the start of its selector, as in Tailwind: `has-[&>img]` gives
+/// `:has(*>img)`, and `in-[&>img]` gives `:where(*>img) &`. The fragments of a list are
+/// joined in `:is()`, so that every branch tests the element at the slot. A selector
+/// with a pseudo-element, such as `&::before`, returns `None` for every body, as in
+/// Tailwind. The package relationship variants place the slot inside `:is()`,
+/// `:where()`, or `:has()`, and those functions cannot contain pseudo-elements.
 fn apply_nested_selector(body: &str, selector: &str) -> Option<VariantApplication> {
     if !selector_is_element_condition(selector, false) {
         return None;
     }
-    let in_has = body.contains(":has(:--value())");
+    let slot_element = slot_compound(&mut Parser::new(body)).map(|(element, _)| &body[element]);
     let fragments = split_top_level(selector, |token| matches!(token, Token::Comma))
         .into_iter()
         .map(|selector| {
             let selector = selector.trim();
             match selector.strip_prefix('&') {
                 // `:has(>img)` would test a child of the outer element instead of a child
-                // of the element that `:has()` finds.
-                Some(fragment) if in_has && fragment.starts_with(['>', '+', '~', ' ']) => {
+                // of the element that `:has()` finds, and `:where(>img)` is not valid.
+                Some(fragment)
+                    if slot_element == Some("") && fragment.starts_with(['>', '+', '~', ' ']) =>
+                {
                     Some(format_args!("*{fragment}").to_lean_string())
                 }
                 Some(fragment) => Some(fragment.to_lean_string()),
@@ -235,12 +238,9 @@ fn apply_nested_selector(body: &str, selector: &str) -> Option<VariantApplicatio
     };
     // Another `&`, as in `&:checked + &`, also stands for the element at the slot.
     let element = selector_repeats_subject(selector)
-        .then(|| slot_compound(&mut Parser::new(body)))
+        .then_some(slot_element)
         .flatten()
-        .map(|(element, _)| match &body[element] {
-            "" => "*",
-            element => element,
-        });
+        .map(|element| if element.is_empty() { "*" } else { element });
     let fragments = match element {
         Some(element) => fragments
             .iter()
@@ -642,6 +642,24 @@ mod tests {
             None
         );
         assert_eq!(apply_nested_selector("&:--value() { @slot; }", "div"), None);
+    }
+
+    #[test]
+    fn child_selectors_at_the_start_of_a_selector_keep_an_element() {
+        for (body, expected) in [
+            ("&:has(:--value()) { @slot; }", "&:has(*>img)"),
+            (":where(:--value()) & { @slot; }", ":where(*>img) &"),
+            (
+                ":is(:where(.group):--value() &) { @slot; }",
+                ":is(:where(.group)>img &)",
+            ),
+        ] {
+            assert_eq!(
+                apply_nested_selector(body, "&>img"),
+                Some(VariantApplication::SelectorTemplate(expected.into())),
+                "{body}"
+            );
+        }
     }
 
     #[test]

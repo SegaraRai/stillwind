@@ -91,6 +91,42 @@ export const child = style("group-hover/menu:bg-red-500 peer-checked/field:block
 }
 
 #[test]
+fn relationship_variants_after_a_pseudo_element_keep_the_conditions_of_its_element() {
+    let component = SourceFile::new(
+        FileId(1),
+        None,
+        None,
+        r#"import { style } from "stillwind/react";
+export const item = style("data-open:after:group-hover:flex [&:is(.a,.b)]:before:group-hover:grid");"#,
+    )
+    .unwrap();
+    let theme = css_source(FileId(2), "@import \"stillwind\";").unwrap();
+
+    let result = Compiler::compile_source(
+        &OxcSourceAnalyzer,
+        &component,
+        &ModuleId::from("test.tsx"),
+        ScriptLanguage::Tsx,
+        ScriptModuleKind::Unambiguous,
+        &theme,
+        &CssSourceName::from("stillwind.css"),
+        &CompilerOptions::default(),
+    );
+
+    assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    assert!(
+        result.css.contains("[data-open])::after{display:flex;}"),
+        "{}",
+        result.css
+    );
+    assert!(
+        result.css.contains(":is(.a,.b))::before{display:grid;}"),
+        "{}",
+        result.css
+    );
+}
+
+#[test]
 fn classes_selected_by_definitions_are_markers_beside_their_utilities() {
     let component = SourceFile::new(
         FileId(1),

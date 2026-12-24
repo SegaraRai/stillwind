@@ -206,7 +206,8 @@ pub(in crate::evaluation) fn theme_value(
             && let Some(number) = bare_number(value, NUMBER_STEP) =>
         {
             if number == 0.0 {
-                return Some("0".to_lean_str());
+                // `calc()` needs a <length>, as in `calc(0px * -1)`.
+                return Some("0px".to_lean_str());
             }
             let scale = token_reference(token, theme);
             format_args!("calc({scale} * {value})").to_lean_str()

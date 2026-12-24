@@ -223,13 +223,15 @@ mod tests {
     use lean_string::ToLeanStr;
 
     use stillwind_design_system::{UtilityOrder, VariantContext, parse_declaration_formats};
-    use stillwind_test_support::PACKAGE_CSS;
 
     use super::super::resolve::CompiledUtilityDiagnosticData;
     use super::*;
 
     fn combine_declarations(utilities: &[&CompiledUtility]) -> LeanString {
-        combine_declarations_with_formats(utilities, &parse_declaration_formats(PACKAGE_CSS))
+        combine_declarations_with_formats(
+            utilities,
+            &parse_declaration_formats("@stillwind-format transform compose-space;"),
+        )
     }
 
     #[test]

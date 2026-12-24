@@ -2,7 +2,7 @@
 //! recognizing wrappers that test its element.
 
 use cssparser::{ParseError, Parser, Token};
-use lean_string::LeanString;
+use lean_string::{LeanString, ToLeanString};
 
 use super::element::selector_is_element_condition;
 use super::list::{selector_has_pseudo_element, selector_list_branches, split_pseudo_element};
@@ -165,9 +165,9 @@ pub fn subject_compound_parts(compound: &str) -> Option<Vec<&str>> {
 /// Whether a selector contains a nesting token referring to its current subject.
 /// Quoted, escaped, commented, and attribute-value ampersands are literal text.
 pub fn selector_uses_subject(selector: &str) -> bool {
-    let mut positions = Vec::new();
-    collect(&mut Parser::new(selector), &mut positions);
-    !positions.is_empty()
+    let mut subjects = Vec::new();
+    collect(&mut Parser::new(selector), &mut subjects, false);
+    !subjects.is_empty()
 }
 
 /// Whether one complex selector contains more than one nesting token.
@@ -268,12 +268,12 @@ pub fn implicit_nesting_positions(selector: &str) -> Vec<usize> {
                 uses_subject = true;
             }
             Token::Function(_) | Token::ParenthesisBlock => {
-                let mut positions = Vec::new();
+                let mut subjects = Vec::new();
                 let _: Result<(), ParseError<()>> = parser.parse_nested_block(|inner| {
-                    collect(inner, &mut positions);
+                    collect(inner, &mut subjects, false);
                     Ok(())
                 });
-                uses_subject |= !positions.is_empty();
+                uses_subject |= !subjects.is_empty();
             }
             Token::SquareBracketBlock | Token::CurlyBracketBlock => {
                 let _: Result<(), ParseError<()>> = parser.parse_nested_block(|inner| {
@@ -289,18 +289,60 @@ pub fn implicit_nesting_positions(selector: &str) -> Vec<usize> {
 
 /// Emits a selector template with CSS nesting tokens bound to `parent`.
 /// Strings, comments, escaped identifiers and attribute values remain literal.
+///
+/// A `parent` with combinators, such as `.dark .x`, stands in `:is()` where the template
+/// puts a selector before `&`, because `.group &` matches an element whose `.group`
+/// ancestor is inside or outside its `.dark` ancestor. A pseudo-element at the end of
+/// `parent` stays outside `:is()`. A `parent` with several branches is inserted as text.
 pub fn instantiate_selector(template: &str, parent: &str) -> LeanString {
-    let mut positions = Vec::new();
-    collect(&mut Parser::new(template), &mut positions);
+    let mut subjects = Vec::new();
+    collect(&mut Parser::new(template), &mut subjects, false);
+    let enclosed = subjects
+        .iter()
+        .any(|subject| !subject.leading)
+        .then(|| enclosed_parent(parent))
+        .flatten();
     let mut output = LeanString::new();
     let mut cursor = 0;
-    for position in positions {
-        output.push_str(&template[cursor..position]);
-        output.push_str(parent);
-        cursor = position + 1;
+    for subject in subjects {
+        output.push_str(&template[cursor..subject.position]);
+        output.push_str(match &enclosed {
+            Some(enclosed) if !subject.leading => enclosed,
+            _ => parent,
+        });
+        cursor = subject.position + 1;
     }
     output.push_str(&template[cursor..]);
     output
+}
+
+/// Returns `parent` with its combinators inside `:is()`, or `None` when it has none
+/// before its pseudo-element or has several branches.
+fn enclosed_parent(parent: &str) -> Option<LeanString> {
+    let parent = parent.trim();
+    if selector_list_branches(parent).len() > 1 {
+        return None;
+    }
+    match split_pseudo_element(parent) {
+        Some((element, pseudo_element)) => has_combinator(&element)
+            .then(|| format_args!(":is({element}){pseudo_element}").to_lean_string()),
+        None => (has_combinator(parent) && !selector_has_pseudo_element(parent))
+            .then(|| format_args!(":is({parent})").to_lean_string()),
+    }
+}
+
+/// Whether `selector`, which has no surrounding whitespace, has a combinator outside
+/// functional arguments.
+fn has_combinator(selector: &str) -> bool {
+    let mut parser = Parser::new(selector);
+    std::iter::from_fn(|| {
+        let token = parser.next_including_whitespace_and_comments().ok()?;
+        Some(matches!(
+            token,
+            Token::WhiteSpace(_) | Token::Delim('>' | '+' | '~')
+        ))
+    })
+    .any(|combinator| combinator)
 }
 
 /// Rewrites a selector template as a selector that a functional pseudo-class such as
@@ -311,11 +353,11 @@ pub fn instantiate_selector(template: &str, parent: &str) -> LeanString {
 /// compound, so `&:hover` becomes `:hover` and `& .item` becomes `* .item`. Strings,
 /// comments, escaped identifiers and attribute values remain literal.
 pub fn subject_as_universal(template: &str) -> LeanString {
-    let mut positions = Vec::new();
-    collect(&mut Parser::new(template), &mut positions);
+    let mut subjects = Vec::new();
+    collect(&mut Parser::new(template), &mut subjects, false);
     let mut output = LeanString::new();
     let mut cursor = 0;
-    for position in positions {
+    for NestingToken { position, .. } in subjects {
         output.push_str(&template[cursor..position]);
         if !matches!(
             template.as_bytes().get(position + 1),
@@ -329,19 +371,39 @@ pub fn subject_as_universal(template: &str) -> LeanString {
     output
 }
 
-fn collect(parser: &mut Parser<'_>, positions: &mut Vec<usize>) {
+/// One nesting selector `&` of a template.
+struct NestingToken {
+    /// Byte offset of `&` in the template.
+    position: usize,
+    /// Whether `&` starts its complex selector. A selector in `:has()` is relative to
+    /// the element that `:has()` tests, so `&` never starts it.
+    leading: bool,
+}
+
+/// Appends the nesting selectors that `parser` reads to `subjects`. `relative` states
+/// that the text is an argument of `:has()`.
+fn collect(parser: &mut Parser<'_>, subjects: &mut Vec<NestingToken>, relative: bool) {
+    let mut leading = !relative;
     loop {
         let start = parser.position().byte_index();
         let Ok(token) = parser.next_including_whitespace_and_comments() else {
             return;
         };
         match token {
-            Token::Delim('&') => {
-                positions.push(start);
+            Token::WhiteSpace(_) | Token::Comment(_) => continue,
+            Token::Comma => {
+                leading = !relative;
+                continue;
             }
+            Token::Delim('&') => subjects.push(NestingToken {
+                position: start,
+                leading,
+            }),
             Token::Function(_) | Token::ParenthesisBlock => {
+                let relative =
+                    matches!(token, Token::Function(name) if name.eq_ignore_ascii_case("has"));
                 let _: Result<(), ParseError<()>> = parser.parse_nested_block(|inner| {
-                    collect(inner, positions);
+                    collect(inner, subjects, relative);
                     Ok(())
                 });
             }
@@ -353,6 +415,7 @@ fn collect(parser: &mut Parser<'_>, positions: &mut Vec<usize>) {
             }
             _ => {}
         }
+        leading = false;
     }
 }
 
@@ -388,9 +451,17 @@ mod tests {
             (".x::before", ":is(.group:hover .x)::before"),
             (
                 ".x *::selection, .x::selection",
-                ":is(.group:hover .x *)::selection,:is(.group:hover .x)::selection",
+                ":is(.group:hover :is(.x *))::selection,:is(.group:hover .x)::selection",
             ),
-            (".x ::marker", ":is(.group:hover .x *)::marker"),
+            (".x ::marker", ":is(.group:hover :is(.x *))::marker"),
+            (
+                ".x[data-open]::before",
+                ":is(.group:hover .x[data-open])::before",
+            ),
+            (
+                ".x:is([data-y])::before",
+                ":is(.group:hover .x:is([data-y]))::before",
+            ),
             (".x:hover", ":is(.group:hover .x:hover)"),
         ] {
             assert_eq!(
@@ -419,6 +490,27 @@ mod tests {
             instantiate_selector("& + &", r#"[data-value="&"]"#),
             r#"[data-value="&"] + [data-value="&"]"#
         );
+    }
+
+    #[test]
+    fn parents_with_combinators_are_enclosed_after_another_selector() {
+        for (template, parent, expected) in [
+            (".group &", ".dark .x", ".group :is(.dark .x)"),
+            (":is(.peer ~ &)", ".x>svg", ":is(.peer ~ :is(.x>svg))"),
+            (".group &", ".x p::before", ".group :is(.x p)::before"),
+            (":root:has(&)", ".dark .x", ":root:has(:is(.dark .x))"),
+            // The parent already starts the complex selector.
+            ("&:hover, & > *", ".dark .x", ".dark .x:hover, .dark .x > *"),
+            (":not(.a, &)", ".dark .x", ":not(.a, .dark .x)"),
+            // A compound parent has no combinator of its own.
+            (".group &", ".x:is(.a .b)", ".group .x:is(.a .b)"),
+        ] {
+            assert_eq!(
+                instantiate_selector(template, parent),
+                expected,
+                "{template} {parent}"
+            );
+        }
     }
 
     #[test]

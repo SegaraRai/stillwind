@@ -116,6 +116,17 @@ pub(super) fn variant_tie_text(variant: &Variant) -> LeanStr {
     }
 }
 
+/// Whether `variant` captures an arbitrary value, such as `[display:grid]` in
+/// `supports-[display:grid]`.
+pub(super) fn has_arbitrary_value(variant: &Variant, theme: &ThemeIndex) -> bool {
+    let VariantKind::Named(value) = &variant.kind else {
+        return false;
+    };
+    stillwind_variant_for_order(variant, theme)
+        .and_then(|definition| definition.capture(value))
+        .is_some_and(|capture| capture.starts_with('['))
+}
+
 /// The definition position of a variant that names a `@stillwind-variant` exactly and
 /// joins a group with it, such as a screen of a Tailwind configuration. `None` for other
 /// variants.
@@ -133,14 +144,17 @@ pub(super) fn group_member_position(variant: &Variant, theme: &ThemeIndex) -> Op
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use stillwind_syntax::parse_candidate;
 
-    use super::super::{VariantSequenceOrder, compare_variant_sequences};
+    use super::super::compare_variant_sequences;
     use super::*;
+    use crate::StillwindDefinitions;
     use crate::theme::ThemeBuilder;
 
     /// Arbitrary variants of one position order by their selector after `&` insertion,
-    /// as in Tailwind 4.3.3, in both comparisons.
+    /// as in Tailwind 4.3.3.
     #[test]
     fn arbitrary_variants_order_by_the_selector_after_nesting_insertion() {
         let theme = ThemeBuilder::default().finish();
@@ -159,18 +173,33 @@ mod tests {
             compare_variant_sequences(&variants(left), &variants(right), &theme)
         });
         assert_eq!(sorted, expected);
-        sorted.reverse();
-        sorted.sort_by(|left, right| {
-            VariantSequenceOrder::new(&variants(left), &theme)
-                .compare(&VariantSequenceOrder::new(&variants(right), &theme))
-        });
-        assert_eq!(sorted, expected);
         assert_eq!(variant_tie_text(&variants("[.dark_&]:flex")[0]), ".dark &");
         assert_eq!(
             variant_tie_text(&variants("[:root]:flex")[0]),
             "&:is(:root)"
         );
         assert_eq!(variant_tie_text(&variants("hover:flex")[0]), "hover");
+    }
+
+    /// As in Tailwind, where `[` does not take part in the comparison of the names.
+    #[test]
+    fn arbitrary_values_follow_named_values_of_one_variant() {
+        let theme = ThemeBuilder {
+            registry: Arc::new(StillwindDefinitions::from_css(
+                "@stillwind-variant data-* (value: [data]) { &:--value() { @slot; } }",
+            )),
+            ..Default::default()
+        }
+        .finish();
+        let variants = |raw: &str| parse_candidate(raw).unwrap().variants;
+        assert_eq!(
+            compare_variant_sequences(
+                &variants("data-open:flex"),
+                &variants("data-[state=open]:flex"),
+                &theme
+            ),
+            Ordering::Less
+        );
     }
 
     #[test]

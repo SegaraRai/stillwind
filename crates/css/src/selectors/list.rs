@@ -117,6 +117,16 @@ fn pseudo_element_start(selector: &str) -> Option<usize> {
                 return Some(start);
             }
             Token::Function(_) if colons == 2 => return Some(start),
+            // The position after a block is only correct when the block is consumed.
+            Token::Function(_)
+            | Token::ParenthesisBlock
+            | Token::SquareBracketBlock
+            | Token::CurlyBracketBlock => {
+                let _: Result<(), ParseError<()>> = parser.parse_nested_block(|inner| {
+                    while inner.next_including_whitespace_and_comments().is_ok() {}
+                    Ok(())
+                });
+            }
             _ => {}
         }
         colons = 0;

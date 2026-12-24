@@ -90,13 +90,18 @@ fn fold_calls(value: &str, zero_unit: Option<&str>, divide_exactly: bool) -> Lea
 }
 
 /// Applies a declaration's length-zero format after parsing the value as CSS numeric
-/// syntax. Non-zero and non-numeric values are returned unchanged.
+/// syntax. A zero without a unit or with `unit`, such as `calc(0px * -1)`, becomes one
+/// zero with `unit`. Non-zero and non-numeric values are returned unchanged.
 #[must_use]
 pub fn format_numeric_zero(value: &str, unit: &str) -> LeanString {
-    if matches!(
-        MathParser::new(value.trim()).parse(),
-        Some(MathExpression::Value(MathValue::Number(0.0)))
-    ) {
+    let zero = match MathParser::new(value.trim()).parse() {
+        Some(MathExpression::Value(MathValue::Number(number))) => number == 0.0,
+        Some(MathExpression::Value(MathValue::Dimension(number, dimension))) => {
+            number == 0.0 && dimension.eq_ignore_ascii_case(unit)
+        }
+        _ => false,
+    };
+    if zero {
         format_args!("0{unit}").to_lean_string()
     } else {
         value.to_lean_string()
@@ -175,6 +180,8 @@ mod boundary_tests {
         assert_eq!(fold_calc_expressions("calc(2 - 2)", Some("px")), "0px");
         assert_eq!(fold_calc_expressions("0", Some("px")), "0");
         assert_eq!(format_numeric_zero("calc(2 - 2)", "px"), "0px");
+        assert_eq!(format_numeric_zero("calc(0px * -1)", "px"), "0px");
+        assert_eq!(format_numeric_zero("0deg", "px"), "0deg");
         assert_eq!(format_numeric_zero("red", "px"), "red");
         assert_eq!(format_numeric_zero("2", "px"), "2");
     }

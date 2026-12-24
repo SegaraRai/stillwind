@@ -530,6 +530,56 @@ has-[&>img]:flex group-has-[&>img]:flex peer-has-[&>img]:flex
 }
 ```
 
+## `variants.relationships-of-complex-selectors`
+
+### Input CSS
+
+```css
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+```
+
+### Candidates
+
+```text
+[.dark_&]:group-hover:flex in-[.dark]:group-hover:flex [&>svg]:peer-checked:flex [.dark_&]:[.compact_&]:flex in-[&>img]:flex group-hover/[my-n]:flex peer-checked/[my-n]:flex
+```
+
+### Expected CSS
+
+```css
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer utilities {
+  @media (hover: hover) {
+    :is(:where(.group\/my-n):hover .group-hover\/\[my-n\]\:flex) {
+      display: flex;
+    }
+  }
+  :is(:where(.peer\/my-n):checked ~ .peer-checked\/\[my-n\]\:flex) {
+    display: flex;
+  }
+  @media (hover: hover) {
+    :is(:where(.group):hover :is(:where(:is(.dark)) .in-\[\.dark\]\:group-hover\:flex)) {
+      display: flex;
+    }
+  }
+  :where(* > img) .in-\[\&\>img\]\:flex {
+    display: flex;
+  }
+  :is(:where(.peer):checked ~ :is(.\[\&\>svg\]\:peer-checked\:flex > svg)) {
+    display: flex;
+  }
+  @media (hover: hover) {
+    :is(:where(.group):hover :is(.dark .\[\.dark_\&\]\:group-hover\:flex)) {
+      display: flex;
+    }
+  }
+  .compact :is(.dark .\[\.dark_\&\]\:\[\.compact_\&\]\:flex) {
+    display: flex;
+  }
+}
+```
+
 ## `variants.pseudo-element-before-state`
 
 ### Input CSS

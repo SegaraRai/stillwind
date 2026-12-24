@@ -26,6 +26,7 @@ use stillwind_css::{
     ValueType, extract_directives, extract_named_blocks, find_css_functions, split_top_level,
     strip_css_comments, whitespace_separated_ranges,
 };
+use stillwind_syntax::decode_arbitrary_value;
 
 use crate::conditionals::RuntimeCondition;
 
@@ -286,9 +287,15 @@ impl StillwindVariantModifierType {
     }
 
     /// Parses the logical class identifier and serializes it for insertion into a CSS
-    /// selector, including any escapes required by CSS syntax.
+    /// selector, including any escapes required by CSS syntax. An arbitrary modifier
+    /// names the same class as its content, so `[menu]` equals `menu`, as in Tailwind.
     #[must_use]
     pub fn serialize(self, value: &str) -> Option<LeanString> {
+        let arbitrary = value
+            .strip_prefix('[')
+            .and_then(|value| value.strip_suffix(']'))
+            .map(decode_arbitrary_value);
+        let value = arbitrary.as_deref().unwrap_or(value);
         match self {
             Self::ClassIdentifier => Ident::parse_string(value)
                 .ok()?
@@ -610,7 +617,9 @@ mod tests {
             kind.serialize(r"menu\:open").as_deref(),
             Some(r"menu\:open")
         );
+        assert_eq!(kind.serialize("[my-n]").as_deref(), Some("my-n"));
         assert_eq!(kind.serialize("not an identifier"), None);
+        assert_eq!(kind.serialize("[not_an_identifier]"), None);
     }
 
     #[test]

@@ -280,6 +280,109 @@ md:block peer-focus:block hover:block data-[state=open]:block first:block dark:b
 }
 ```
 
+## `variant-order.stacked-breakpoints`
+
+### Input CSS
+
+```css
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+```
+
+### Candidates
+
+```text
+lg:block md:motion-safe:block sm:max-lg:block md:block sm:hover:block sm:block max-md:hover:block max-lg:block @lg:block @md:hover:block min-[50rem]:block min-[45rem]:focus:block supports-[display:grid]:block supports-grid:block data-[state=open]:block data-open:block
+```
+
+### Expected CSS
+
+```css
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer utilities {
+  .data-open\:block[data-open] {
+    display: block;
+  }
+  .data-\[state\=open\]\:block[data-state="open"] {
+    display: block;
+  }
+  @supports (grid: var(--tw)) {
+    .supports-grid\:block {
+      display: block;
+    }
+  }
+  @supports (display:grid) {
+    .supports-\[display\:grid\]\:block {
+      display: block;
+    }
+  }
+  @media (width < 64rem) {
+    .max-lg\:block {
+      display: block;
+    }
+  }
+  @media (width < 48rem) {
+    @media (hover: hover) {
+      .max-md\:hover\:block:hover {
+        display: block;
+      }
+    }
+  }
+  @media (width >= 40rem) {
+    .sm\:block {
+      display: block;
+    }
+    @media (hover: hover) {
+      .sm\:hover\:block:hover {
+        display: block;
+      }
+    }
+    @media (width < 64rem) {
+      .sm\:max-lg\:block {
+        display: block;
+      }
+    }
+  }
+  @media (width >= 45rem) {
+    .min-\[45rem\]\:focus\:block:focus {
+      display: block;
+    }
+  }
+  @media (width >= 48rem) {
+    .md\:block {
+      display: block;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .md\:motion-safe\:block {
+        display: block;
+      }
+    }
+  }
+  @media (width >= 50rem) {
+    .min-\[50rem\]\:block {
+      display: block;
+    }
+  }
+  @media (width >= 64rem) {
+    .lg\:block {
+      display: block;
+    }
+  }
+  @container (width >= 28rem) {
+    @media (hover: hover) {
+      .\@md\:hover\:block:hover {
+        display: block;
+      }
+    }
+  }
+  @container (width >= 32rem) {
+    .\@lg\:block {
+      display: block;
+    }
+  }
+}
+```
+
 ## `variant-order.arbitrary-selectors`
 
 ### Input CSS

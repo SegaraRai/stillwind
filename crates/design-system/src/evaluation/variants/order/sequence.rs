@@ -2,7 +2,6 @@
 //! comparisons.
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
 
 use lean_string::LeanStr;
 
@@ -10,54 +9,20 @@ use stillwind_syntax::Variant;
 
 use super::position::{compound_inner_variant, stillwind_variant_for_order, variant_order};
 use super::sort_value::{
-    compare_sort_values, group_member_position, variant_sort_value, variant_tie_text,
+    compare_sort_values, group_member_position, has_arbitrary_value, variant_sort_value,
+    variant_tie_text,
 };
 use crate::{StillwindVariantSortDirection, ThemeIndex};
 
-/// Compares variant stacks using first registration positions in the expanded CSS.
-/// This uses an order-bit comparison while leaving utility/property ordering
-/// independent.
-///
-/// Each stack contributes the distinct positions of its variants, and the positions are
-/// compared in descending order, so the highest registry position decides first. Ties
-/// are broken variant by variant within a shared position, which makes the comparison
-/// total for any two stacks.
+/// Compares variant stacks as [`VariantSequenceOrder::compare`] does. Callers that
+/// compare a stack repeatedly prepare its [`VariantSequenceOrder`] once instead.
 #[must_use]
 pub fn compare_variant_sequences(
     left: &[Variant],
     right: &[Variant],
     theme: &ThemeIndex,
 ) -> Ordering {
-    let mut left_orders = left
-        .iter()
-        .map(|variant| variant_order(variant, theme))
-        .collect::<Vec<_>>();
-    let mut right_orders = right
-        .iter()
-        .map(|variant| variant_order(variant, theme))
-        .collect::<Vec<_>>();
-    left_orders.sort_unstable_by(|left, right| right.cmp(left));
-    right_orders.sort_unstable_by(|left, right| right.cmp(left));
-    left_orders.dedup();
-    right_orders.dedup();
-    left_orders.cmp(&right_orders).then_with(|| {
-        for order in left_orders {
-            let left_variant = left
-                .iter()
-                .find(|variant| variant_order(variant, theme) == order);
-            let right_variant = right
-                .iter()
-                .find(|variant| variant_order(variant, theme) == order);
-            if let (Some(left_variant), Some(right_variant)) = (left_variant, right_variant) {
-                let comparison = VariantGroupOrder::new(left_variant, theme)
-                    .compare(&VariantGroupOrder::new(right_variant, theme));
-                if comparison != Ordering::Equal {
-                    return comparison;
-                }
-            }
-        }
-        Ordering::Equal
-    })
+    VariantSequenceOrder::new(left, theme).compare(&VariantSequenceOrder::new(right, theme))
 }
 
 /// Prepared registry positions and theme values for a variant stack in one snapshot.
@@ -65,41 +30,61 @@ pub fn compare_variant_sequences(
 /// both keys from the same theme revision.
 #[derive(Clone, Debug)]
 pub struct VariantSequenceOrder {
-    /// Groups appear in descending registry order; each retains its first source variant.
-    groups: Vec<(usize, VariantGroupOrder)>,
+    /// The distinct variants of the stack, last in variant order first.
+    variants: Vec<VariantPosition>,
 }
 
 impl VariantSequenceOrder {
     /// Resolves ordering metadata for `variants` against immutable `theme`.
-    /// Repeated positions use the first variant, matching [`compare_variant_sequences`].
+    /// The written order and repeated variants have no effect.
     #[must_use]
     pub fn new(variants: &[Variant], theme: &ThemeIndex) -> Self {
-        let mut groups = BTreeMap::new();
-        for variant in variants {
-            groups
-                .entry(variant_order(variant, theme))
-                .or_insert_with(|| VariantGroupOrder::new(variant, theme));
-        }
-        Self {
-            groups: groups.into_iter().rev().collect(),
-        }
+        let mut variants = variants
+            .iter()
+            .map(|variant| VariantPosition::new(variant, theme))
+            .collect::<Vec<_>>();
+        variants.sort_by(|left, right| right.compare(left));
+        variants.dedup_by(|left, right| left.compare(right) == Ordering::Equal);
+        Self { variants }
     }
 
     /// Compares this key with `other`, which must use the same theme revision.
+    ///
+    /// The variants that come last in the order decide first, and a stack precedes the
+    /// longer stacks that it is the start of. Two variants of one registry position,
+    /// such as `md` and `lg`, are compared before the next variants of the stacks, as in
+    /// Tailwind. `md:hover` therefore precedes `lg`.
     #[must_use]
     pub fn compare(&self, other: &Self) -> Ordering {
-        self.groups
+        self.variants
             .iter()
-            .map(|(position, _)| position)
-            .cmp(other.groups.iter().map(|(position, _)| position))
-            .then_with(|| {
-                self.groups
-                    .iter()
-                    .zip(&other.groups)
-                    .map(|((_, left), (_, right))| left.compare(right))
-                    .find(|order| *order != Ordering::Equal)
-                    .unwrap_or(Ordering::Equal)
-            })
+            .zip(&other.variants)
+            .map(|(left, right)| left.compare(right))
+            .find(|order| *order != Ordering::Equal)
+            .unwrap_or_else(|| self.variants.len().cmp(&other.variants.len()))
+    }
+}
+
+/// The place of one variant in the variant order.
+#[derive(Clone, Debug)]
+struct VariantPosition {
+    /// [`variant_order`] of the variant.
+    registry: usize,
+    group: VariantGroupOrder,
+}
+
+impl VariantPosition {
+    fn new(variant: &Variant, theme: &ThemeIndex) -> Self {
+        Self {
+            registry: variant_order(variant, theme),
+            group: VariantGroupOrder::new(variant, theme),
+        }
+    }
+
+    fn compare(&self, other: &Self) -> Ordering {
+        self.registry
+            .cmp(&other.registry)
+            .then_with(|| self.group.compare(&other.group))
     }
 }
 
@@ -107,8 +92,9 @@ impl VariantSequenceOrder {
 ///
 /// Compound variants compare by their inner sequence first, so `group-hover` and
 /// `group-focus` order by their inner variants. Variants with a sort value then precede
-/// the exact members of the group, which keep the order of their definitions. The text
-/// decides last, which keeps the comparison deterministic.
+/// the exact members of the group, which keep the order of their definitions. Arbitrary
+/// values follow named values, as in Tailwind. The text decides last, which keeps the
+/// comparison deterministic.
 #[derive(Clone, Debug)]
 struct VariantGroupOrder {
     /// [`variant_tie_text`] for groups without comparable sort values.
@@ -119,6 +105,8 @@ struct VariantGroupOrder {
     value: Option<LeanStr>,
     /// [`group_member_position`] of a variant without a sort value.
     member: Option<usize>,
+    /// Whether the variant takes an arbitrary value, as `supports-[display:grid]` does.
+    arbitrary: bool,
 }
 
 impl VariantGroupOrder {
@@ -129,6 +117,7 @@ impl VariantGroupOrder {
                 Some(_) => None,
                 None => group_member_position(variant, theme),
             },
+            arbitrary: has_arbitrary_value(variant, theme),
             tie: variant_tie_text(variant),
             inner: compound_inner_variant(variant, theme)
                 .map(|inner| Box::new(VariantSequenceOrder::new(&[inner], theme))),
@@ -151,9 +140,13 @@ impl VariantGroupOrder {
         {
             return compare_sort_values(left, right, direction).then_with(|| left.cmp(right));
         }
-        // `None` is less than every position.
-        self.member
-            .cmp(&other.member)
+        // `None` is less than every position. Variants with a sort value come before the
+        // others, which have no value to compare with.
+        self.value
+            .is_none()
+            .cmp(&other.value.is_none())
+            .then_with(|| self.member.cmp(&other.member))
+            .then_with(|| self.arbitrary.cmp(&other.arbitrary))
             .then_with(|| self.tie.cmp(&other.tie))
     }
 }
@@ -238,7 +231,7 @@ mod tests {
     }
 
     #[test]
-    fn prepared_keys_preserve_numeric_compound_and_repeated_group_comparisons() {
+    fn variants_of_one_position_compare_before_the_rest_of_the_stack() {
         let theme = ThemeBuilder {
             registry: Arc::new(StillwindDefinitions::from_css(
                 "@stillwind-theme-namespace --breakpoint-* [length];
@@ -263,30 +256,32 @@ mod tests {
             key("min-[1rem]:flex").compare(&key("min-[2px]:flex")),
             Ordering::Greater
         );
-        let values = [
+        // Each stack follows every stack before it, whatever order its variants have.
+        let expected = [
             "flex",
             "hover:flex",
-            "focus:hover:flex",
+            "focus:flex",
             "hover:focus:flex",
-            "hover:hover:flex",
-            "min-[10px]:flex",
             "min-[2px]:flex",
-            "min-[1rem]:flex",
-            "max-[2px]:flex",
+            "min-[2px]:focus:flex",
+            "min-[10px]:flex",
+            "hover:min-[10px]:flex",
+            "min-[2px]:min-[10px]:flex",
+            "hover:min-[2px]:min-[10px]:flex",
             "max-[10px]:flex",
+            "min-[10px]:max-[10px]:flex",
+            "max-[2px]:flex",
             "group-hover:flex",
+            "min-[10px]:group-hover:flex",
             "group-focus:flex",
-            "group-group-hover:flex",
+            "group-hover:group-focus:flex",
             "unknown:flex",
         ];
-        for left in values {
-            for right in values {
-                let a = parse_candidate(left).unwrap().variants;
-                let b = parse_candidate(right).unwrap().variants;
+        for (index, left) in expected.iter().enumerate() {
+            for (other, right) in expected.iter().enumerate() {
                 assert_eq!(
-                    VariantSequenceOrder::new(&a, &theme)
-                        .compare(&VariantSequenceOrder::new(&b, &theme)),
-                    compare_variant_sequences(&a, &b, &theme),
+                    key(left).compare(&key(right)),
+                    index.cmp(&other),
                     "{left} vs {right}"
                 );
             }
@@ -373,9 +368,6 @@ mod sequence_property_tests {
                     .collect::<Vec<_>>()
             };
             let (a, b, c) = (stack(&left), stack(&middle), stack(&right));
-            let prepared_a = VariantSequenceOrder::new(&a, &theme);
-            let prepared_b = VariantSequenceOrder::new(&b, &theme);
-            proptest::prop_assert_eq!(prepared_a.compare(&prepared_b), compare_variant_sequences(&a, &b, &theme));
             let ab = compare_variant_sequences(&a, &b, &theme);
             let ba = compare_variant_sequences(&b, &a, &theme);
             proptest::prop_assert_eq!(compare_variant_sequences(&a, &a, &theme), Ordering::Equal);
@@ -410,12 +402,6 @@ mod sequence_property_tests {
         sorted.reverse();
         sorted.sort_by(|left, right| {
             compare_variant_sequences(&variants(left), &variants(right), &theme)
-        });
-        assert_eq!(sorted, expected);
-        sorted.reverse();
-        sorted.sort_by(|left, right| {
-            VariantSequenceOrder::new(&variants(left), &theme)
-                .compare(&VariantSequenceOrder::new(&variants(right), &theme))
         });
         assert_eq!(sorted, expected);
     }

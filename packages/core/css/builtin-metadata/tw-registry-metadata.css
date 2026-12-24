@@ -1,7 +1,6 @@
 /* Serialization and dependency metadata shared by all built-in families. */
 
 @stillwind-theme-order spacing color;
-@stillwind-format transform compose-space;
 @stillwind-format translate zero-length;
 @stillwind-format --tw-translate-* zero-length;
 @stillwind-format --tw-border-spacing-* zero-length;
