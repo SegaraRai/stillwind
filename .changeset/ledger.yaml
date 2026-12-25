@@ -94,6 +94,14 @@
     - steady-steps-align
     - whole-values-arrive
     - wide-roads-connect
+"@stillwind/cli@0.19.0":
+  dir: packages/cli
+  intents:
+    - lint-finds-sources-first
+    - nested-values-match
+    - plugin-builds-reload-once
+    - shadow-lists-pass
+    - transforms-stay-apart
 "@stillwind/cli@0.2.0":
   dir: packages/cli
   intents:
@@ -234,6 +242,10 @@
   dir: packages/integration
   intents:
     - strong-geckos-return
+"@stillwind/integration@0.19.0":
+  dir: packages/integration
+  intents:
+    - plugin-builds-reload-once
 "@stillwind/integration@0.5.0":
   dir: packages/integration
   intents:
@@ -537,6 +549,14 @@ stillwind@0.18.0:
     - steady-steps-align
     - whole-values-arrive
     - wide-roads-connect
+stillwind@0.19.0:
+  dir: packages/core
+  intents:
+    - lint-finds-sources-first
+    - nested-values-match
+    - plugin-builds-reload-once
+    - shadow-lists-pass
+    - transforms-stay-apart
 stillwind@0.2.0:
   dir: packages/core
   intents:
