@@ -1,5 +1,35 @@
 # stillwind
 
+## 0.19.0
+
+### Minor Changes
+
+- Remove the `compose-space` value of `@stillwind-format`. The package stylesheet has not used it since 0.18.0. If your stylesheet contains `@stillwind-format transform compose-space;`, remove the line. Two utilities that each set `transform` then override each other, as in Tailwind CSS. To combine them, let each utility set its own custom property and read all of them in `transform`, or use the individual properties `translate`, `rotate`, and `scale`.
+
+### Patch Changes
+
+- `stillwind check` and `stillwind lint` run faster in workspaces whose source files import many files outside the configured `files`, such as the sources of other workspace packages. The commands now find these files before they query TypeScript, instead of updating the TypeScript program each time a query finds more of them. In a workspace with 7 such updates, resolving the imports took 1.4 seconds instead of 2.6 seconds.
+
+- A `@utility` with nested rules now matches the same class names as in Tailwind CSS 4.3.5. One matching `--value()` anywhere in the body is sufficient, and the other declarations that do not match are left out:
+
+  - With `@utility box-* { width: --value(integer); &:hover { line-height: --modifier(integer); } }`, `box-3` sets the width. Before, it was an unknown utility. `box-3/4` also works when the outer declaration reads the modifier and the nested rule reads the value.
+  - With `@utility box-* { color: red; @media print { width: --value(integer); } }`, `box-foo` no longer matches. Before, it set the color.
+
+- Builds, development servers, and `stillwind check` are faster in projects with many connected modules:
+
+  - A build defines the plugin utilities of all source files together, such as the icons of `@stillwind/plugin-iconify`. Before, it compiled all earlier modules again for each module that used a new icon. When a plugin rejects a utility, the build fails only if it compiles a module that uses the utility.
+  - Compilations of modules with the same dependencies share the search through these dependencies.
+  - Changes to the theme and new plugin utilities compile the affected modules in parallel.
+
+  In a SvelteKit application with about 470 source files, the production build took 20 seconds instead of 142 seconds.
+
+- The `incompatible-property-value` lint rule no longer reports arbitrary values with several shadows, such as `shadow-[0_1px_red,0_2px_blue]` and `inset-shadow-[0_1px_red,0_2px]/25`. The `shadow` type hint also accepts such a list, as in `shadow-[shadow:0_1px_red,0_2px_blue]`.
+
+- Updated dependencies:
+  - @stillwind/config@0.19.0
+  - @stillwind/native@0.19.0
+  - @stillwind/projection@0.19.0
+
 ## 0.18.0
 
 ### Minor Changes
