@@ -122,3 +122,54 @@ test("traversal caches last until a file changes", () => {
   project.invalidateFile(path.resolve("/project/unrelated.ts"), false);
   expect(project.traversalCache<number>("reach").size).toBe(0);
 });
+
+test("linking loads the sources that the host finds before it asks the checker once", async () => {
+  const root = path.resolve("/project");
+  const id = (name: string) => path.join(root, name);
+  const files = new Map([
+    [id("entry.ts"), 'import "#lib/first.ts";\nimport "#lib/built.js";\n'],
+    [id("lib/first.ts"), 'import "#lib/second.ts";\nimport "#lib/hidden.ts";\n'],
+    [id("lib/second.ts"), "export {};\n"],
+    [id("lib/hidden.ts"), "export {};\n"],
+    [id("lib/built.js"), "export {};\n"],
+  ]);
+  const host: CompilerHost = {
+    describe: (file) => fileModuleDescriptor(root, file),
+    read: async (file) => files.get(file)!,
+    typeFactsResolution: true,
+    resolve: async () => null,
+    resolveOrdering: async (specifier) =>
+      specifier === "#lib/hidden.ts" ? null : { id: id(specifier.slice(1)) },
+    watch: () => {},
+    warn: () => {},
+  };
+  const session = { scanSource } as unknown as NativeProjectSession;
+  const rounds: string[][] = [];
+  const backend = {
+    resolveModules: async (sources: readonly { resolverId: string }[]) => {
+      rounds.push(sources.map((source) => path.basename(source.resolverId)).sort());
+      return new Map(
+        sources.map(({ resolverId }) => [
+          resolverId,
+          new Map(
+            [...files.get(resolverId)!.matchAll(/"#(.+?)"/g)].map(([, name]) => [
+              `#${name}`,
+              // The checker reads the declaration file beside the JavaScript file.
+              id(name.replace(/\.js$/, ".d.ts")),
+            ]),
+          ),
+        ]),
+      );
+    },
+  };
+  const project = new CompilationProject(true);
+  await project.prepare([id("entry.ts")], host, session);
+  await project.link(() => backend as never, host, session);
+
+  // Only the source that the host does not resolve needs another round.
+  expect(rounds).toEqual([["entry.ts", "first.ts", "second.ts"], ["hidden.ts"]]);
+  expect(project.source(id("lib/built.js"))).toBeUndefined();
+  expect(
+    [...project.importClosure([id("entry.ts")])!.keys()].map((key) => path.basename(key)).sort(),
+  ).toEqual(["entry.ts", "first.ts", "hidden.ts", "second.ts"]);
+});

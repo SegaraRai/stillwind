@@ -1022,8 +1022,10 @@ ${exports}`;
    * resolve to, until no new source is found. Each round asks the checker once for the sources
    * without known answers, while traversal that finds the sources one at a time changes the checker
    * inputs once for each new source. A loaded source keeps the answers of the other sources,
-   * because the checker reads a file that is not loaded from the disk. Afterwards,
-   * {@link resolvedImports} and {@link importClosure} answer every import of the prepared sources.
+   * because the checker reads a file that is not loaded from the disk. The first round usually
+   * covers every source, because {@link #discover} loads the sources that the host can find.
+   * Afterwards, {@link resolvedImports} and {@link importClosure} answer every import of the
+   * prepared sources.
    *
    * @param backend - Returns the backend that resolves imports. It is called only when a source has
    * no known answers.
@@ -1047,6 +1049,10 @@ ${exports}`;
     const attempted = new Set<string>();
     const answers = new Map<string, ReadonlyMap<string, string>>();
     const asked = new Set<string>();
+    await this.#discover(host, session, revision, known);
+    if (revision !== this.#revision) {
+      return;
+    }
     for (;;) {
       const unknown: TypeFactSource[] = [];
       for (const record of this.#sources.values()) {
@@ -1101,6 +1107,75 @@ ${exports}`;
       if (revision !== this.#revision) {
         return;
       }
+    }
+  }
+
+  /**
+   * Loads and scans the sources that the prepared sources reach through `host.resolveOrdering`.
+   *
+   * Each query of the checker after a new source replaces its snapshot, so loading the sources
+   * before the first query saves these replacements. The host's answers only select sources to
+   * load. The checker still answers every import, and it finds the sources that this method misses.
+   *
+   * @param host - Host that resolves imports and loads sources. Without `resolveOrdering`, nothing
+   * is loaded.
+   * @param session - Initialized session used to scan loaded sources.
+   * @param revision - Revision captured before loading. A newer revision stops the search.
+   * @param known - Returns the answers of an earlier run for a source, which replace the host's
+   * answers.
+   * @returns Completion of the search. Resolution, load, and scan failures are ignored.
+   */
+  async #discover(
+    host: CompilerHost,
+    session: NativeProjectSession,
+    revision: number,
+    known?: (source: PreparedSource) => ReadonlyMap<string, string> | undefined,
+  ): Promise<void> {
+    if (!host.resolveOrdering) {
+      return;
+    }
+    const visited = new Set<string>();
+    const attempted = new Set<string>();
+    while (revision === this.#revision) {
+      const targets = new Set<string>();
+      const resolutions: Promise<void>[] = [];
+      for (const { source, summary } of this.#sources.values()) {
+        const importer = source.resolverId;
+        if (visited.has(importer)) {
+          continue;
+        }
+        visited.add(importer);
+        const answers = known?.(source);
+        if (answers) {
+          for (const id of answers.values()) {
+            targets.add(id);
+          }
+          continue;
+        }
+        for (const specifier of new Set(summary.moduleSpecifiers.map((item) => item.source))) {
+          resolutions.push(
+            host.resolveOrdering(specifier, importer).then(
+              (resolved) => {
+                // The checker can read a JavaScript file through a declaration file beside it. It
+                // names the JavaScript files that it reads itself.
+                if (resolved && !resolved.external && !/\.[cm]?jsx?$/.test(resolved.id)) {
+                  targets.add(resolved.id);
+                }
+              },
+              () => {},
+            ),
+          );
+        }
+      }
+      await Promise.all(resolutions);
+      const missing = [...targets].filter((id) => !this.source(id) && !attempted.has(id));
+      if (missing.length === 0) {
+        return;
+      }
+      for (const id of missing) {
+        attempted.add(id);
+      }
+      await Promise.allSettled(missing.map((id) => this.#load(id, host, session, revision)));
     }
   }
 
