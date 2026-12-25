@@ -11,7 +11,6 @@ use stillwind_compiler::{
     CompiledModule, CompilerOptions, DesignSystemQuery, GeneratedSymbol, Identifiers,
     ModuleArtifactKey, ModuleCompiler, RenderedStylesheet, StyleEffects, StyleResolver,
     StylesheetRenderError, StylesheetRenderer, check_style, overlapping_properties,
-    stylesheet_banners,
 };
 use stillwind_design_system::{DesignSystemLoadError, DesignSystemSnapshot};
 use stillwind_diagnostics::{
@@ -67,8 +66,6 @@ pub struct ModuleUpdate {
 /// What changed after a design-system reload.
 #[derive(Clone, Debug, Default)]
 pub struct SessionReload {
-    /// Whether the assembled project CSS differs from the previous revision.
-    pub css_changed: bool,
     /// Modules whose code transforms changed, empty when the reload was rejected.
     pub transformed_modules: BTreeSet<ModuleId>,
     /// Recompilation failures per module.
@@ -827,7 +824,6 @@ impl ProjectSession {
                 return Err(error.into());
             }
         };
-        let old_css = self.css();
         let mut next = Self::new(
             snapshot,
             &self.sources,
@@ -847,6 +843,12 @@ impl ProjectSession {
             next.stylesheet = self.stylesheet.clone();
             next.dependencies = self.dependencies.clone();
         }
+        next.prepare_updates(
+            self.analyses
+                .iter()
+                .filter(|(id, _)| !self.diagnostics.is_rejected(id))
+                .map(|(_, analysis)| analysis.as_ref()),
+        );
         let mut update = SessionReload::default();
         for (id, diagnostics) in self.diagnostics.rejections() {
             update.diagnostics.insert(id.clone(), diagnostics.to_vec());
@@ -870,18 +872,16 @@ impl ProjectSession {
                 update.transformed_modules.insert(id.clone());
             }
         }
+        next.discard_prepared();
         if self.mode == SessionMode::Watch && !update.diagnostics.is_empty() {
             // A revision is published as one coherent set, never a mixture of new
             // registries and stale successful artifacts.
             update.transformed_modules.clear();
             return Ok(update);
         }
-        let next_css = next.css()?;
-        update.css_changed = !old_css.is_ok_and(|previous| {
-            previous.stylesheet.css == next_css.stylesheet.css
-                && stylesheet_banners(&previous.stylesheet)
-                    == stylesheet_banners(&next_css.stylesheet)
-        });
+        // Rendering reports slot errors and name collisions that no single module has, so it must
+        // succeed before the revision is published.
+        next.css()?;
         *self = next;
         Ok(update)
     }

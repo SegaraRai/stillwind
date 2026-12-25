@@ -375,6 +375,33 @@ test("plugin theme values keep one order however modules request their candidate
   expect(await render(['"demo-b"', '"demo-a", "demo-b"'])).toBe(together);
 });
 
+test("modules that compile at the same time receive a definition that one of them requested", async () => {
+  const requests: string[] = [];
+  const graph = await load(
+    definePlugin({
+      name: "demo",
+      css: () => "@stillwind-dynamic demo-*;",
+      resolve: async ([candidate]) => {
+        requests.push(candidate);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return `@utility ${candidate} { color: ${candidate.slice(5)}; }`;
+      },
+    }),
+  );
+  const compileRed = () => {
+    const session = new NativeProjectSession(graph.loader, false);
+    attachPlugins(session, graph.plugins);
+    return compile(
+      session,
+      'import { style } from "stillwind/react"; export const props = style("demo-red");',
+    );
+  };
+  const outputs = await Promise.all([compileRed(), compileRed()]);
+  expect(outputs[0]).toContain("color: red");
+  expect(outputs[1]).toContain("color: red");
+  expect(requests).toStrictEqual(["demo-red"]);
+});
+
 test("a candidate that a plugin leaves undefined is requested once", async () => {
   const { plugin, calls } = demoPlugin();
   const loaded = await load(plugin);

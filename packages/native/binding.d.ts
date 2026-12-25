@@ -2071,8 +2071,6 @@ export interface NativeReExport {
 
 /** What changed after publishing a reloaded design system. */
 export interface NativeReload {
-  /** Whether the assembled CSS differs from the previous revision. */
-  cssChanged: boolean
   /** Modules whose code transforms changed. */
   transformedModules: Array<string>
 }

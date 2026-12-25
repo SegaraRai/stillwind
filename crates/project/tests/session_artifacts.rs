@@ -81,7 +81,6 @@ fn codegen_reload_replaces_artifacts_without_reloading_definitions() {
     let update = session.reload(Ok(snapshot), next.clone()).unwrap();
     let after = &session.artifacts()[&ModuleId::from("button.tsx")];
     assert!(update.diagnostics.is_empty());
-    assert!(update.css_changed);
     assert!(
         update
             .transformed_modules
@@ -229,7 +228,7 @@ fn stylesheet_reference_counts_rules_and_preserves_last_good_reload() {
     let update = session
         .reload(Ok(brand_snapshot("blue")), session.options().clone())
         .unwrap();
-    assert!(update.css_changed);
+    assert_ne!(session.css().unwrap().stylesheet.css, old_css);
     assert!(update.transformed_modules.is_empty());
     assert_eq!(
         session.analyses()[&ModuleId::from("b.tsx")].source_revision,

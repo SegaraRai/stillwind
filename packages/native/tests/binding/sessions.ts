@@ -205,7 +205,7 @@ export function registerSessionsContract(bindingSpecifier: string): void {
     expect(standalone.css).toBe("");
     const repaired = session.newLoader();
     repaired.provide(0, "root.css", css + " @stillwind-slot utilities;", sourceUri("root.css"));
-    expect(session.reload(repaired).cssChanged).toBe(true);
+    session.reload(repaired);
     const foreign = new NativeDesignSystemLoader();
     foreign.provide(0, "root.css", css + " @stillwind-slot utilities;", sourceUri("root.css"));
     expect(() => session.reload(foreign)).toThrow(/another source scope/);
@@ -253,7 +253,6 @@ export function registerSessionsContract(bindingSpecifier: string): void {
     const before = session.compile(sources);
     const beforeCss = session.css().css;
     const update = session.reload(load("second", session));
-    expect(update.cssChanged).toBe(true);
     expect(update.transformedModules).toStrictEqual(["button.tsx"]);
     expect(session.css().css).not.toBe(beforeCss);
     const after = session.compile(sources);
@@ -335,8 +334,9 @@ export function registerSessionsContract(bindingSpecifier: string): void {
       "@theme { --color-brand: blue; } :root,:host { @stillwind-slot theme; } @utility bg-brand {background-color:var(--color-brand)} @stillwind-slot utilities;",
       sourceUri("root"),
     );
-    expect(session.reload(next).cssChanged).toBe(true);
-    expect(session.css().css).not.toBe(before);
+    const shared = session.css().css;
+    session.reload(next);
+    expect(session.css().css).not.toBe(shared);
     expect(session.remove("b.tsx")).toBe(true);
   });
 
@@ -472,7 +472,7 @@ export function registerSessionsContract(bindingSpecifier: string): void {
       "@utility brand { color:blue; } @stillwind-slot utilities; @stillwind-slot keyframes;",
       sourceUri("theme"),
     );
-    expect(session.reload(recovered).cssChanged).toBe(true);
+    session.reload(recovered);
     expect(session.diagnosticBatches()[0].reports).toStrictEqual([]);
     expect(session.css().css).not.toBe(before);
   });

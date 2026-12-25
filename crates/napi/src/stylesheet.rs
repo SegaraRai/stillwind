@@ -165,8 +165,6 @@ pub struct NativeCssResource {
 /// What changed after publishing a reloaded design system.
 #[napi(object, object_from_js = false)]
 pub struct NativeReload {
-    /// Whether the assembled CSS differs from the previous revision.
-    pub css_changed: bool,
     /// Modules whose code transforms changed.
     #[napi(ts_type = "Array<string>")]
     pub transformed_modules: Vec<NativeText>,

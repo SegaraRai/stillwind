@@ -4,7 +4,7 @@ import path from "node:path";
 import type { EnvironmentModuleNode } from "vite";
 import { expect, test } from "vite-plus/test";
 
-import { createTestServer, normalizeFile } from "./vite-server-fixture.ts";
+import { compileContext, createTestServer, normalizeFile } from "./vite-server-fixture.ts";
 
 test("an edit of a dependency updates only the producers whose JavaScript changes", async () => {
   const { root, project, server } = await createTestServer(
@@ -77,4 +77,59 @@ test("an edit of a dependency updates only the producers whose JavaScript change
     await edit('import { style } from "stillwind/react"; export const other = style("blue");'),
   ).toContain(app);
   expect(compiled).toContain(consumer);
+});
+
+test("producers that share dependencies follow a re-export that changes between compilations", async () => {
+  const { root, project, server } = await createTestServer(
+    {},
+    "@utility red{color:red} @utility blue{color:blue} @utility wide{width:9px} @stillwind-slot utilities;",
+    {
+      server: {
+        watch: {
+          ignored: () => true,
+        },
+      },
+    },
+  );
+  const barrel = normalizeFile(path.join(root, "tones.ts"));
+  await writeFile(barrel, 'export { tone } from "./first";');
+  for (const [name, utility] of [
+    ["first", "red"],
+    ["second", "blue"],
+  ]) {
+    await writeFile(
+      path.join(root, `${name}.ts`),
+      `import { style } from "stillwind/react"; export const tone = style("${utility}");`,
+    );
+  }
+  const producers = ["a.ts", "b.ts"];
+  for (const name of producers) {
+    await writeFile(
+      path.join(root, name),
+      'import { style } from "stillwind/react"; import { tone } from "./tones"; export const props = style(tone, "wide");',
+    );
+  }
+  const environment = server.environments.ssr;
+  await environment.pluginContainer.buildStart({});
+  /** Compiles both producers in order and returns the CSS of each one. */
+  const compile = async () => {
+    const css: string[] = [];
+    for (const name of producers) {
+      environment.moduleGraph.invalidateAll();
+      await environment.transformRequest(`/${name}`);
+      const plan = await project.documentPlan("ssr", compileContext(server, "ssr"), false, [name]);
+      css.push(plan.parts.map((part) => part.css).join("\n"));
+    }
+    return css;
+  };
+
+  for (const css of await compile()) {
+    expect(css).toMatch(/color:\s*red/);
+  }
+  await writeFile(barrel, 'export { tone } from "./second";');
+  project.environment("ssr").changed(barrel, false);
+  for (const css of await compile()) {
+    expect(css).toMatch(/color:\s*blue/);
+    expect(css).not.toMatch(/color:\s*red/);
+  }
 });

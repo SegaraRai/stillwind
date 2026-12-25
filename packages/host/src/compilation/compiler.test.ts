@@ -152,17 +152,18 @@ export const Card = () => <div {...style("p-1")} />;
 
 /**
  * Compiles `app.tsx` from in-memory files and returns the ordering modules of each compiled
- * source with the number of host resolutions of each request.
+ * source with the number of host resolutions of each request and the watched files.
  *
  * @param files - Module texts keyed by path relative to the virtual root.
  * @returns Ordering module identities keyed by compiler identity, and resolution counts keyed by
- * `importer -> specifier`.
+ * `importer -> specifier`. Watched files are in registration order.
  */
 async function compileOrdering(files: Record<string, string>) {
   const root = path.resolve("ordering");
   const file = (id: string) => path.relative(root, id).replaceAll("\\", "/");
   const ordering = new Map<string, string[]>();
   const resolutions = new Map<string, number>();
+  const watched: string[] = [];
   const session = {
     scanSource,
     compile: (
@@ -213,13 +214,14 @@ async function compileOrdering(files: Record<string, string>) {
       },
       read: async (id) => files[file(id)]!,
       describe: (id) => fileModuleDescriptor(root, id),
-      watch: () => {},
+      watch: (id) => watched.push(file(id)),
       warn: (message) => expect.fail(message),
     },
   );
   return {
     ordering,
     resolutions,
+    watched,
   };
 }
 
@@ -251,7 +253,7 @@ export * from "./card";
 });
 
 test("a module that several imports reach is traversed once per graph", async () => {
-  const { ordering, resolutions } = await compileOrdering({
+  const { ordering, resolutions, watched } = await compileOrdering({
     "app.tsx": `import { style } from "stillwind/react";
 import { First } from "./first";
 import { Second } from "./second";
@@ -271,4 +273,26 @@ export * from "./card";
   });
   expect(ordering.get("app.tsx")).toEqual(["button.tsx", "button.tsx"]);
   expect(resolutions.get("ui.ts -> ./button")).toBe(1);
+  expect(watched.sort()).toEqual(["button.tsx", "card.tsx", "first.tsx", "second.tsx", "ui.ts"]);
+});
+
+test("imports into a cycle of modules without styles order every module with styles that the cycle reaches", async () => {
+  const { ordering } = await compileOrdering({
+    "app.tsx": `import { style } from "stillwind/react";
+import { First } from "./first";
+import { Second } from "./second";
+export const App = () => <><First {...style("p-4")} /><Second /></>;
+`,
+    "first.tsx": `import { Second } from "./second";
+import { Button } from "./button";
+export const First = (props: object) => <><Second /><Button {...props} /></>;
+`,
+    "second.tsx": `import { First } from "./first";
+import { Card } from "./card";
+export const Second = () => <><First /><Card /></>;
+`,
+    "button.tsx": button,
+    "card.tsx": card,
+  });
+  expect(ordering.get("app.tsx")).toEqual(["button.tsx", "card.tsx", "card.tsx", "button.tsx"]);
 });

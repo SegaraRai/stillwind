@@ -1,5 +1,6 @@
 import { NativeDesignSystemLoader, type NativeProjectSession } from "@stillwind/native";
 
+import { tracePhase } from "../../compilation/trace.ts";
 import type { PluginRuntime } from "./runtime.ts";
 
 /**
@@ -67,23 +68,17 @@ export async function compileWithPlugins<
   if (!binding) {
     return compile();
   }
-  /** Reloads the session with the runtime's current definitions. */
-  const sync = () => {
-    const loader = binding.runtime.replay(session, true);
-    session.reload(loader);
-    binding.generation = binding.runtime.generation;
-    binding.loader = loader;
-  };
-  if (binding.generation < binding.runtime.generation) {
-    sync();
-  }
+  syncSessionPlugins(session);
   let output = compile();
   for (let round = 0; round < rounds; round++) {
     const candidates = output.modules.flatMap((module) => module.dynamicCandidates);
-    if (!(await binding.runtime.resolve(candidates))) {
+    const changed = await binding.runtime.resolve(candidates);
+    // Another compilation can have resolved the same candidates while this one waited, and its
+    // definitions are then missing from `output` although this call added none.
+    if (!changed && binding.generation >= binding.runtime.generation) {
       break;
     }
-    sync();
+    syncSessionPlugins(session);
     output = compile();
   }
   return output;
@@ -108,7 +103,9 @@ export function pluginLoader(session: NativeProjectSession): NativeDesignSystemL
  * @param candidates - Candidates and variant prefixes that the scans of the sources found, as
  * `NativeModuleSummary.candidates` lists them.
  * @returns Completion of candidate resolution and any required CSS reload, without publishing modules.
- * @throws If a plugin or CSS reload fails. Discard this runtime before retrying individual modules.
+ * @throws If a plugin or CSS reload fails. Individual compilations can continue with the same
+ * runtime, because they request the candidates that failed again. After a failed reload, they
+ * request every candidate of this call again, except the candidates of Tailwind plugins.
  */
 export async function prepareSourcePlugins(
   session: NativeProjectSession,
@@ -123,10 +120,25 @@ export async function prepareSourcePlugins(
   const dynamic = candidates.length
     ? query.dynamicCandidates([...new Set(candidates)].join(" "))
     : [];
+  let failure: { error: unknown } | undefined;
   if (dynamic.length) {
-    await binding.runtime.resolve(dynamic);
+    try {
+      await binding.runtime.resolve(dynamic);
+    } catch (error) {
+      failure = {
+        error,
+      };
+    }
   }
-  syncSessionPlugins(session);
+  try {
+    syncSessionPlugins(session);
+  } catch (error) {
+    binding.runtime.forget(dynamic);
+    throw error;
+  }
+  if (failure) {
+    throw failure.error;
+  }
 }
 
 /**
@@ -141,8 +153,10 @@ export function syncSessionPlugins(session: NativeProjectSession): void {
   if (!binding || binding.generation >= binding.runtime.generation) {
     return;
   }
-  const replayed = binding.runtime.replay(session, true);
-  session.reload(replayed);
-  binding.generation = binding.runtime.generation;
-  binding.loader = replayed;
+  tracePhase("plugin-reload", 1, () => {
+    const replayed = binding.runtime.replay(session, true);
+    session.reload(replayed);
+    binding.generation = binding.runtime.generation;
+    binding.loader = replayed;
+  });
 }

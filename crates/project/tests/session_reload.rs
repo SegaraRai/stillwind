@@ -30,17 +30,12 @@ fn notice_changes_publish_css_without_changing_the_body() {
         .reload(Ok(snapshot(&css("other"))), session.options().clone())
         .unwrap();
     let after = session.css().unwrap();
-    assert!(update.css_changed);
     assert!(update.transformed_modules.is_empty());
     assert_eq!(before.stylesheet.css, after.stylesheet.css);
     assert_ne!(
         stylesheet_banners(&before.stylesheet),
         stylesheet_banners(&after.stylesheet)
     );
-    let unchanged = session
-        .reload(Ok(snapshot(&css("other"))), session.options().clone())
-        .unwrap();
-    assert!(!unchanged.css_changed);
 }
 
 /// One analyzed module whose analysis carries a fatal diagnostic.
@@ -110,7 +105,7 @@ fn watch_reload_publishes_recovered_motion_and_keeps_other_modules() {
     let before_artifact = session.artifacts()[&ModuleId::from("motion.tsx")]
         .css
         .to_css();
-    let update = session
+    session
         .reload(Ok(snapshot("")), session.options().clone())
         .unwrap();
     assert!(
@@ -119,9 +114,9 @@ fn watch_reload_publishes_recovered_motion_and_keeps_other_modules() {
             .iter()
             .any(|error| matches!(error.diagnostic, LintDiagnostic::UnknownUtility { .. }))
     );
-    assert!(update.css_changed);
     assert_ne!(session.snapshot().revision(), revision);
-    assert_ne!(session.css().unwrap().stylesheet.css, before_css);
+    let removed_css = session.css().unwrap().stylesheet.css;
+    assert_ne!(removed_css, before_css);
     assert_ne!(
         session.artifacts()[&ModuleId::from("motion.tsx")]
             .css
@@ -136,15 +131,13 @@ fn watch_reload_publishes_recovered_motion_and_keeps_other_modules() {
         other_artifact
     );
     assert!(!session.dependencies().utilities.contains_key("brand"));
-    assert!(
-        session
-            .reload(
-                Ok(snapshot("@utility brand { color:blue; }")),
-                session.options().clone()
-            )
-            .unwrap()
-            .css_changed
-    );
+    session
+        .reload(
+            Ok(snapshot("@utility brand { color:blue; }")),
+            session.options().clone(),
+        )
+        .unwrap();
+    assert_ne!(session.css().unwrap().stylesheet.css, removed_css);
     // A failed module update keeps the watch artifact and its dependency index.
     let dependencies = session.dependencies().clone();
     let update = session.update_module(failing_module("motion.tsx"));

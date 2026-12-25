@@ -123,6 +123,18 @@ Sources: [module compiler](../crates/compiler/src/module_compiler.rs),
 Use the existing project queues and prepared sources. These improvements should not
 require a new graph system, persistent caches, extra workers, or a daemon.
 
+## Builds with densely connected modules
+
+A build passes every styled source that an entry reaches to the native session for each
+entry, also when the session already holds the same analyses. The time grows with the
+number of entries multiplied by the number of sources that each entry reaches. Pass only new or
+changed sources, and keep the composition checks and the reports for the other sources.
+Measure it with groups that are larger than the 100 modules of the `build/linked` benchmark.
+
+Sources: [module compiler](../packages/host/src/compilation/compiler.ts),
+[project binding](../crates/napi/src/session/project.rs),
+[build benchmark](../benchmarks/performance/performance.bench.ts).
+
 ## Assets from compiled packages
 
 Assets whose declaration source is absent from the graph have no supported

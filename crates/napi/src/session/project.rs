@@ -397,7 +397,6 @@ impl NativeProjectSession {
         }
         Self::refresh_batches(&mut self.session)?;
         Ok(NativeReload {
-            css_changed: update.css_changed,
             transformed_modules: update
                 .transformed_modules
                 .into_iter()

@@ -123,8 +123,58 @@ interface OrderingReach {
   targets: Set<string>;
   /** Resolver identities of the modules that the traversal reads, which the importer watches. */
   reads: Set<string>;
-  /** False when the traversal stopped at a request that was still being followed. */
-  complete: boolean;
+}
+
+/** One name of a module that ordering imports request. */
+interface OrderingNode {
+  /** Resolver identity of the module. */
+  id: string;
+  /** Compiler identity of the module when its own CSS comes first, or undefined. */
+  target?: string;
+  /** Requests that the traversal follows from this one, in traversal order. */
+  next: OrderingNode[];
+  /** Settles when {@link target} and {@link next} are known, and is then removed. */
+  pending?: Promise<void>;
+  /** Modules that the traversal from this request reaches, once a graph has collected them. */
+  reach?: OrderingReach;
+}
+
+/** Resolver and compiler identity of an ordering request, or undefined without a local source. */
+type ResolvedOrderingModule = Promise<{ id: string; moduleId: string } | undefined>;
+
+/** Ordering requests that graphs of one project revision and resolver domain share. */
+interface OrderingRequests {
+  /** Resolved modules keyed by {@link observedKey}. */
+  modules: Map<string, ResolvedOrderingModule>;
+  /** Requests keyed by {@link demandKey}. */
+  nodes: Map<string, OrderingNode>;
+}
+
+/** Reference from one demand to another that it adds. */
+interface DemandReference {
+  /** {@link demandKey} of the source and the requested name. */
+  key: string;
+  /** Resolver identity of the demanded source. */
+  source: string;
+  /** Null for the source's own probes, `*` for a namespace, or an export name. */
+  requested: string | null;
+}
+
+/** A traversed demand. Do not mutate it after its traversal has finished. */
+interface Demand {
+  /** Resolver identity of the demanded source. */
+  source: string;
+  /** Keys of the dependency records that this demand followed, as {@link observedKey} defines them. */
+  dependencies: string[];
+  /** Specifiers that lead to a loaded source, with the resolver identity of that source. */
+  imports: {
+    /** Authored module request. */
+    specifier: string;
+    /** Resolver identity of the loaded source. */
+    id: string;
+  }[];
+  /** Demands that this demand adds, in the order in which they are pushed. */
+  next: DemandReference[];
 }
 
 /** Collects prepared sources and semantic facts for one entry's demanded dependency graph. */
@@ -138,11 +188,13 @@ export class ModuleGraph {
    * graph without a project.
    */
   readonly #orderingSummaries = new Map<string, NativeModuleSummary>();
+  /** Ordering requests of a graph that shares none with a project. */
+  readonly #orderingRequests: OrderingRequests = { modules: new Map(), nodes: new Map() };
   /**
-   * Complete ordering traversals keyed by resolved module and imported name, for a graph without a
-   * project.
+   * Files already passed to the host's `watch`. A module is reached through many imports, and a
+   * bundler can perform work for each registration.
    */
-  readonly #orderingReach = new Map<string, OrderingReach>();
+  readonly #watched = new Set<string>();
   /** Sources retained for compilation, keyed by full host identity. */
   readonly #sources = new Map<string, PreparedSource>();
   /**
@@ -161,19 +213,11 @@ export class ModuleGraph {
    */
   readonly #observed = new Map<string, SemanticDependency>();
   /**
-   * Demands already traversed, keyed by {@link demandKey}, with the dependency records and the
-   * demands that each one followed. Entries of one graph share them, so a module that several
-   * entries reach is traversed once.
+   * Demands already traversed, keyed by {@link demandKey}. Entries of one graph share them, so a
+   * module that several entries reach is traversed once. Graphs without an analysis also share
+   * finished demands through {@link #sharedDemands}.
    */
-  readonly #demands = new Map<
-    string,
-    {
-      /** Keys of the dependency records in {@link #observed} that this demand followed. */
-      dependencies: string[];
-      /** Keys of the demands that this demand added. */
-      next: string[];
-    }
-  >();
+  readonly #demands = new Map<string, Demand>();
   /** Entries registered by {@link collectDependencies}, keyed by resolver identity. */
   readonly #entries = new Map<
     string,
@@ -335,33 +379,40 @@ export class ModuleGraph {
       this.#dependencySummary(entry, entry, entrySummary);
       return;
     }
-    const pending: {
-      /** Registered source whose exported value or entry probes remain to be traversed. */
-      source: PreparedSource;
-      /** Null for the module's own probes, * for namespace demand, or a demanded export name. */
-      requested: string | null;
-    }[] = [
-      {
-        source: entry,
-        requested: null,
-      },
-    ];
+    const pending = [demandReference(entry.resolverId, null)];
     while (pending.length > 0) {
-      const { source, requested } = pending.pop()!;
-      const key = demandKey(source.resolverId, requested);
+      const { key, source: id, requested } = pending.pop()!;
       if (this.#demands.has(key)) {
         continue;
       }
-      const demand = {
-        dependencies: [] as string[],
-        next: [] as string[],
+      const finished = this.#sharedDemands()?.get(key);
+      if (finished && this.#reuseDemand(finished, entry, entrySummary)) {
+        this.#demands.set(key, finished);
+        pending.push(...finished.next);
+        continue;
+      }
+      const demand: Demand = {
+        source: id,
+        dependencies: [],
+        imports: [],
+        next: [],
       };
       this.#demands.set(key, demand);
-      const summary = this.#dependencySummary(source, entry, entrySummary);
+      // A scan failure in analysis mode removes a source that an earlier demand registered.
+      const source = this.#sources.get(id);
+      const summary = source && this.#dependencySummary(source, entry, entrySummary);
       if (!summary) {
         continue;
       }
       const dependencies = semanticDependencies(summary, requested);
+      if (!dependencies) {
+        // Every name without its own dependencies follows the imports of the whole module, so
+        // these names share the namespace demand.
+        demand.next.push(demandReference(id, "*"));
+        pending.push(...demand.next);
+        this.#shareDemand(key, demand);
+        continue;
+      }
       // Host resolutions are independent of each other, so they run together. Checker
       // resolution runs once, only for the specifiers that the host leaves unresolved.
       const hostResolutions = await Promise.allSettled(
@@ -389,22 +440,113 @@ export class ModuleGraph {
           semanticId,
         );
         if (next) {
+          demand.imports.push({ specifier: dependency.source, id: next.resolverId });
           demand.next.push(
-            demandKey(next.resolverId, dependency.imported),
-            demandKey(next.resolverId, null),
-          );
-          pending.push(
-            {
-              source: next,
-              requested: dependency.imported,
-            },
-            {
-              source: next,
-              requested: null,
-            },
+            demandReference(next.resolverId, dependency.imported),
+            demandReference(next.resolverId, null),
           );
         }
       }
+      pending.push(...demand.next);
+      this.#shareDemand(key, demand);
+    }
+  }
+
+  /**
+   * Returns the finished demands that strict graphs of the project's current revision share.
+   *
+   * An analysis records unresolved imports and failures of its own traversal, so it shares none.
+   *
+   * @returns Demands keyed by {@link demandKey}, or undefined when this graph cannot share them.
+   */
+  #sharedDemands(): Map<string, Demand> | undefined {
+    return this.analysis
+      ? undefined
+      : this.#sharedCache<Demand>(`demands:${this.host.resolverDomain ?? ""}`);
+  }
+
+  /**
+   * Returns a map that graphs of this graph's project revision share.
+   *
+   * @param name - Name of the map, as {@link CompilationProject.traversalCache} takes it.
+   * @returns The map, or undefined without a project or after the project has changed.
+   */
+  #sharedCache<T>(name: string): Map<string, T> | undefined {
+    // A graph that started before a change holds old text, which must not reach later graphs.
+    return this.project && this.project.revision === this.#projectRevision
+      ? this.project.traversalCache<T>(name)
+      : undefined;
+  }
+
+  /**
+   * Shares a finished demand when the project holds every source that it leads to.
+   *
+   * @param key - {@link demandKey} of the demand.
+   * @param demand - Demand whose dependencies have all been followed.
+   */
+  #shareDemand(key: string, demand: Demand): void {
+    const shared = this.#sharedDemands();
+    if (
+      shared &&
+      this.project!.source(demand.source) &&
+      demand.imports.every(({ id }) => this.project!.source(id))
+    ) {
+      shared.set(key, demand);
+    }
+  }
+
+  /**
+   * Registers the sources and import links of a demand that another graph traversed.
+   *
+   * @param demand - Demand from {@link #sharedDemands}.
+   * @param entry - Entry source of the current traversal.
+   * @param entrySummary - Summary of `entry`.
+   * @returns False without a change to this graph when the demanded source is not registered.
+   * @throws If scanning fails or source identities conflict.
+   */
+  #reuseDemand(demand: Demand, entry: PreparedSource, entrySummary: NativeModuleSummary): boolean {
+    const source = this.#sources.get(demand.source);
+    if (!source) {
+      return false;
+    }
+    this.#dependencySummary(source, entry, entrySummary);
+    for (const { specifier, id } of demand.imports) {
+      this.#link(source.resolverId, specifier, id);
+      if (!this.#sources.has(id)) {
+        const dependency = this.project!.source(id)!;
+        this.host.onModule?.(dependency.moduleId, dependency.resolverId);
+        this.#attempted.set(dependency.moduleId, dependency);
+        this.#register(dependency);
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Records the loaded source that an import leads to and watches its file.
+   *
+   * @param importer - Resolver identity of the importing source.
+   * @param specifier - Authored module request.
+   * @param id - Resolver identity of the imported source.
+   */
+  #link(importer: string, specifier: string, id: string): void {
+    let resolutions = this.#resolutions.get(importer);
+    if (!resolutions) {
+      this.#resolutions.set(importer, (resolutions = new Map()));
+    }
+    resolutions.set(specifier, id);
+    this.#watch(id);
+  }
+
+  /**
+   * Passes a file to the host's `watch` unless this graph has already passed it.
+   *
+   * @param id - Full resolver identity of a source that the entry depends on.
+   */
+  #watch(id: string): void {
+    if (!this.#watched.has(id)) {
+      this.#watched.add(id);
+      this.host.watch(id);
     }
   }
 
@@ -445,9 +587,9 @@ export class ModuleGraph {
         dependencies.add(dependency);
       }
       for (const next of demand.next) {
-        sources.add(JSON.parse(next)[0]);
+        sources.add(next.source);
+        pending.push(next.key);
       }
-      pending.push(...demand.next);
     }
     return {
       sources: [...sources],
@@ -801,12 +943,7 @@ export class ModuleGraph {
     if (!this.#canLoadDependency(id, observed)) {
       return undefined;
     }
-    let resolutions = this.#resolutions.get(source.resolverId);
-    if (!resolutions) {
-      this.#resolutions.set(source.resolverId, (resolutions = new Map()));
-    }
-    resolutions.set(specifier, id);
-    this.host.watch(id);
+    this.#link(source.resolverId, specifier, id);
     try {
       let dependency = this.#sources.get(id);
       if (!dependency) {
@@ -831,16 +968,14 @@ export class ModuleGraph {
   }
 
   /**
-   * Returns the complete ordering traversals that this graph may reuse. A project shares them with
-   * the other graphs of its current revision, separately for each resolver domain.
-   *
-   * @returns Traversals keyed by resolved module and imported name.
+   * Returns the ordering requests that this graph may reuse. Graphs of one project revision share
+   * them, separately for each resolver domain.
    */
-  #orderingReaches(): Map<string, OrderingReach> {
-    return (
-      this.project?.orderingCache<OrderingReach>(`reach:${this.host.resolverDomain ?? ""}`) ??
-      this.#orderingReach
-    );
+  #requests(): OrderingRequests {
+    const domain = this.host.resolverDomain ?? "";
+    const modules = this.#sharedCache<ResolvedOrderingModule>(`ordering-modules:${domain}`);
+    const nodes = this.#sharedCache<OrderingNode>(`ordering-nodes:${domain}`);
+    return modules && nodes ? { modules, nodes } : this.#orderingRequests;
   }
 
   /**
@@ -850,7 +985,7 @@ export class ModuleGraph {
    * @returns Summaries keyed by compiler identity.
    */
   #orderingScans(): Map<string, NativeModuleSummary> {
-    return this.project?.orderingCache<NativeModuleSummary>("summaries") ?? this.#orderingSummaries;
+    return this.#sharedCache<NativeModuleSummary>("ordering-summaries") ?? this.#orderingSummaries;
   }
 
   /**
@@ -888,10 +1023,9 @@ export class ModuleGraph {
         source.resolverId,
         ordering.source,
         ordering.imported,
-        new Set(),
       );
       for (const id of reached.reads) {
-        this.host.watch(id);
+        this.#watch(id);
       }
       for (const moduleId of reached.targets) {
         if (moduleId !== source.moduleId) {
@@ -910,101 +1044,106 @@ export class ModuleGraph {
    * Returns the modules with styles that one import reaches, and the modules that the traversal
    * reads to find them.
    *
-   * A complete result is kept, keyed by the resolved module and the imported name, because the
-   * imports of many sources reach the same shared modules. A result that stopped at a request in
-   * `visited` is not kept. That request was followed earlier in the same traversal, so the importer
-   * at the top of the traversal receives its targets through the earlier path, but this result can
-   * miss them.
-   *
    * @param importer - Full resolver identity of the importing module.
    * @param specifier - Authored module request.
    * @param imported - Imported name, or `*` for a namespace import.
-   * @param visited - Requests that the traversal of one import of a source has followed. Each
-   * request is followed once, which also stops re-export and import cycles.
-   * @returns Compiler identities of the modules with styles, resolver identities of the modules
-   * read, and whether the result is complete.
+   * @returns Compiler identities of the modules with styles and resolver identities of the modules
+   * read, both in traversal order. Do not mutate the sets.
    */
   async #orderingTargets(
     importer: string,
     specifier: string,
     imported: string,
-    visited: Set<string>,
   ): Promise<OrderingReach> {
-    const resolved = await this.#resolveOrdering(importer, specifier);
-    if (!resolved) {
-      return {
-        targets: new Set(),
-        reads: new Set(),
-        complete: true,
-      };
+    const root = await this.#orderingNode(this.#requests(), importer, specifier, imported);
+    if (root?.reach) {
+      return root.reach;
     }
-    const key = JSON.stringify([resolved.id, imported]);
-    const kept = this.#orderingReaches().get(key);
-    if (kept) {
-      return kept;
-    }
-    if (visited.has(key)) {
-      return {
-        targets: new Set(),
-        reads: new Set(),
-        complete: false,
-      };
-    }
-    visited.add(key);
     const reach: OrderingReach = {
       targets: new Set(),
       // The ordering of the importer depends on the text of every module that the traversal
       // reads, also when its summary is already retained.
-      reads: new Set([resolved.id]),
-      complete: true,
+      reads: new Set(),
     };
-    const follow = async (next: string, name: string) => {
-      const inner = await this.#orderingTargets(resolved.id, next, name, visited);
-      for (const target of inner.targets) {
-        reach.targets.add(target);
+    if (!root) {
+      return reach;
+    }
+    // Following each request once also stops re-export and import cycles.
+    const visited = new Set<OrderingNode>();
+    const pending = [root];
+    while (pending.length > 0) {
+      const node = pending.pop()!;
+      if (visited.has(node)) {
+        continue;
       }
-      for (const id of inner.reads) {
-        reach.reads.add(id);
+      visited.add(node);
+      if (node.pending) {
+        await node.pending;
       }
-      reach.complete &&= inner.complete;
-    };
-    const summary = await this.#orderingSummary(resolved.id, resolved.moduleId);
-    if (!summary) {
-      reach.targets.add(resolved.moduleId);
-    } else {
-      const named =
-        imported === "*"
-          ? undefined
-          : summary.reExports.find((entry) => entry.exported === imported);
-      const stars = summary.reExports.filter((entry) => entry.exported === "*");
-      if (named) {
-        await follow(named.source, named.imported);
-      } else {
-        // A named import that the module does not export itself comes from one of its `export *`
-        // re-exports, so only those are followed. A module without any ESM export, such as a
-        // CommonJS module, is treated as the declaring module.
-        const declares =
-          imported === "*" ||
-          summary.localExports.includes(imported) ||
-          (summary.localExports.length === 0 && summary.reExports.length === 0);
-        if (declares) {
-          if (summary.macroImports > 0) {
-            reach.targets.add(resolved.moduleId);
-          } else {
-            for (const next of summary.orderingImports) {
-              await follow(next.source, next.imported);
-            }
-          }
-        }
-        for (const entry of imported === "*" ? summary.reExports : stars) {
-          await follow(entry.source, imported === "*" ? entry.imported : imported);
-        }
+      reach.reads.add(node.id);
+      if (node.target !== undefined) {
+        reach.targets.add(node.target);
+      }
+      for (let index = node.next.length - 1; index >= 0; index--) {
+        pending.push(node.next[index]);
       }
     }
-    if (reach.complete) {
-      this.#orderingReaches().set(key, reach);
-    }
+    root.reach = reach;
     return reach;
+  }
+
+  /**
+   * Returns the shared node of one ordering request, and starts to find the requests that follow
+   * from it when the node is new.
+   *
+   * @param requests - Requests of this graph's revision.
+   * @param importer - Full resolver identity of the importing module.
+   * @param specifier - Authored module request.
+   * @param imported - Imported name, or `*` for a namespace import.
+   * @returns The node, or undefined when the request does not resolve to a local source. The node
+   * can still have {@link OrderingNode.pending}, because waiting for it here would deadlock on
+   * import cycles.
+   */
+  async #orderingNode(
+    requests: OrderingRequests,
+    importer: string,
+    specifier: string,
+    imported: string,
+  ): Promise<OrderingNode | undefined> {
+    const request = observedKey(importer, specifier);
+    let module = requests.modules.get(request);
+    if (!module) {
+      module = this.#resolveOrdering(importer, specifier);
+      requests.modules.set(request, module);
+    }
+    const resolved = await module;
+    if (!resolved) {
+      return undefined;
+    }
+    const key = demandKey(resolved.id, imported);
+    let node = requests.nodes.get(key);
+    if (!node) {
+      const created: OrderingNode = { id: resolved.id, next: [] };
+      node = created;
+      requests.nodes.set(key, created);
+      created.pending = (async () => {
+        const summary = await this.#orderingSummary(resolved.id, resolved.moduleId);
+        const { declares, follow } = summary
+          ? orderingRequests(summary, imported)
+          : { declares: true, follow: [] };
+        if (declares) {
+          created.target = resolved.moduleId;
+        }
+        const next = await Promise.all(
+          follow.map((entry) =>
+            this.#orderingNode(requests, resolved.id, entry.source, entry.imported),
+          ),
+        );
+        created.next = next.filter((value) => value !== undefined);
+        created.pending = undefined;
+      })();
+    }
+    return node;
   }
 
   /**
@@ -1016,7 +1155,8 @@ export class ModuleGraph {
    * @returns The summary, or undefined when the module cannot be loaded or scanned.
    */
   async #orderingSummary(id: string, moduleId: string): Promise<NativeModuleSummary | undefined> {
-    const retained = this.#summaries.get(moduleId) ?? this.#orderingScans().get(moduleId);
+    const scans = this.#orderingScans();
+    const retained = this.#summaries.get(moduleId) ?? scans.get(moduleId);
     if (retained) {
       return retained;
     }
@@ -1035,7 +1175,7 @@ export class ModuleGraph {
       if (result.kind === "failed") {
         return undefined;
       }
-      this.#orderingScans().set(moduleId, result.summary);
+      scans.set(moduleId, result.summary);
       return result.summary;
     } catch {
       // Ordering is advisory: a module that cannot be scanned keeps the default order.
@@ -1332,28 +1472,77 @@ export function sourceSupport(
  * @param summary - Scanner summary for the source being traversed.
  * @param requested - Null for entry probes, `*` for a namespace demand, or a specific exported
  * name.
- * @returns Probe imports, imports for a matched export, or matching re-export demands. Unmatched
- * and namespace demands conservatively retain all imports and re-exports.
+ * @returns Probe imports, imports for a matched export, or matching re-export demands. A namespace
+ * demand conservatively retains all imports and re-exports. Undefined means that a name matches
+ * none of these and needs the dependencies of the namespace demand.
  */
-function semanticDependencies(summary: NativeModuleSummary, requested: string | null) {
+function semanticDependencies(
+  summary: NativeModuleSummary,
+  requested: string | null,
+): { source: string; imported: string }[] | undefined {
   if (requested === null) {
     return summary.probeImports;
   }
+  if (requested === "*") {
+    return [...summary.imports, ...summary.reExports];
+  }
   const selected = summary.exportImports.find((entry) => entry.name === requested);
-  if (requested !== "*" && selected) {
+  if (selected) {
     return selected.imports;
   }
   const reExports = summary.reExports.filter(
-    (entry) => requested === "*" || entry.exported === requested || entry.exported === "*",
+    (entry) => entry.exported === requested || entry.exported === "*",
   );
-  if (requested !== "*" && reExports.length > 0) {
-    return reExports.map((entry) => ({
-      source: entry.source,
-      imported: entry.exported === "*" ? requested : entry.imported,
-    }));
+  return reExports.length > 0
+    ? reExports.map((entry) => ({
+        source: entry.source,
+        imported: entry.exported === "*" ? requested : entry.imported,
+      }))
+    : undefined;
+}
+
+/**
+ * Selects what an ordering request of one name leads to.
+ *
+ * @param summary - Scanner summary of the requested module.
+ * @param imported - Imported name, or `*` for a namespace import.
+ * @returns Whether the module's own CSS comes first, and the requests to follow in order.
+ */
+function orderingRequests(
+  summary: NativeModuleSummary,
+  imported: string,
+): { declares: boolean; follow: { source: string; imported: string }[] } {
+  if (imported !== "*") {
+    const named = summary.reExports.find((entry) => entry.exported === imported);
+    if (named) {
+      return {
+        declares: false,
+        follow: [named],
+      };
+    }
   }
-  // Namespace imports and exports without a declaration slice remain conservative.
-  return [...summary.imports, ...summary.reExports];
+  // A named import that the module does not export itself comes from one of its `export *`
+  // re-exports, so only those are followed. A module without any ESM export, such as a
+  // CommonJS module, is treated as the declaring module.
+  const own =
+    imported === "*" ||
+    summary.localExports.includes(imported) ||
+    (summary.localExports.length === 0 && summary.reExports.length === 0);
+  const declares = own && summary.macroImports > 0;
+  return {
+    declares,
+    follow: [
+      ...(own && !declares ? summary.orderingImports : []),
+      ...(imported === "*"
+        ? summary.reExports
+        : summary.reExports
+            .filter((entry) => entry.exported === "*")
+            .map((entry) => ({
+              source: entry.source,
+              imported,
+            }))),
+    ],
+  };
 }
 
 /**
@@ -1365,6 +1554,21 @@ function semanticDependencies(summary: NativeModuleSummary, requested: string | 
  */
 function demandKey(resolverId: string, requested: string | null): string {
   return JSON.stringify([resolverId, requested]);
+}
+
+/**
+ * Creates a reference to a demand.
+ *
+ * @param source - Resolver identity of the demanded source.
+ * @param requested - Null for the source's own probes, `*` for a namespace, or an export name.
+ * @returns The reference with its {@link demandKey}.
+ */
+function demandReference(source: string, requested: string | null): DemandReference {
+  return {
+    key: demandKey(source, requested),
+    source,
+    requested,
+  };
 }
 
 /**

@@ -5,6 +5,7 @@ import {
   CompilationProject,
   compileModule,
   compilerOptions,
+  prepareSourcePlugins,
   ResolutionMismatchError,
   resolveTypeFactsEnvironment,
   TypeScriptFactsService,
@@ -17,6 +18,8 @@ import {
   NativeProjectSession,
   type NativeCompilerOptions,
   type NativeDesignSystemLoader,
+  type NativeModuleSummary,
+  type NativeReload,
   type NativeSkippedCss,
 } from "@stillwind/native";
 
@@ -132,6 +135,12 @@ export class IntegrationSession {
   #preparation?: Promise<void>;
   /** Whether {@link #preparation} has not settled. */
   #preparing = false;
+  /** Loader that the native session was created or reloaded with. */
+  #loader: NativeDesignSystemLoader;
+  /** Scans whose plugin candidates were already requested from the current plugin runtime. */
+  #pluginScans = new WeakSet<NativeModuleSummary>();
+  /** Settles when the plugin candidates of earlier compilations are defined. It never rejects. */
+  #pluginPreparation: Promise<void> = Promise.resolve();
 
   /**
    * Creates compiler state without starting the TypeScript checker.
@@ -177,7 +186,24 @@ export class IntegrationSession {
     this.#entries = fixedEntries ?? watchedEntries ?? [];
     this.#typeFactsEnvironment = resolveTypeFactsEnvironment(root, config.tsconfig);
     this.native = new NativeProjectSession(loader, watch, mode, config.naming, false);
+    this.#loader = loader;
     attachPlugins(this.native, plugins);
+  }
+
+  /**
+   * Replaces the design system and its plugin runtime, and compiles the retained modules again.
+   *
+   * @param loader - Completed loader that `native.newLoader` created.
+   * @param plugins - Plugin runtime of the loader's CSS graph.
+   * @returns The modules whose generated JavaScript changed.
+   * @throws If the native session rejects the design system. The previous one then stays active.
+   */
+  reload(loader: NativeDesignSystemLoader, plugins?: PluginRuntime): NativeReload {
+    const update = this.native.reload(loader);
+    attachPlugins(this.native, plugins);
+    this.#loader = loader;
+    this.#pluginScans = new WeakSet();
+    return update;
   }
 
   /**
@@ -276,6 +302,13 @@ export class IntegrationSession {
     // would rebuild the program 200 times. Loading the upcoming modules now lets one rebuild cover
     // them.
     await project?.prepare([id, ...upcoming], host, this.native);
+    if (project) {
+      // Each reload with new plugin definitions compiles every retained module again. If each
+      // compilation requested only its own candidates, a build with 200 modules that each use a new
+      // icon would reload the session 200 times.
+      this.#pluginPreparation = this.#pluginPreparation.then(() => this.#preparePlugins(project));
+      await this.#pluginPreparation;
+    }
     const pending = new Map<string, string>();
     const pendingByResolverId = new Map<string, string>();
     const output = await compileModule(
@@ -310,6 +343,21 @@ export class IntegrationSession {
       host.onModule?.(moduleId, resolverId);
     }
     return output;
+  }
+
+  /**
+   * Defines the plugin candidates of the project's sources that no earlier call requested.
+   *
+   * @param project - Project that holds the sources of the current compilation.
+   * @returns Completion, also after a failure. The compilation of a module that uses a failed
+   * candidate requests it again and reports the failure, so a source that the build does not
+   * compile cannot fail it.
+   */
+  async #preparePlugins(project: CompilationProject): Promise<void> {
+    const candidates = project.candidates(this.#pluginScans);
+    if (candidates.length > 0) {
+      await prepareSourcePlugins(this.native, this.#loader, candidates).catch(() => {});
+    }
   }
 
   /**

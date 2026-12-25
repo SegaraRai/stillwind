@@ -9,8 +9,9 @@ import {
   NativeProjectSession,
   type NativePreparedSource,
 } from "@stillwind/native";
+import { definePlugin, type StillwindPlugin } from "stillwind/config";
 import { build, createServer, type PluginOption, type ViteDevServer } from "vite";
-import { expect, inject, test, vi, type BenchRunOptions } from "vite-plus/test";
+import { expect, inject, test, vi, type BenchRunOptions, type TestContext } from "vite-plus/test";
 
 import { createVitePlugins, stillwind } from "../../packages/integration/src/vite/plugin.ts";
 import { createViteProject } from "../../packages/integration/src/vite/project.ts";
@@ -191,7 +192,99 @@ const source =
   "import {style} from 'stillwind/react';" +
   Array.from({ length: 8 }, (_, j) => `export const props${j}=style('flex');`).join("\n");
 
+/**
+ * Builds a fixture three times and checks the median time against the budget of a full build.
+ *
+ * @param context - Context of the running benchmark test.
+ * @param root - Fixture directory, which is removed afterwards.
+ * @param count - Number of producers.
+ * @param plugins - Plugins that `root.css` loads.
+ */
+async function measureBuild(
+  context: TestContext,
+  root: string,
+  count: (typeof sizes)[number],
+  plugins: StillwindPlugin[] = [],
+) {
+  context.task.meta.measurement = { ...options, warmupIterations: 0 };
+  try {
+    let output: Awaited<ReturnType<typeof build>>;
+    const result = await context
+      .bench("full-build", { async: true }, async () => {
+        output = await build({
+          configFile: false,
+          root,
+          plugins: [
+            stillwind({
+              configFile: false,
+              css: "root.css",
+              plugins,
+            }),
+          ],
+          logLevel: "silent",
+          build: {
+            write: true,
+            sourcemap: false,
+          },
+        });
+      })
+      .run(context.task.meta.measurement);
+    expect(output!).toHaveProperty("output");
+    await assertBudget(context, "full-build", result, budgets.build[count]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
 for (const count of sizes) {
+  test(`build/plugin/${count}`, async (context) => {
+    context.task.meta.input = {
+      modules: count,
+      callsPerModule: 1,
+      notes: "Each module uses its own utility of a plugin's dynamic family.",
+      diskOutput: true,
+    };
+    const root = fixture(
+      count,
+      '@plugin "icons"; @stillwind-slot utilities;',
+      (index) => `import {style} from 'stillwind/react';export const props=style('icon-${index}');`,
+    );
+    await measureBuild(context, root, count, [
+      definePlugin({
+        name: "icons",
+        css: () => "@stillwind-dynamic icon-*;",
+        resolve: ([candidate]) => `@utility ${candidate} { --icon: ${candidate}; }`,
+      }),
+    ]);
+  });
+
+  test(`build/linked/${count}`, async (context) => {
+    context.task.meta.input = {
+      modules: count,
+      callsPerModule: 2,
+      notes:
+        "Each module composes a style of the next module in its group of 100 through a barrel that exports all modules, so it reaches the whole group.",
+      diskOutput: true,
+    };
+    const next = (index: number) =>
+      index % 100 === 99 || index === count - 1 ? index - (index % 100) : index + 1;
+    const root = fixture(
+      count,
+      minimal,
+      (index) => `import {style} from 'stillwind/react';
+import {tone${next(index)}} from './barrel.ts';
+export const tone${index}=style('flex');
+export const props=style(tone${next(index)},'block');`,
+    );
+    writeFileSync(
+      path.join(root, "barrel.ts"),
+      Array.from({ length: count }, (_, i) => `export {tone${i}} from './module-${i}.ts';`).join(
+        "\n",
+      ),
+    );
+    await measureBuild(context, root, count);
+  });
+
   for (const [system, css] of systems) {
     test(`build/${system}/${count}`, async (context) => {
       const root = fixture(count, css);
@@ -201,33 +294,7 @@ for (const count of sizes) {
         system,
         diskOutput: true,
       };
-      context.task.meta.measurement = { ...options, warmupIterations: 0 };
-      try {
-        let output: Awaited<ReturnType<typeof build>>;
-        const result = await context
-          .bench("full-build", { async: true }, async () => {
-            output = await build({
-              configFile: false,
-              root,
-              plugins: [
-                stillwind({
-                  configFile: false,
-                  css: "root.css",
-                }),
-              ],
-              logLevel: "silent",
-              build: {
-                write: true,
-                sourcemap: false,
-              },
-            });
-          })
-          .run(context.task.meta.measurement);
-        expect(output!).toHaveProperty("output");
-        await assertBudget(context, "full-build", result, budgets.build[count]);
-      } finally {
-        rmSync(root, { recursive: true, force: true });
-      }
+      await measureBuild(context, root, count);
     });
 
     test(`watch/${system}/${count}`, async (context) => {
@@ -571,8 +638,12 @@ function moduleFile(root: string, index: number): string {
 
 /**
  * Creates real producer files and an entry that keeps every producer in the build.
+ *
+ * @param count - Number of producers.
+ * @param css - Text of `root.css`.
+ * @param code - Returns the text of a producer. Omission gives every producer eight style calls.
  */
-function fixture(count: number, css: string): string {
+function fixture(count: number, css: string, code: (index: number) => string = () => source) {
   const root = mkdtempSync(path.join(directory, "../.test-performance-"));
   writeFileSync(path.join(root, "root.css"), css);
   writeFileSync(
@@ -580,7 +651,7 @@ function fixture(count: number, css: string): string {
     '<html><body><script type="module" src="/entry.ts"></script></body></html>',
   );
   for (let i = 0; i < count; i++) {
-    writeFileSync(moduleFile(root, i), source);
+    writeFileSync(moduleFile(root, i), code(i));
   }
   writeFileSync(
     path.join(root, "entry.ts"),

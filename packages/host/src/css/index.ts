@@ -31,5 +31,6 @@ export {
   attachPlugins,
   compileWithPlugins,
   pluginLoader,
+  prepareSourcePlugins,
   syncSessionPlugins,
 } from "./plugins/session.ts";

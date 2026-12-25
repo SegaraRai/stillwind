@@ -155,8 +155,8 @@ export class CompilationProject {
    * scanned without retaining them as sources. They are not checker inputs.
    */
   readonly #orderingReads = new Set<string>();
-  /** Maps that CSS order traversals share, and the revision that they belong to. */
-  #ordering = {
+  /** Maps that traversals share, and the revision that they belong to. */
+  #traversals = {
     revision: 0,
     maps: new Map<string, Map<string, unknown>>(),
   };
@@ -190,24 +190,25 @@ export class CompilationProject {
   }
 
   /**
-   * Returns a map that CSS order traversals share until the next invalidation. Every change to a
-   * file advances the revision, so an entry never outlives the text that it was derived from.
+   * Returns a map that dependency and CSS order traversals share until the next invalidation. Every
+   * change to a file advances the revision, so an entry never outlives the text that it was derived
+   * from.
    *
    * @param name - Name of the map. Include the resolver domain when the entries depend on import
    * resolution.
    * @returns The map for the current revision. Callers store only values derived from module text
    * and import resolution.
    */
-  orderingCache<T>(name: string): Map<string, T> {
-    if (this.#ordering.revision !== this.#revision) {
-      this.#ordering = {
+  traversalCache<T>(name: string): Map<string, T> {
+    if (this.#traversals.revision !== this.#revision) {
+      this.#traversals = {
         revision: this.#revision,
         maps: new Map(),
       };
     }
-    let map = this.#ordering.maps.get(name);
+    let map = this.#traversals.maps.get(name);
     if (!map) {
-      this.#ordering.maps.set(name, (map = new Map()));
+      this.#traversals.maps.set(name, (map = new Map()));
     }
     return map as Map<string, T>;
   }
@@ -314,10 +315,20 @@ export class CompilationProject {
    * Returns the candidates that the local scans of the prepared sources found, so that plugins
    * can define them together.
    *
+   * @param known - Scans whose candidates are left out. Every scan of the project is added to it,
+   * so repeated calls with the same set return only the candidates of new or changed sources.
    * @returns Candidates and variant prefixes, possibly repeated.
    */
-  candidates(): string[] {
-    return [...this.#sources.values()].flatMap((record) => record.summary.candidates);
+  candidates(known?: WeakSet<NativeModuleSummary>): string[] {
+    const candidates: string[] = [];
+    for (const { summary } of this.#sources.values()) {
+      if (known?.has(summary)) {
+        continue;
+      }
+      known?.add(summary);
+      candidates.push(...summary.candidates);
+    }
+    return candidates;
   }
 
   /**

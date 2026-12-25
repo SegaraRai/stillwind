@@ -5,7 +5,6 @@ import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path
 import { pathToFileURL } from "node:url";
 
 import {
-  attachPlugins,
   cleanModuleId,
   createStylesheetResolver,
   cssEntrypoint,
@@ -355,8 +354,7 @@ export class DesignSystem {
         ) {
           continue;
         }
-        const update = this.compiler.native.reload(loaded.loader);
-        attachPlugins(this.compiler.native, loaded.plugins);
+        const update = this.compiler.reload(loaded.loader, loaded.plugins);
         this.#plugins = loaded.plugins;
         onReload(update.transformedModules);
         this.resources = loaded.resources;

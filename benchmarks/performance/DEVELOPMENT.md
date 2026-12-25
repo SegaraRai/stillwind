@@ -99,7 +99,7 @@ Rank batches include preparation, sorting, and the binding boundary. Fresh sourc
 
 ## Measurement boundaries
 
-Each JS producer has eight style calls with string literals. JS cases run with a minimal registry and with the full Stillwind registry. The entry module imports and uses every producer, so the build keeps them all. Full builds include CSS generation and writing output to disk.
+Each JS producer has eight style calls with string literals. JS cases run with a minimal registry and with the full Stillwind registry. Two more full builds have smaller producers: in `build/plugin`, each producer uses its own utility of a plugin's dynamic family, and in `build/linked`, each producer reaches a group of 100 producers through a barrel that exports all of them. They use the same budgets, because neither the plugin definitions nor the shared dependencies may multiply the work by the number of producers. The entry module imports and uses every producer, so the build keeps them all. Full builds include CSS generation and writing output to disk.
 
 Full builds use three samples without warmup. Other measurements run once to warm up, then collect three samples. Tests declare whether callbacks are asynchronous and disable repetition based on elapsed time.
 

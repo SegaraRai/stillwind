@@ -92,6 +92,8 @@ export class PluginRuntime {
   readonly #requests = new Map<string, Map<number, NativeCssRequest>>();
   /** Candidates already passed to a plugin, including ones it left undefined. */
   readonly #requested = new Set<string>();
+  /** Settles when the latest {@link resolve} call has finished. It never rejects. */
+  #resolving: Promise<unknown> = Promise.resolve();
   /** Editor catalogs keyed by input, oldest first. The empty input is never evicted. */
   readonly #catalogs = new Map<string, Promise<readonly string[]>>();
 
@@ -411,12 +413,30 @@ export class PluginRuntime {
   /**
    * Passes new candidates to the plugins that declare their families.
    *
+   * Calls run one after another, so when a call skips a candidate that an earlier call requested,
+   * the definition of that candidate is complete. The earlier call has then advanced
+   * {@link generation}, although the later call returns false.
+   *
    * @param candidates - Compiler requests for native utility names, complete Tailwind utility
    * keys, or variant names with an `@variant ` prefix. Previously requested keys are skipped.
    * @returns Whether any plugin returned CSS, so that the design system must be loaded again.
-   * @throws If a plugin fails.
+   * @throws The first plugin failure, after the other candidates have been resolved. Their
+   * definitions stay, and a later call requests the failed candidates again.
    */
-  async resolve(candidates: Iterable<string>): Promise<boolean> {
+  resolve(candidates: Iterable<string>): Promise<boolean> {
+    const task = this.#resolving.then(() => this.#resolve(candidates));
+    this.#resolving = task.catch(() => {});
+    return task;
+  }
+
+  /**
+   * Resolves the candidates of one {@link resolve} call after the earlier calls have finished.
+   *
+   * @param candidates - Requested candidates.
+   * @returns Whether any plugin returned CSS.
+   * @throws The first plugin failure.
+   */
+  async #resolve(candidates: Iterable<string>): Promise<boolean> {
     const pending = new Map<PluginInstance, string[]>();
     const tailwind: string[] = [];
     for (const candidate of candidates) {
@@ -442,12 +462,24 @@ export class PluginRuntime {
     if (changed) {
       this.#updateTailwindCss();
     }
+    const failures: unknown[] = [];
     for (const [instance, names] of pending) {
-      instance.candidates.push(...names);
       if (!nativePlugin(instance.plugin)) {
         continue;
       }
-      for (const [name, css] of await resolveEach(instance.plugin, names, instance.context)) {
+      const failed = new Set<string>();
+      const definitions = await resolveEach(
+        instance.plugin,
+        names,
+        instance.context,
+        (name, error) => {
+          failed.add(name);
+          failures.push(error);
+          this.#requested.delete(name);
+        },
+      );
+      instance.candidates.push(...names.filter((name) => !failed.has(name)));
+      for (const [name, css] of definitions) {
         instance.definitions.set(name, css);
         changed = true;
       }
@@ -455,7 +487,38 @@ export class PluginRuntime {
     if (changed) {
       this.#generation++;
     }
+    if (failures.length > 0) {
+      throw failures[0];
+    }
     return changed;
+  }
+
+  /**
+   * Removes the definitions of candidates, so that a later {@link resolve} call requests them
+   * again. Use it when the native loader rejects CSS that was resolved for several sources, so that
+   * only the sources that use the rejected definition fail. Definitions of Tailwind plugins stay.
+   *
+   * @param candidates - Candidates of an earlier {@link resolve} call.
+   */
+  forget(candidates: Iterable<string>): void {
+    const names = new Set(candidates);
+    let changed = false;
+    for (const instance of this.#instances.values()) {
+      const kept = instance.candidates.filter((name) => !names.has(name));
+      if (kept.length === instance.candidates.length) {
+        continue;
+      }
+      for (const name of instance.candidates) {
+        if (names.has(name)) {
+          this.#requested.delete(name);
+          changed = instance.definitions.delete(name) || changed;
+        }
+      }
+      instance.candidates = kept;
+    }
+    if (changed) {
+      this.#generation++;
+    }
   }
 
   /**
@@ -687,20 +750,30 @@ export class PluginRuntime {
  * @param plugin - Native plugin with a `resolve` method.
  * @param candidates - Candidates of the plugin's dynamic families.
  * @param context - Options of the statement and host operations.
+ * @param fail - Receives each candidate for which the plugin fails, and the failure. Omission
+ * rejects with the first failure.
  * @returns The CSS of each candidate that the plugin defined.
- * @throws If the plugin fails.
+ * @throws If the plugin fails and `fail` is omitted.
  */
 async function resolveEach(
   plugin: StillwindPlugin,
   candidates: readonly string[],
   context: PluginContext,
+  fail?: (candidate: string, error: unknown) => void,
 ): Promise<Map<string, string>> {
   const definitions = new Map<string, string>();
   // In candidate order, so that a plugin sees the same calls however the requests arrived.
   for (const candidate of candidates.toSorted()) {
-    const css = await plugin.resolve!([candidate], context);
-    if (css.trim()) {
-      definitions.set(candidate, css);
+    try {
+      const css = await plugin.resolve!([candidate], context);
+      if (css.trim()) {
+        definitions.set(candidate, css);
+      }
+    } catch (error) {
+      if (!fail) {
+        throw error;
+      }
+      fail(candidate, error);
     }
   }
   return definitions;

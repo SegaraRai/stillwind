@@ -227,7 +227,8 @@ source-map JSON remain strings. Session `compile` returns producer output and
 unwrapped module CSS; `css` or `planStylesheet` assembles document CSS and reports
 assembly errors. Standalone `compileSource` assembles CSS and returns assembly
 failures as diagnostics with no generated code. `remove` returns whether the
-producer was registered; `reload` reports project-level CSS changes.
+producer was registered; `reload` returns the modules whose generated
+JavaScript changed.
 
 The binding transports semantic candidates as `universe` or `finite` records.
 Named exports use entry arrays so names such as `__proto__` survive conversion.

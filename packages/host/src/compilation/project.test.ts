@@ -113,12 +113,12 @@ test("a resolver domain does not resolve the imports of sources that its targets
   expect(project.source(island)).toBeDefined();
 });
 
-test("ordering caches last until a file changes", () => {
+test("traversal caches last until a file changes", () => {
   const project = new CompilationProject(true);
-  const cache = project.orderingCache<number>("reach");
+  const cache = project.traversalCache<number>("reach");
   cache.set("button.tsx", 1);
-  expect(project.orderingCache<number>("reach").get("button.tsx")).toBe(1);
-  expect(project.orderingCache<number>("summaries").size).toBe(0);
+  expect(project.traversalCache<number>("reach").get("button.tsx")).toBe(1);
+  expect(project.traversalCache<number>("summaries").size).toBe(0);
   project.invalidateFile(path.resolve("/project/unrelated.ts"), false);
-  expect(project.orderingCache<number>("reach").size).toBe(0);
+  expect(project.traversalCache<number>("reach").size).toBe(0);
 });
