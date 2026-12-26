@@ -54,7 +54,7 @@ test("file changes matter when analysis read the file or its scope contains the 
         projects: [
           {
             css: "root.css",
-            files: ["src/**/*.ts"],
+            files: ["src/**/*.{ts,svelte}"],
             typeFacts: false,
           },
         ],
@@ -76,7 +76,16 @@ test("file changes matter when analysis read the file or its scope contains the 
     expect(workspace.affects([entry])).toBe(false);
 
     expect(workspace.affects([imported])).toBe(true);
-    expect(workspace.affects([path.join(root, "src/target/new.ts")])).toBe(true);
+    const unread = path.join(root, "src/target/new.ts");
+    expect(workspace.affects([unread])).toBe(true);
+    // A file that existed before the change cannot affect results when no analysis read it.
+    expect(workspace.affects([unread], [unread])).toBe(false);
+    expect(workspace.affects([imported], [imported])).toBe(true);
+    // A source that failed to parse is not prepared, but its importer reported the failure.
+    const broken = path.join(root, "src/Broken.svelte");
+    await writeFile(broken, "<script>const = ;</script>");
+    await workspace.analyze(broken);
+    expect(workspace.affects([broken], [broken])).toBe(true);
     expect(workspace.affects([path.join(root, "package.json")])).toBe(true);
   } finally {
     await workspace?.close();

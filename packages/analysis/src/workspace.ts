@@ -66,19 +66,22 @@ export interface AnalysisWorkspaceService {
    * This method does not reopen the workspace.
    *
    * @param uris - Document URIs reported by save or watch notifications.
+   * @param existing - The URIs of `uris` whose files existed before the change. A service can ignore
+   * such a file when it never read it. Omission reports none.
    * @returns True when current buffers cover every change and configuration is unchanged.
    * False, or the absence of this method, tells the caller to reopen the workspace.
    * @throws If the service or its transport cannot check the files.
    */
-  refresh?(uris: readonly string[]): Promise<boolean>;
+  refresh?(uris: readonly string[], existing?: readonly string[]): Promise<boolean>;
   /**
    * Checks whether watched file changes can change this service's results, without changing state.
    * Omission makes the server treat every change as relevant.
    *
    * @param uris - Document URIs or absolute virtual paths reported by the notification.
+   * @param existing - The URIs of `uris` whose files existed before the change, as `refresh` takes them.
    * @returns False when the server can ignore the changes and keep running analysis.
    */
-  affects?(uris: readonly string[]): Promise<boolean>;
+  affects?(uris: readonly string[], existing?: readonly string[]): Promise<boolean>;
   /**
    * Queries optional editor features against captured original documents.
    *

@@ -114,15 +114,17 @@ async function openConfiguration(
      */
     const accepts = (uri: string) => uri.startsWith("file:");
     workspaces.set(file, {
-      refresh: (uris) =>
+      refresh: (uris, existing) =>
         worker.request<boolean>({
           method: "refresh",
           files: uris.filter(accepts).map((uri) => fileURLToPath(uri)),
+          existing: existing?.filter(accepts).map((uri) => fileURLToPath(uri)),
         }),
-      affects: (uris) =>
+      affects: (uris, existing) =>
         worker.request<boolean>({
           method: "affects",
           files: uris.filter(accepts).map((uri) => fileURLToPath(uri)),
+          existing: existing?.filter(accepts).map((uri) => fileURLToPath(uri)),
         }),
       prepare: async (uris, signal) => {
         if (!signal?.aborted) {

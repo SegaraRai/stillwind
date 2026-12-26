@@ -74,6 +74,7 @@ export function createFileSystemAnalysisHost(
         : undefined,
   });
 
+  const loads = new Set<string>();
   let documents: ReadonlyMap<string, string> = new Map();
   let buffers: ReadonlyMap<string, string> = new Map();
 
@@ -175,6 +176,8 @@ export function createFileSystemAnalysisHost(
     config: resolvedConfig,
     typeFactsResolution: true,
     typeFacts: config.typeFacts,
+    // Custom providers can read files that they do not report.
+    loads: config.sources?.kind === "custom" ? undefined : loads,
     sourcesReadBuffers: config.sources?.kind === "custom" || config.projection?.kind === "custom",
     typeFactsEnvironment,
     supports: (id) =>
@@ -182,7 +185,11 @@ export function createFileSystemAnalysisHost(
     describe: (id) => fileModuleDescriptor(root, id),
     read,
     load: async (id) => {
-      const context = { root, documents };
+      loads.add(id);
+      const context = {
+        root,
+        documents,
+      };
       const input =
         config.sources?.kind === "custom"
           ? await config.sources.load(id, context)

@@ -3,22 +3,23 @@ import { PassThrough } from "node:stream";
 import type { AnalysisWorkspaceService } from "@stillwind/analysis";
 import { BrowserAnalysisWorkspace } from "@stillwind/analysis/browser";
 import { expect, test, vi } from "vite-plus/test";
-import type {
-  CodeAction,
-  ColorInformation,
-  ColorPresentation,
-  CompletionItem,
-  Diagnostic,
-  DocumentDiagnosticReport,
-  DocumentLink,
-  Hover,
-  InitializeResult,
-  Location,
-  PublishDiagnosticsParams,
+import {
+  type CodeAction,
+  type ColorInformation,
+  type ColorPresentation,
+  type CompletionItem,
+  type Diagnostic,
+  type DocumentDiagnosticReport,
+  type DocumentLink,
+  type Hover,
+  type InitializeResult,
+  type Location,
+  type PublishDiagnosticsParams,
 } from "vscode-languageserver";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import {
   createConnection,
+  FileChangeType,
   StreamMessageReader,
   StreamMessageWriter,
 } from "vscode-languageserver/node";
@@ -266,7 +267,7 @@ test("watched changes that no service reads keep the running services open", asy
         "root",
         {
           ...coveringService([]),
-          affects: async ([uri]: readonly string[]) => uri.endsWith("read.ts"),
+          affects: async ([uri], existing) => uri.endsWith("read.ts") || !existing?.includes(uri),
           refresh: async () => false,
         } satisfies AnalysisWorkspaceService,
       ],
@@ -281,13 +282,14 @@ test("watched changes that no service reads keep the running services open", asy
    * Reports a change to one file and waits for the server to handle it.
    *
    * @param uri - Changed file.
+   * @param type - Kind of the change. Omission reports changed content.
    */
-  const change = async (uri: string) => {
+  const change = async (uri: string, type: FileChangeType = FileChangeType.Changed) => {
     await client.sendNotification("workspace/didChangeWatchedFiles", {
       changes: [
         {
           uri,
-          type: 2,
+          type,
         },
       ],
     });
@@ -304,6 +306,8 @@ test("watched changes that no service reads keep the running services open", asy
     expect(openWorkspaces).toHaveBeenCalledOnce();
     await change("file:///workspace/src/read.ts");
     expect(openWorkspaces).toHaveBeenCalledTimes(2);
+    await change("file:///workspace/src/new.ts", FileChangeType.Created);
+    expect(openWorkspaces).toHaveBeenCalledTimes(3);
   } finally {
     await service.dispose();
     client.dispose();

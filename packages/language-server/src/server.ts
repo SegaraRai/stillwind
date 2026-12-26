@@ -11,6 +11,7 @@ import {
   CodeActionKind,
   DiagnosticSeverity,
   DidChangeWatchedFilesNotification,
+  FileChangeType,
   LSPErrorCodes,
   MessageType,
   ResponseError,
@@ -792,10 +793,11 @@ export function createLanguageServer(
    *
    * @param uris - Document URIs from the save or watch notification. The list must not be empty.
    * @param event - Notification kind for the log, such as `save`.
+   * @param existing - The URIs of `uris` whose files existed before the change.
    * @returns Completion of the checks and any required workspace replacement.
    * @throws If a service check or workspace replacement fails.
    */
-  const refresh = async (uris: readonly string[], event: string) => {
+  const refresh = async (uris: readonly string[], event: string, existing?: readonly string[]) => {
     const others = uris.length > 1 ? ` and ${uris.length - 1} other files` : "";
     const reason = `the ${event} of ${uris[0]}${others}`;
     if (!workspaces.size || (errors.size && uris.some(isConfigurationUri))) {
@@ -803,7 +805,7 @@ export function createLanguageServer(
       return;
     }
     for (const workspace of workspaces.values()) {
-      if (!(await workspace.refresh?.(uris))) {
+      if (!(await workspace.refresh?.(uris, existing))) {
         await open(reason);
         break;
       }
@@ -818,16 +820,17 @@ export function createLanguageServer(
    * changes to unrelated files must not reach it.
    *
    * @param uris - Document URIs from the watch notification.
+   * @param existing - The URIs of `uris` whose files existed before the change.
    * @returns True for a configuration file while a service is missing or failed, and when a service
    * reports that the changes affect it. A service without an `affects` check counts as affected.
    * @throws If a service check fails.
    */
-  const affected = async (uris: readonly string[]) => {
+  const affected = async (uris: readonly string[], existing: readonly string[]) => {
     if ((!workspaces.size || errors.size) && uris.some(isConfigurationUri)) {
       return true;
     }
     for (const workspace of workspaces.values()) {
-      if ((await workspace.affects?.(uris)) ?? true) {
+      if ((await workspace.affects?.(uris, existing)) ?? true) {
         return true;
       }
     }
@@ -835,10 +838,13 @@ export function createLanguageServer(
   };
   connection.onDidChangeWatchedFiles(({ changes }) => {
     const uris = changes.map((change) => change.uri);
-    void affected(uris)
+    const existing = changes
+      .filter((change) => change.type === FileChangeType.Changed)
+      .map((change) => change.uri);
+    void affected(uris, existing)
       .then((result) => {
         if (result) {
-          control(() => refresh(uris, "change"));
+          control(() => refresh(uris, "change", existing));
           schedule();
         }
       })

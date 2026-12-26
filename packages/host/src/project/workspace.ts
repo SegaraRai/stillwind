@@ -228,22 +228,28 @@ export class AnalysisWorkspace {
     if (options.stylesheets) {
       files.push(...(await project.analysis.stylesheets().catch(() => [])));
     }
-    return files
+    const distinct = new Map<string, string>();
+    for (const file of files) {
+      const key = sourceKey(path.resolve(file));
+      if (!distinct.has(key)) {
+        distinct.set(key, file);
+      }
+    }
+    return [...distinct.values()]
       .filter(
-        (file, index) =>
-          files.findIndex((other) => sameFile(other, file)) === index &&
-          (!filters?.length ||
-            filters.some((filter) =>
-              filter.file !== undefined
-                ? path.normalize(file) === filter.file
-                : minimatch(
-                    path.relative(project.analysis.host.root, file).replaceAll("\\", "/"),
-                    filter.pattern!,
-                    {
-                      dot: true,
-                    },
-                  ),
-            )),
+        (file) =>
+          !filters?.length ||
+          filters.some((filter) =>
+            filter.file !== undefined
+              ? path.normalize(file) === filter.file
+              : minimatch(
+                  path.relative(project.analysis.host.root, file).replaceAll("\\", "/"),
+                  filter.pattern!,
+                  {
+                    dot: true,
+                  },
+                ),
+          ),
       )
       .sort();
   }
@@ -385,14 +391,28 @@ export class AnalysisWorkspace {
    * @param index - Project index.
    * @param file - Changed file path.
    * @param reads - Result of `AnalysisProject.reads` for each project, in project order.
+   * @param existing - Whether the file existed before the change.
    * @returns True when the file has no open buffer and the project read it or its target scope
-   * contains it. Scope membership covers a new file that no analysis has read.
+   * contains it. Scope membership covers a new file, which can change import resolution. An
+   * existing file that the project neither read nor tried to load is not stale.
    */
-  #stale(index: number, file: string, reads: readonly ReadonlySet<string>[]): boolean {
-    return (
-      ![...this.#openDocuments].some((open) => sameFile(open, file)) &&
-      (reads[index].has(sourceKey(file)) || this.includes(this.projects[index], path.resolve(file)))
-    );
+  #stale(
+    index: number,
+    file: string,
+    reads: readonly ReadonlySet<string>[],
+    existing: boolean,
+  ): boolean {
+    if ([...this.#openDocuments].some((open) => sameFile(open, file))) {
+      return false;
+    }
+    if (reads[index].has(sourceKey(file))) {
+      return true;
+    }
+    const { loads } = this.projects[index].analysis.host;
+    if (existing && loads) {
+      return [...loads].some((id) => sameFile(cleanModuleId(id), file));
+    }
+    return this.includes(this.projects[index], path.resolve(file));
   }
 
   /**
@@ -401,13 +421,16 @@ export class AnalysisWorkspace {
    *
    * @param files - File paths reported by a watch notification. Relative paths use the working
    * directory.
+   * @param existing - The files whose content changed and that existed before the change, in the
+   * spelling of `files`. Omission treats every file as possibly new.
    * @returns Whether `refresh` would request reopening or invalidate a project for these files.
    */
-  affects(files: readonly string[]): boolean {
+  affects(files: readonly string[], existing: readonly string[] = []): boolean {
     const reads = this.projects.map((project) => project.analysis.reads());
     return files.some(
       (file) =>
-        this.#reopens(file, reads) || this.projects.some((_, i) => this.#stale(i, file, reads)),
+        this.#reopens(file, reads) ||
+        this.projects.some((_, i) => this.#stale(i, file, reads, existing.includes(file))),
     );
   }
 
@@ -416,17 +439,20 @@ export class AnalysisWorkspace {
    * that a change to a closed file can affect.
    *
    * @param files - File paths reported by the notification. Relative paths use the working directory.
+   * @param existing - The files that existed before the change, as {@link affects} takes them.
    * @returns False when the workspace must reopen, which leaves projects unchanged. Otherwise
    * returns true. This method does not read file contents or reopen projects.
    */
-  refresh(files: readonly string[]): boolean {
+  refresh(files: readonly string[], existing: readonly string[] = []): boolean {
     const reads = this.projects.map((project) => project.analysis.reads());
     if (files.some((file) => this.#reopens(file, reads))) {
       return false;
     }
     for (const [index, project] of this.projects.entries()) {
       project.analysis.refreshFiles(
-        files.filter((file) => this.#stale(index, file, reads)).map((file) => path.resolve(file)),
+        files
+          .filter((file) => this.#stale(index, file, reads, existing.includes(file)))
+          .map((file) => path.resolve(file)),
       );
     }
     return true;
@@ -450,6 +476,7 @@ export class AnalysisWorkspace {
             path.join(project.analysis.host.root, name),
           ),
           ...project.analysis.reads(),
+          ...(project.analysis.host.loads ?? []),
         ]),
       ].map(cleanModuleId),
     );

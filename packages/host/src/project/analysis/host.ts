@@ -51,6 +51,12 @@ export interface AnalysisHost extends CompilerHost {
    * its own text.
    */
   readonly sourcesReadBuffers?: boolean;
+  /**
+   * Identities passed to {@link CompilerHost.load}, including sources that failed to load or parse.
+   * With this set, a changed file that no analysis read cannot affect results. Omission means that
+   * the host does not record them.
+   */
+  readonly loads?: ReadonlySet<string>;
   /** False disables additional semantic queries for this project. */
   readonly typeFacts?: false;
   /**

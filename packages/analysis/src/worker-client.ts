@@ -115,12 +115,16 @@ export type WorkerRequest =
       method: "refresh";
       /** Absolute file paths reported by save or watch notifications. */
       files: readonly string[];
+      /** The paths of `files` that existed before the change. Omission reports none. */
+      existing?: readonly string[];
     }
   | {
       /** Serialized discriminator for checking whether file changes can change results. */
       method: "affects";
       /** Absolute file paths reported by watch notifications. */
       files: readonly string[];
+      /** The paths of `files` that existed before the change. Omission reports none. */
+      existing?: readonly string[];
     }
   | {
       /** Serialized discriminator for refreshing disk and compiler caches. */

@@ -210,10 +210,10 @@ async function handle(request: WorkerRequest): Promise<unknown> {
       return undefined;
 
     case "refresh":
-      return workspace.refresh(request.files);
+      return workspace.refresh(request.files, request.existing);
 
     case "affects":
-      return workspace.affects(request.files);
+      return workspace.affects(request.files, request.existing);
 
     case "close":
       await workspace.close();
