@@ -1,5 +1,13 @@
 # @stillwind/language-server
 
+## 0.19.1
+
+### Patch Changes
+
+- Updated dependencies:
+  - @stillwind/analysis@0.19.1
+  - @stillwind/native@0.19.1
+
 ## 0.19.0
 
 ### Patch Changes

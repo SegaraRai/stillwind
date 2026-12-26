@@ -1,5 +1,16 @@
 # @stillwind/analysis
 
+## 0.19.1
+
+### Patch Changes
+
+- `SourceFormatter` and the Prettier plugin format consecutive files faster. They keep the analyzed project and read only the files that changed on disk. They load the configuration again when the configuration file or a file that it imports changes. An added project that matches a glob in `projects` takes effect in a new process. In a large SvelteKit application, each file after the first takes about 0.5 seconds instead of 3 seconds.
+
+- Updated dependencies:
+  - @stillwind/config@0.19.1
+  - @stillwind/host@0.19.1
+  - @stillwind/native@0.19.1
+
 ## 0.19.0
 
 ### Patch Changes
