@@ -57,7 +57,9 @@ Use a runtime condition when a state must reach several elements through CSS.
 
 A condition without a comparison tests a boolean custom property. Pass a boolean in
 `style()`, as in the first example. `true` becomes one space, and `false` becomes
-`initial`. A custom property that no element sets is false.
+`initial`. A custom property that no element sets is false. `null` and `undefined`
+do not set the property, so the element can inherit `true` from an ancestor. Pass
+`false` to make the condition false.
 
 In a stylesheet, write the same values yourself:
 

@@ -35,6 +35,7 @@ export {
 export {
   stillwindClsx,
   stillwindCssValue,
+  stillwindCustomProperties,
   stillwindEscapedIdentifier,
   stillwindViewTransitionName,
 } from "./shared.ts";

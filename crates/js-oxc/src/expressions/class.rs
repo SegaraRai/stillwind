@@ -281,6 +281,7 @@ impl<'a> MacroExtractor<'a> {
                     name,
                     value: self.source_span(property.value.span()),
                     static_value: static_css_value(&property.value),
+                    optional: may_be_nullish(&property.value),
                 }));
                 continue;
             }
@@ -465,5 +466,28 @@ fn static_css_value(expression: &Expression<'_>) -> Option<LeanStr> {
             .and_then(|value| value.as_str())
             .map(ToLeanStr::to_lean_str),
         _ => None,
+    }
+}
+
+/// Returns whether an expression can evaluate to null or undefined, judging only by its
+/// syntax. An identifier, a call, and a member access always can, whatever their type.
+fn may_be_nullish(expression: &Expression<'_>) -> bool {
+    match expression.get_inner_expression() {
+        Expression::StringLiteral(_)
+        | Expression::TemplateLiteral(_)
+        | Expression::NumericLiteral(_)
+        | Expression::BooleanLiteral(_)
+        | Expression::BinaryExpression(_)
+        | Expression::NewExpression(_) => false,
+        Expression::UnaryExpression(value) => value.operator == UnaryOperator::Void,
+        Expression::ConditionalExpression(value) => {
+            may_be_nullish(&value.consequent) || may_be_nullish(&value.alternate)
+        }
+        Expression::LogicalExpression(value) => match value.operator {
+            // The left operand is the result only when it is neither null nor undefined.
+            LogicalOperator::Coalesce | LogicalOperator::Or => may_be_nullish(&value.right),
+            LogicalOperator::And => may_be_nullish(&value.left) || may_be_nullish(&value.right),
+        },
+        _ => true,
     }
 }

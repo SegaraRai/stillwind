@@ -25,8 +25,8 @@ use crate::{IdentifierMode, SourceTransform, plan_macro_import_removals};
 /// One compiler helper exported by the runtime.
 ///
 /// The development runtime exports every helper under the same name, and its versions of
-/// [`Self::Clsx`], [`Self::Recipe`], [`Self::Merge`], [`Self::ToFragment`], and
-/// [`Self::ViewTransitionName`] validate their inputs.
+/// [`Self::Clsx`], [`Self::CssValue`], [`Self::Recipe`], [`Self::Merge`],
+/// [`Self::ToFragment`], and [`Self::ViewTransitionName`] validate their inputs.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub(crate) enum RuntimeHelper {
     /// The fragment key for class text of one output format.
@@ -35,6 +35,8 @@ pub(crate) enum RuntimeHelper {
     Clsx,
     /// The `stillwindCssValue` export.
     CssValue,
+    /// The `stillwindCustomProperties` export, which removes undefined values.
+    CustomProperties,
     /// The fragment key for generated custom properties of one output format.
     CustomPropertiesKey,
     /// Selects compiled recipe values and materializes props of one output format.
@@ -64,7 +66,11 @@ impl RuntimeHelper {
     /// output format shares one export.
     fn scope(self, output: OutputFormat) -> Option<OutputFormat> {
         match self {
-            Self::Clsx | Self::CssValue | Self::RefClassChecked | Self::ViewTransitionName => None,
+            Self::Clsx
+            | Self::CssValue
+            | Self::CustomProperties
+            | Self::RefClassChecked
+            | Self::ViewTransitionName => None,
             Self::ClassKey
             | Self::CustomPropertiesKey
             | Self::Recipe
@@ -86,6 +92,7 @@ impl RuntimeHelper {
             Self::ClassKey => "ClassKey",
             Self::Clsx => "stillwindClsx",
             Self::CssValue => "stillwindCssValue",
+            Self::CustomProperties => "stillwindCustomProperties",
             Self::CustomPropertiesKey => "CustomPropertiesKey",
             Self::Recipe => "Recipe",
             Self::Forward => "Forward",

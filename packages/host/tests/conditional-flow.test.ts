@@ -669,11 +669,11 @@ test("style strings fold static segments and convert only dynamic values", async
         `import { style } from "stillwind/${framework}";`,
         "const events = [];",
         "const amount = globalThis.amount;",
-        'const props = style({ "--static": "foo", "--dynamic": amount, "--tail": "bar", "--end": false });',
+        'const props = style({ "--static": "foo", "--dynamic": amount ?? 0, "--tail": "bar", "--end": false });',
       ].join("\n"),
     );
     expect(output.code!).toMatch(
-      /style:"--static:foo;--dynamic:"\+stillwindCssValue\(amount\)\+";--tail:bar;--end:initial"/,
+      /style:"--static:foo;--dynamic:"\+stillwindCssValue\(amount \?\? 0\)\+";--tail:bar;--end:initial"/,
     );
     expect((output.code!.match(/stillwindCssValue\(/g) ?? []).length).toBe(1);
     for (const amount of [3, false, "a;b", new URL("https://example.test/")]) {
@@ -693,6 +693,30 @@ test("style strings fold static segments and convert only dynamic values", async
       /style:"--foo:bar;--bar:baz;--tiny:1e-7;--large:1e\+21;--negative:-2;--flag: "/,
     );
     expect(literal.code!).not.toMatch(/stillwindCssValue|stillwind\w*Merge/);
+  }
+});
+
+test("omitted custom properties leave no entry in either style format", async () => {
+  for (const framework of ["react", "alpine", "svelte"]) {
+    const output = await compile(
+      [
+        `import { style } from "stillwind/${framework}";`,
+        "const events = [];",
+        "const first = globalThis.first;",
+        "const second = globalThis.second;",
+        "const props = {",
+        '  mixed: style({ "--a": first, "--b": "2" }),',
+        '  repeated: style({ "--a": "1" }, { "--a": second }),',
+        '  empty: style({ "--a": second }),',
+        "};",
+      ].join("\n"),
+    );
+    const { props } = evaluate(output.code!, { first: undefined, second: null });
+    expect(props).toEqual({
+      mixed: { style: framework === "svelte" ? "--b:2" : { "--b": "2" } },
+      repeated: { style: framework === "svelte" ? "--a:1" : { "--a": "1" } },
+      empty: { style: undefined },
+    });
   }
 });
 

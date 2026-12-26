@@ -472,6 +472,9 @@ pub struct CustomPropertyEntry {
     /// code. When present, rendering uses this value instead of evaluating `value`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub static_value: Option<LeanStr>,
+    /// Whether `value` can evaluate to null or undefined, which omits the property from
+    /// the inline style.
+    pub optional: bool,
 }
 
 #[cfg(test)]

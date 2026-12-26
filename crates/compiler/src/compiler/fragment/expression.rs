@@ -156,6 +156,8 @@ pub(crate) struct Property {
     /// Compiler-generated expression already producing CSS text. Used when
     /// `static_value` is absent, before falling back to source-value conversion.
     pub(crate) computed_value: Option<ValueExpr>,
+    /// Whether the converted value can be undefined, which omits the property.
+    pub(crate) optional: bool,
     /// Decoded property name, without JavaScript quoting.
     pub(crate) name: LeanStr,
     /// Verbatim UTF-8 expression text equal to the original source slice at `span`.

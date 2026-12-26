@@ -902,7 +902,7 @@
           "path": "src/Conditions.tsx",
           "language": "tsx",
           "before": "import { style } from \"stillwind/react\";\n\nexport function Conditions({ enabled, second }: { enabled: boolean; second: boolean }) {\n  return (\n    <section\n      {...style(\n        \"grid if(--enabled):flex w-[--if(--enabled,120px,60px)] h-[--if(--enabled,--if(--second,30px,20px),10px)] opacity-100 if(--enabled):if(--second):opacity-50!\",\n        { \"--enabled\": enabled, \"--second\": second },\n      )}\n    >\n      <div {...style(\"w-[--if(!--enabled,40px,80px)]\")} />\n    </section>\n  );\n}\n",
-          "after": "import { stillwindCssValue } from \"stillwind/runtime\";\n\nexport function Conditions({ enabled, second }: { enabled: boolean; second: boolean }) {\n  return (\n    <section\n      {...{className:\"sw_jf7wf\",style:{\"--enabled\":stillwindCssValue(enabled),\"--second\":stillwindCssValue(second)}}}\n    >\n      <div {...{className:\"sw_lr6al\"}} />\n    </section>\n  );\n}\n",
+          "after": "import { stillwindCssValue, stillwindCustomProperties } from \"stillwind/runtime\";\n\nexport function Conditions({ enabled, second }: { enabled: boolean; second: boolean }) {\n  return (\n    <section\n      {...{className:\"sw_jf7wf\",style:stillwindCustomProperties({\"--enabled\":stillwindCssValue(enabled),\"--second\":stillwindCssValue(second)})}}\n    >\n      <div {...{className:\"sw_lr6al\"}} />\n    </section>\n  );\n}\n",
           "css": ".sw_jf7wf {\n  display: grid;\n  --sw-if-o06ec: var(--second) 30px;\n  --sw-if-xy63z: var(--enabled) var(--sw-if-o06ec, 20px);\n  height: var(--sw-if-xy63z, 10px);\n  --sw-if-jg1gu: var(--enabled) 120px;\n  width: var(--sw-if-jg1gu, 60px);\n  opacity: calc(100 * 1%);\n}\n@supports (x: revert-rule) and (--c28d3:) {\n  .sw_jf7wf {\n    --sw-if-s6okf: var(--enabled) flex;\n    display: var(--sw-if-s6okf, revert-rule);\n  }\n}\n@supports (x: revert-rule) and (--c28d3:) {\n  .sw_jf7wf {\n    --sw-ifg-qhl3x: var(--second) var(--enabled);\n    --sw-if-kbo56: var(--sw-ifg-qhl3x) calc(50 * 1%);\n    opacity: var(--sw-if-kbo56, revert-rule) !important;\n  }\n}\n.sw_lr6al {\n  --sw-if-n9v1g: var(--enabled) 80px;\n  width: var(--sw-if-n9v1g, 40px);\n}\n",
           "minifiedCss": ".sw_jf7wf {\n  --sw-if-o06ec: var(--second) 30px;\n  --sw-if-xy63z: var(--enabled) var(--sw-if-o06ec, 20px);\n  height: var(--sw-if-xy63z, 10px);\n  --sw-if-jg1gu: var(--enabled) 120px;\n  width: var(--sw-if-jg1gu, 60px);\n  opacity: 1;\n  display: grid;\n}\n@supports (x: revert-rule) and (--c28d3:) {\n  .sw_jf7wf {\n    --sw-if-s6okf: var(--enabled) flex;\n    display: var(--sw-if-s6okf, revert-rule);\n    --sw-ifg-qhl3x: var(--second) var(--enabled);\n    --sw-if-kbo56: var(--sw-ifg-qhl3x) 50%;\n    opacity: var(--sw-if-kbo56, revert-rule) !important;\n  }\n}\n.sw_lr6al {\n  --sw-if-n9v1g: var(--enabled) 80px;\n  width: var(--sw-if-n9v1g, 40px);\n}\n",
           "diff": [
@@ -910,19 +910,19 @@
               "fromA": 0,
               "toA": 40,
               "fromB": 0,
-              "toB": 54
+              "toB": 81
             },
             {
               "fromA": 165,
               "toA": 400,
-              "fromB": 179,
-              "toB": 285
+              "fromB": 206,
+              "toB": 339
             },
             {
               "fromA": 423,
               "toA": 462,
-              "fromB": 308,
-              "toB": 330
+              "fromB": 362,
+              "toB": 384
             }
           ]
         }
@@ -952,7 +952,7 @@
           "path": "src/Conditions.tsx",
           "language": "tsx",
           "before": "import { style } from \"stillwind/react\";\n\nexport function Conditions({ enabled, second }: { enabled: boolean; second: boolean }) {\n  return (\n    <section\n      {...style(\n        \"grid if(--enabled):flex w-[--if(--enabled,120px,60px)] h-[--if(--enabled,--if(--second,30px,20px),10px)] opacity-100 if(--enabled):if(--second):opacity-50!\",\n        { \"--enabled\": enabled, \"--second\": second },\n      )}\n    >\n      <div {...style(\"grid if(!--enabled):flex w-[--if(!--enabled,40px,80px)]\")} />\n      <div\n        {...style(\"grid if(--mode:compact):flex w-[--if(--mode:compact,40px,80px)]\", {\n          \"--mode\": \"compact\",\n        })}\n      />\n    </section>\n  );\n}\n",
-          "after": "import { stillwindCssValue } from \"stillwind/runtime\";\n\nexport function Conditions({ enabled, second }: { enabled: boolean; second: boolean }) {\n  return (\n    <section\n      {...{className:\"sw_jf7wf\",style:{\"--enabled\":stillwindCssValue(enabled),\"--second\":stillwindCssValue(second)}}}\n    >\n      <div {...{className:\"sw_kfijd\"}} />\n      <div\n        {...{className:\"sw_wjuab\",style:{\"--mode\":\"compact\"}}}\n      />\n    </section>\n  );\n}\n",
+          "after": "import { stillwindCssValue, stillwindCustomProperties } from \"stillwind/runtime\";\n\nexport function Conditions({ enabled, second }: { enabled: boolean; second: boolean }) {\n  return (\n    <section\n      {...{className:\"sw_jf7wf\",style:stillwindCustomProperties({\"--enabled\":stillwindCssValue(enabled),\"--second\":stillwindCssValue(second)})}}\n    >\n      <div {...{className:\"sw_kfijd\"}} />\n      <div\n        {...{className:\"sw_wjuab\",style:{\"--mode\":\"compact\"}}}\n      />\n    </section>\n  );\n}\n",
           "css": ".sw_jf7wf {\n  display: grid;\n  height: if(style(--enabled): if(style(--second): 30px;else: 20px);else: 10px);\n  width: if(style(--enabled): 120px;else: 60px);\n  opacity: calc(100 * 1%);\n}\n@supports (x: revert-rule) and (--c28d3:) {\n  .sw_jf7wf {\n    display: if(style(--enabled): flex;else: revert-rule);\n  }\n}\n@supports (x: revert-rule) and (--c28d3:) {\n  .sw_jf7wf {\n    --sw-ifg-qhl3x: var(--second) var(--enabled);\n    opacity: if(style(--sw-ifg-qhl3x): calc(50 * 1%);else: revert-rule) !important;\n  }\n}\n.sw_kfijd {\n  display: grid;\n  width: if(style(--enabled): 80px;else: 40px);\n}\n@supports (x: revert-rule) and (--3zpss:) {\n  .sw_kfijd {\n    display: if(style(--enabled): revert-rule;else: flex);\n  }\n}\n.sw_wjuab {\n  display: grid;\n  width: if(style(--mode: compact): 40px;else: 80px);\n}\n@supports (x: revert-rule) and (--271bs:) {\n  .sw_wjuab {\n    display: if(style(--mode: compact): flex;else: revert-rule);\n  }\n}\n",
           "minifiedCss": ".sw_jf7wf {\n  height: if(style(--enabled): if(style(--second): 30px;else: 20px);else: 10px);\n  width: if(style(--enabled): 120px;else: 60px);\n  opacity: 1;\n  display: grid;\n}\n@supports (x: revert-rule) and (--c28d3:) {\n  .sw_jf7wf {\n    display: if(style(--enabled): flex;else: revert-rule);\n    --sw-ifg-qhl3x: var(--second) var(--enabled);\n    opacity: if(style(--sw-ifg-qhl3x): 50%;else: revert-rule) !important;\n  }\n}\n.sw_kfijd {\n  width: if(style(--enabled): 80px;else: 40px);\n  display: grid;\n}\n@supports (x: revert-rule) and (--3zpss:) {\n  .sw_kfijd {\n    display: if(style(--enabled): revert-rule;else: flex);\n  }\n}\n.sw_wjuab {\n  width: if(style(--mode: compact): 40px;else: 80px);\n  display: grid;\n}\n@supports (x: revert-rule) and (--271bs:) {\n  .sw_wjuab {\n    display: if(style(--mode: compact): flex;else: revert-rule);\n  }\n}\n",
           "diff": [
@@ -960,25 +960,25 @@
               "fromA": 0,
               "toA": 40,
               "fromB": 0,
-              "toB": 54
+              "toB": 81
             },
             {
               "fromA": 165,
               "toA": 400,
-              "fromB": 179,
-              "toB": 285
+              "fromB": 206,
+              "toB": 339
             },
             {
               "fromA": 423,
               "toA": 487,
-              "fromB": 308,
-              "toB": 330
+              "fromB": 362,
+              "toB": 384
             },
             {
               "fromA": 515,
               "toA": 631,
-              "fromB": 358,
-              "toB": 407
+              "fromB": 412,
+              "toB": 461
             }
           ]
         }

@@ -7,6 +7,7 @@ import {
   stillwindClassObjectForwardChecked,
   stillwindClassObjectMergeChecked,
   stillwindClsxChecked,
+  stillwindCssValueChecked,
   stillwindRefClassChecked,
 } from "./checked.ts";
 import {
@@ -86,4 +87,10 @@ test("checked forwarding rejects values that the framework cannot apply", () => 
       stillwindClassObjectForwardArraysChecked({ style: ["margin:0"] }),
     ),
   ).toStrictEqual({ style: ["margin:0"] });
+});
+
+test("checked CSS values reject NaN and keep infinite numbers", () => {
+  expect(() => stillwindCssValueChecked(Number.NaN)).toThrow(/NaN/);
+  expect(stillwindCssValueChecked(Infinity)).toBe("Infinity");
+  expect(stillwindCssValueChecked(undefined)).toBeUndefined();
 });

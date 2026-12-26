@@ -22,6 +22,7 @@ export {
   stillwindClassStringMergeChecked as stillwindClassStringMerge,
   stillwindClassStringToFragmentChecked as stillwindClassStringToFragment,
   stillwindClsxChecked as stillwindClsx,
+  stillwindCssValueChecked as stillwindCssValue,
   stillwindRefClassChecked,
   stillwindViewTransitionNameChecked as stillwindViewTransitionName,
 } from "./checked.ts";
@@ -39,4 +40,4 @@ export {
   stillwindClassStringStyleKey,
   stillwindClassStringStyleValue,
 } from "./formats.ts";
-export { stillwindCssValue, stillwindEscapedIdentifier } from "./shared.ts";
+export { stillwindCustomProperties, stillwindEscapedIdentifier } from "./shared.ts";

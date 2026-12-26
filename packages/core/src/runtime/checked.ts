@@ -1,5 +1,6 @@
 /** Runtime validation selected explicitly by development compilations. */
 
+import type { StyleCustomPropertyValue } from "../macro/values.ts";
 import { classNameObjectOptions, classObjectOptions, classStringOptions } from "./formats.ts";
 import {
   forwardFragment,
@@ -9,7 +10,7 @@ import {
   type FragmentRuntimeOptions,
 } from "./fragment.ts";
 import { createRecipe, type CompiledRecipeConfig, type RecipeValue } from "./recipe.ts";
-import { stillwindClsx, stillwindViewTransitionName } from "./shared.ts";
+import { stillwindClsx, stillwindCssValue, stillwindViewTransitionName } from "./shared.ts";
 
 /**
  * Reads a compiled ref's class token once.
@@ -181,6 +182,21 @@ export function forwardFragmentChecked(
     );
   }
   return forwardFragment(options, value, styleArrays);
+}
+
+/**
+ * Converts a dynamic value as `stillwindCssValue` does, but rejects NaN, which usually comes from a
+ * failed calculation. Infinity stays valid, because CSS math functions accept it as a keyword.
+ *
+ * @param value - A value accepted by `stillwindCssValue`.
+ * @returns The result of `stillwindCssValue` for the value.
+ * @throws TypeError when the value is NaN.
+ */
+export function stillwindCssValueChecked(value: StyleCustomPropertyValue): string | undefined {
+  if (Number.isNaN(value)) {
+    throw new TypeError("Stillwind received NaN as a custom property value.");
+  }
+  return stillwindCssValue(value);
 }
 
 /**

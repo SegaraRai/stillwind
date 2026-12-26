@@ -477,6 +477,7 @@ impl<'a> CallEmitter<'a> {
         Some(Property {
             static_value: (property.static_value.clone()),
             computed_value: None,
+            optional: property.optional,
             name: (property.name.value.clone()),
             value: (self.slice(property.value)?).into(),
             span: property.value,

@@ -44,6 +44,7 @@ fn property(name: &str, index: u32) -> Property {
     Property {
         static_value: None,
         computed_value: None,
+        optional: false,
         name: name.into(),
         value: format_args!("value({index})").to_lean_str(),
         span: Span::new(FileId(1), index, index + 1),
@@ -55,6 +56,17 @@ fn property(name: &str, index: u32) -> Property {
 fn custom(name: &str, index: u32) -> StyleEmissionPart {
     StyleEmissionPart::CustomProperties {
         property: property(name, index),
+        position: index,
+    }
+}
+
+/// Builds a custom-property contribution whose value can omit the property.
+fn optional_custom(name: &str, index: u32) -> StyleEmissionPart {
+    StyleEmissionPart::CustomProperties {
+        property: Property {
+            optional: true,
+            ..property(name, index)
+        },
         position: index,
     }
 }
@@ -448,6 +460,60 @@ fn append_case(
         "optimized": optimized.text,
         "reference": reference.text,
     }));
+}
+
+/// An omitted value must keep the value of an earlier contribution with the same name.
+#[test]
+fn omitted_custom_properties_match_runtime_materialization() {
+    let source = Arc::new(
+        SourceFile::new(
+            FileId(1),
+            None,
+            None,
+            "import { style } from 'stillwind/react'; style('flex');",
+        )
+        .unwrap(),
+    );
+    let analysis = OxcSourceAnalyzer.finalize(
+        OxcSourceAnalyzer.scan(
+            source,
+            ModuleId::from("test.tsx"),
+            ScriptLanguage::Tsx,
+            ScriptModuleKind::Unambiguous,
+        ),
+        None,
+    );
+    let mut cases = Vec::new();
+    for fw in [AdapterKind::React, AdapterKind::Preact, AdapterKind::Svelte].map(AdapterKind::spec)
+    {
+        for mask in 0..8u32 {
+            let parts = (0..3)
+                .map(|i| optional_custom(["--x", "--y"][((mask >> i) & 1) as usize], i + 1))
+                .collect();
+            append_case(&mut cases, &emission(parts, mask % 2 == 0), fw, &analysis);
+        }
+        append_case(
+            &mut cases,
+            &emission(
+                vec![StyleEmissionPart::Conditional {
+                    test: "test()".into(),
+                    branches: branches(
+                        true,
+                        vec![optional_custom("--x", 1)],
+                        vec![optional_custom("--y", 2)],
+                    ),
+                    position: 1,
+                }],
+                true,
+            ),
+            fw,
+            &analysis,
+        );
+    }
+    for case in &mut cases {
+        case["optional"] = true.into();
+    }
+    execute_cases(&cases);
 }
 
 #[test]

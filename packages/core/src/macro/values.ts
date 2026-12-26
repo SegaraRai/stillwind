@@ -27,6 +27,7 @@ export type StillwindClassValue =
  *
  * These may be stored and passed between functions. Strings are CSS text, numbers have
  * no unit, and URL objects become escaped `url("...")` values. True becomes one space,
- * and false becomes `initial`.
+ * and false becomes `initial`. Null and undefined omit the property, so the element keeps
+ * the value of an earlier input or inherits the value of an ancestor.
  */
-export type StyleCustomPropertyValue = URL | string | number | boolean;
+export type StyleCustomPropertyValue = URL | string | number | boolean | null | undefined;

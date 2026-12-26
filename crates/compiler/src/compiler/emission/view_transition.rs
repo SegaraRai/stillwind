@@ -249,6 +249,7 @@ impl CallEmitter<'_> {
             EmittedEntry::CustomProperty(Property {
                 static_value: None,
                 computed_value: Some(name_value),
+                optional: false,
                 name: (property).into(),
                 value: (LeanString::new()).into(),
                 span,

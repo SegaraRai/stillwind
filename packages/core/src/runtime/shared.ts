@@ -1,11 +1,17 @@
+import type { StyleCustomPropertyValue } from "../macro/values.ts";
+
 /**
  * Converts a dynamic value into text for a generated CSS declaration.
  *
- * @param value - CSS text, a number, a URL, or a boolean. URLs are quoted and CSS-escaped. True
- * becomes a space and false becomes `initial`.
- * @returns CSS value text. Strings and numbers are converted with `String`.
+ * @param value - CSS text, a number, a URL, a boolean, null, or undefined. URLs are quoted and
+ * CSS-escaped. True becomes a space and false becomes `initial`.
+ * @returns CSS value text, or undefined for null and undefined, which omit the declaration.
+ * Strings and numbers are converted with `String`.
  */
-export function stillwindCssValue(value: URL | string | number | boolean): string {
+export function stillwindCssValue(value: StyleCustomPropertyValue): string | undefined {
+  if (value == null) {
+    return undefined;
+  }
   if (typeof value === "boolean") {
     return value ? " " : "initial";
   }
@@ -17,6 +23,21 @@ export function stillwindCssValue(value: URL | string | number | boolean): strin
     return `url("${escaped}")`;
   }
   return String(value);
+}
+
+/**
+ * Removes the custom properties that a call omits.
+ *
+ * @param properties - CSS text by property name, with undefined for an omitted property.
+ * @returns A new object without undefined values, or undefined when no property remains.
+ */
+export function stillwindCustomProperties(
+  properties: Readonly<Record<string, string | undefined>>,
+): Record<string, string> | undefined {
+  const present = Object.entries(properties).filter(
+    (entry): entry is [string, string] => entry[1] !== undefined,
+  );
+  return present.length > 0 ? Object.fromEntries(present) : undefined;
 }
 
 /**

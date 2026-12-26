@@ -1,4 +1,4 @@
-import { stillwindClsx } from "./shared.ts";
+import { stillwindClsx, stillwindCustomProperties } from "./shared.ts";
 
 /**
  * Framework conventions and private channels used to materialize fragments.
@@ -133,9 +133,10 @@ export function forwardFragment(
  * Nonobjects are ignored. Materialized bases must first be converted with `toFragment`.
  * @returns Props with classes joined in traversal order. The last non-null fragment
  * style supplies inline style, and generated custom properties are combined and applied
- * after it. Forwarded fragments apply last, in traversal order: their classes follow the
- * other classes, and their styles merge as `mergeForwardedStyle` describes. Fragment
- * symbol channels do not appear in the result.
+ * after it. An undefined custom property keeps the value of an earlier fragment.
+ * Forwarded fragments apply last, in traversal order: their classes follow the other
+ * classes, and their styles merge as `mergeForwardedStyle` describes. Fragment symbol
+ * channels do not appear in the result.
  */
 export function mergeFragments(
   options: FragmentRuntimeOptions,
@@ -178,7 +179,10 @@ export function mergeFragments(
     if (fragment) {
       const custom = value[stillwindCustomPropertiesKey];
       if (isObject(custom)) {
-        Object.assign(customProperties, custom);
+        Object.assign(
+          customProperties,
+          stillwindCustomProperties(custom as Record<string, string | undefined>),
+        );
       }
       const contribution = value[stillwindClassKey];
       if (typeof contribution === "string" && contribution.length > 0) {

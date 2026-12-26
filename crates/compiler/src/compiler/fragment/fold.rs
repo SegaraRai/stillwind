@@ -46,9 +46,10 @@ pub(super) enum Field {
 /// custom-property fields in that order. Dynamic class fields can remain present when
 /// empty.
 ///
-/// Returns `None` for an opaque source class sharing a field with another class. Props
-/// demand additionally rejects duplicate custom names in string style format. An empty
-/// record yields an empty layout.
+/// Returns `None` for an opaque source class sharing a field with another class, and for
+/// an optional custom property that repeats an earlier name, because an omitted value
+/// must keep the earlier one. Props demand additionally rejects every duplicate custom
+/// name in string style format. An empty record yields an empty layout.
 pub(super) fn record_fields(
     atoms: &[Atom],
     demand: Demand,
@@ -82,14 +83,12 @@ pub(super) fn record_fields(
     {
         return None;
     }
-    if demand == Demand::Props && output.style_format == StyleFormat::String {
-        let mut names = BTreeSet::new();
-        if custom
-            .iter()
-            .any(|i| matches!(&atoms[*i], Atom::Custom(p) if !names.insert(&p.name)))
-        {
-            return None;
-        }
+    let unique = demand == Demand::Props && output.style_format == StyleFormat::String;
+    let mut names = BTreeSet::new();
+    if custom.iter().any(|i| {
+        matches!(&atoms[*i], Atom::Custom(p) if !names.insert(&p.name) && (unique || p.optional))
+    }) {
+        return None;
     }
     if demand == Demand::Props {
         // Match runtime property insertion order independently of pure evaluations.

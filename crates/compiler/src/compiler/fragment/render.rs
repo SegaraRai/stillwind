@@ -272,12 +272,14 @@ impl Renderer<'_, '_> {
                             Atom::Class(_) => None,
                         })
                         .collect::<Vec<_>>();
+                    let optional = properties.iter().any(|property| property.optional);
                     let value = if demand == Demand::Props
                         && self.output.style_format == StyleFormat::String
+                        && !optional
                     {
                         self.custom_style_string(&properties)
                     } else {
-                        code![
+                        let record = code![
                             "{",
                             Code::join(
                                 properties
@@ -287,7 +289,13 @@ impl Renderer<'_, '_> {
                                 ","
                             ),
                             "}"
-                        ]
+                        ];
+                        // The merge runtime omits undefined values of a fragment itself.
+                        if demand == Demand::Props && optional {
+                            self.present_custom_properties(record)
+                        } else {
+                            record
+                        }
                     };
                     let key = if demand == Demand::Props {
                         self.output.style_property.into()
@@ -478,7 +486,7 @@ impl Renderer<'_, '_> {
     /// Serializes ordered custom properties as a JavaScript string expression.
     ///
     /// Names must be unique and valid CSS property names. Values must satisfy
-    /// [`Self::custom_value`]'s conversion contract. Joins declarations with semicolons
+    /// [`Self::custom_value`]'s conversion contract and must not be optional. Joins declarations with semicolons
     /// without CSS escaping, coalescing static text around dynamic conversions. Empty input
     /// produces `""`. Only dynamic values register conversion helpers and retain mappings.
     fn custom_style_string(&mut self, properties: &[&Property]) -> Code {
@@ -504,7 +512,23 @@ impl Renderer<'_, '_> {
         Code::join(parts, "+")
     }
 
-    /// Produces a JavaScript expression for one custom property's CSS text.
+    /// Wraps a record of converted custom properties so that the result has no undefined
+    /// value, in the style format of the output. The result is undefined when every value
+    /// is.
+    fn present_custom_properties(&mut self, record: Code) -> Code {
+        let helper = self
+            .runtime
+            .require(RuntimeHelper::CustomProperties, self.span);
+        let properties = code![helper, "(", record, ")"];
+        if self.output.style_format == StyleFormat::Object {
+            return properties;
+        }
+        let helper = self.runtime.require(RuntimeHelper::StyleValue, self.span);
+        code![helper, "(", properties, ")"]
+    }
+
+    /// Produces a JavaScript expression for one custom property's CSS text, or for
+    /// undefined when the property is optional.
     ///
     /// `static_value`, when present, must already match the runtime CSS-value
     /// conversion of `value`. It is trusted and emitted without a helper or an exact

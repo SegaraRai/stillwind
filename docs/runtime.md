@@ -12,8 +12,8 @@ has its own exports, whose names start with the representation's prefix:
 
 Each prefix is followed by `ClassKey`, `StyleKey`, `CustomPropertiesKey`, `Merge`,
 `ToFragment`, `StyleValue`, or `Recipe`, such as `stillwindClassObjectMerge`.
-`stillwindClsx`, `stillwindCssValue`, `stillwindEscapedIdentifier`, and
-`stillwindViewTransitionName` do not depend on the representation.
+`stillwindClsx`, `stillwindCssValue`, `stillwindCustomProperties`, `stillwindEscapedIdentifier`,
+and `stillwindViewTransitionName` do not depend on the representation.
 
 Authored macro imports use `stillwind/react`, `stillwind/vanilla`, and the other
 framework entrypoints. Source projection and normalization remain framework policies.
@@ -158,6 +158,12 @@ materialized composition base to a fragment that holds only the base's class. It
 undefined. It ignores the base's style and custom properties. The development variant
 rejects nonobjects.
 An existing string style payload is passed through without parsing.
+
+`stillwindCssValue` returns undefined for null and undefined. `Merge` skips undefined custom
+properties, so an earlier value with the same name stays. Direct props pass custom properties
+through `stillwindCustomProperties`, which removes undefined values, unless the syntax of every
+value shows that it is set. Records do not combine an optional custom property with an earlier
+property of the same name.
 
 The completed macro always returns framework props. Symbolic fragments remain
 inside that macro expression and belong to the output representation and runtime

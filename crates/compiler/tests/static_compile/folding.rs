@@ -68,11 +68,15 @@ fn custom_properties_use_each_framework_style_format() {
         }));
         if matches!(fw, "svelte" | "astro") {
             assert!(
-                replacement.contains("style:\"--progress:\"+"),
+                replacement
+                    .contains("style:stillwindClassStringStyleValue(stillwindCustomProperties({"),
                 "{replacement}"
             );
         } else {
-            assert!(replacement.contains("style:{"), "{replacement}");
+            assert!(
+                replacement.contains("style:stillwindCustomProperties({"),
+                "{replacement}"
+            );
         }
         assert!(result.css.contains("left:var(--progress)"));
         assert!(
@@ -548,5 +552,38 @@ fn external_empty_arrays_omit_clsx_and_spreads_stay_iterable() {
             edit.replacement
         );
         render_transforms(&source, &result.transforms).unwrap();
+    }
+}
+
+/// Only a value that can be null or undefined needs the helper that omits it.
+#[test]
+fn custom_properties_that_are_always_set_render_without_a_filter() {
+    for (expression, optional) in [
+        ("`${amount}%`", false),
+        ("amount * 2", false),
+        ("-amount", false),
+        ("amount ?? 0", false),
+        ("active ? 'a' : 'b'", false),
+        ("active ? 'a' : undefined", true),
+        ("active && 'a'", true),
+        ("amount ?? other", true),
+        ("void 0", true),
+        ("null", true),
+        ("amount", true),
+        ("read()", true),
+    ] {
+        for (framework, direct) in [("react", "style:{"), ("svelte", "style:\"--x:\"+")] {
+            let (_, result) = compile(
+                framework,
+                &format!("const props = style({{ '--x': {expression} }});"),
+            );
+            let replacement = &result.transforms[0].replacement;
+            assert_eq!(
+                replacement.contains("stillwindCustomProperties("),
+                optional,
+                "{replacement}"
+            );
+            assert_eq!(replacement.contains(direct), !optional, "{replacement}");
+        }
     }
 }

@@ -90,7 +90,9 @@ function declarationLabelTypes(active: boolean) {
 }
 void declarationLabelTypes;
 
-function customPropertyTypes(image: URL, progress: number) {
+function customPropertyTypes(image: URL, progress: number, optional: string | undefined) {
+  react({ "--optional": optional, "--none": null });
+  react.recipe({ "--optional": optional });
   react("w-[calc(var(--progress)*100%)]", {
     "--progress": progress,
     "--image": image,

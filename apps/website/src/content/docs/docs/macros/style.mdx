@@ -71,6 +71,37 @@ export const props = style("p-4", active && "bg-blue-500", {
 The compiled code imports `stillwindClsx` to join class names. In development,
 Stillwind imports a checked version that reports invalid values.
 
+A custom property accepts these values:
+
+| Value                 | Result                                                      |
+| --------------------- | ----------------------------------------------------------- |
+| A string              | The string as CSS text                                      |
+| A number              | The number without a unit. `NaN` is an error in development |
+| A `URL` object        | `url("...")`                                                |
+| `true`                | One space                                                   |
+| `false`               | `initial`                                                   |
+| `null` or `undefined` | The property is not set                                     |
+
+When a later input omits a property with `null` or `undefined`, the value of an
+earlier input stays.
+
+Custom properties inherit. When an element does not set a property, `var()` reads
+the value from an ancestor, and uses its fallback only when no ancestor sets the
+property. Pass `false` to use the fallback in any case.
+
+## Omitted values
+
+The meaning of `undefined`, `null`, and `false` depends on where you write the
+value:
+
+| Position                                           | `undefined`                | `null`                    | `false`                    |
+| -------------------------------------------------- | -------------------------- | ------------------------- | -------------------------- |
+| An input of `style()`                              | Adds nothing               | Adds nothing              | Adds nothing               |
+| A custom property                                  | Does not set the property  | Does not set the property | Sets it to `initial`       |
+| A `class` field                                    | Adds nothing               | Adds nothing              | Adds nothing               |
+| An option in a [recipe](/docs/macros/recipe) call  | Selects the default option | Selects no option         | Selects the `false` option |
+| A key of [`style.forward()`](/docs/macros/forward) | Adds nothing               | Adds nothing              | Adds nothing               |
+
 ## Base styles
 
 A stored `style()` result passed to another call is a base. The compiler places

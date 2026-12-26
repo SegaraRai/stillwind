@@ -12,13 +12,17 @@ let count = 0;
 for (const runtime of runtimes) {
   for (const item of cases) {
     for (const truth of [false, true]) {
-      for (const valueKind of ["number", "boolean", "text", "url", "coercion", "getter"]) {
+      const valueKinds = ["number", "boolean", "text", "url", "coercion", "getter"];
+      // Only optional custom properties accept a value that omits them.
+      for (const valueKind of item.optional ? [...valueKinds, "missing"] : valueKinds) {
         const execute = (code) => {
           const state = { current: 0 };
           const value = (index) => {
             switch (valueKind) {
               case "number":
                 return index;
+              case "missing":
+                return (index % 2 === 0) === truth ? undefined : index;
               case "boolean":
                 return index % 2 === 0;
               case "text":

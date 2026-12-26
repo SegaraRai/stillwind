@@ -112,7 +112,10 @@ export const item = style("flex", anchor.positionAnchor(), { "--x": size });"#,
     assert_eq!(result.classes.len(), 1, "{:?}", result.classes);
     let output = result.transforms[0].replacement.as_str();
     assert!(output.contains("className:"), "{output}");
-    assert!(output.contains("style:{"), "{output}");
+    assert!(
+        output.contains("style:stillwindCustomProperties({"),
+        "{output}"
+    );
 }
 
 #[test]

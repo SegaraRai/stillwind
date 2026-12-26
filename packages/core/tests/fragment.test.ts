@@ -243,6 +243,18 @@ test("CSS values preserve strings and zero, encode boolean switches and quote UR
   );
 });
 
+test("omitted custom properties keep earlier values and leave no style behind", () => {
+  expect(runtime.stillwindCssValue(null)).toBeUndefined();
+  expect(runtime.stillwindCssValue(undefined)).toBeUndefined();
+  for (const { merge, customPropertiesKey, stringStyle } of outputs) {
+    const omitted = { [customPropertiesKey]: { "--x": undefined } };
+    expect(merge(omitted)).toStrictEqual({});
+    expect(merge({ [customPropertiesKey]: { "--x": "1" } }, omitted).style).toStrictEqual(
+      stringStyle ? "--x:1" : { "--x": "1" },
+    );
+  }
+});
+
 test("boolean switches retain whitespace and initial in framework style props", () => {
   for (const { merge, customPropertiesKey, stringStyle } of outputs) {
     for (const enabled of [true, false]) {
