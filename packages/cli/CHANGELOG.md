@@ -1,5 +1,26 @@
 # @stillwind/cli
 
+## 0.19.1
+
+### Patch Changes
+
+- Linting and editor diagnostics are fast again for arbitrary colors with an opacity modifier in utilities that only set a color, such as `bg-[#f00]/50` and `fill-[#f00]/50`. Since 0.19.0, the search for a shorter utility compared the CSS of every theme color for each of these candidates. One search takes less than 1 ms instead of about 40 ms.
+
+- Completion opens quickly after a space or a variant such as `hover:`. The list contains the variants and the first 500 utilities until you type part of a utility name, and then every matching utility. This also applies to `@apply`. With the full utility registry, the list opens in about 0.1 seconds instead of 6 to 7 seconds.
+
+- Hover, completion, and colors answer much sooner after an edit in a large project. The language server now resolves the imports of all source files together when an editor request arrives before diagnostics. After an edit, it queries TypeScript again only for the edited file and the files that import it. A change to a closed source file, such as one that a formatter or another tool writes, no longer restarts the whole analysis. In a SvelteKit application where 256 source files are analyzed together, a completion after one typed character takes about 1 second instead of about 30 seconds.
+
+- `stillwind lint` and `stillwind check` reuse stored results for files that import components from a package, such as `astro/components`. These files were analyzed again in each run. Runs without changes also read the stored results faster: about 1 second instead of 1.5 seconds in an application with 524 source files.
+
+- Hover, completion, and diagnostics answer sooner after an edit of a stylesheet, and after a document closes. The language server keeps the TypeScript results of the source files, because a stylesheet does not change them. In a SvelteKit application where 256 source files are analyzed together, a hover after a stylesheet edit takes about 1.2 seconds instead of 3 seconds.
+
+- The language server ignores content changes of existing files that no analysis has read, such as a closed test file that another tool writes. Each change of such a file in the configured `files` restarted the analysis, which took about 3 seconds in a large SvelteKit application.
+
+- Updated dependencies:
+  - @stillwind/analysis@0.19.1
+  - @stillwind/language-server@0.19.1
+  - @stillwind/native@0.19.1
+
 ## 0.19.0
 
 ### Minor Changes
