@@ -177,7 +177,7 @@ export async function queryPluginPaths(
   options: {
     root: string;
     names: readonly string[];
-    host?: PluginPathHost;
+    host?: PluginPathHost | undefined;
     documentUri(id: string): string;
   },
 ): Promise<EditorResult | undefined> {

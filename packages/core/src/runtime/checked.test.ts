@@ -69,6 +69,11 @@ test("production and development runtimes share keys and valid materialization",
 
 test("checked forwarding rejects values that the framework cannot apply", () => {
   expect(stillwindClassObjectForwardChecked(null)).toStrictEqual({});
+  expect(
+    stillwindClassObjectMergeChecked(
+      stillwindClassObjectForwardArraysChecked({ class: "a", style: false }),
+    ),
+  ).toStrictEqual({ class: "a" });
   expect(() => stillwindClassObjectForwardChecked("x")).toThrow(/as an object/);
   expect(() => stillwindClassObjectForwardChecked({ class: Symbol("x") })).toThrow(
     /unsupported class value/,

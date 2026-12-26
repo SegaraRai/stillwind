@@ -140,10 +140,12 @@ export class TsrsChecker {
   /** Direct files and subdirectories for each ancestor directory of `#virtualFiles`. */
   #virtualDirs = new Map<string, FileSystemEntries>();
   /** Cached declaration roots from `parseConfigFile` for the current overlay config and `.d.ts` set. */
-  #configuredCache?: {
-    key: string;
-    declarations: readonly string[];
-  };
+  #configuredCache?:
+    | {
+        key: string;
+        declarations: readonly string[];
+      }
+    | undefined;
 
   /**
    * Starts a checker API for a project root without creating its first snapshot.

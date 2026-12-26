@@ -24,19 +24,19 @@ export type TailwindConfig = Config;
  */
 export type UtilitySortOptions = {
   /** Sorts utilities within each static string or template segment. Defaults to true. */
-  stringLiterals?: boolean;
+  stringLiterals?: boolean | undefined;
   /**
    * Groups arrays, argument lists, and object entries by input kind. Defaults to true.
    * Each ref's marker precedes its projections. Bases, utilities, and custom
    * properties follow. Each group retains its original order.
    */
-  arrays?: boolean;
+  arrays?: boolean | undefined;
   /** Sorts utilities within each CSS `@apply` statement. Defaults to true. */
-  applyUtilities?: boolean;
+  applyUtilities?: boolean | undefined;
   /** Orders adjacent CSS `@apply` statements while preserving competing writes. Defaults to false. */
-  applyStatements?: boolean;
+  applyStatements?: boolean | undefined;
   /** Orders adjacent applied CSS `@variant` blocks while preserving competing writes. Defaults to false. */
-  variantBlocks?: boolean;
+  variantBlocks?: boolean | undefined;
 };
 
 /**
@@ -54,14 +54,14 @@ export interface SourceLocationOptions {
    * digits, `-`, and `_`. Defaults to the prefix followed by `source`, such as `--sw-source`.
    * False declares no property.
    */
-  property?: string | false;
+  property?: string | false | undefined;
   /**
    * Attribute that is added to the props that a call returns, with the location as its value.
    * Recipe values receive no attribute, and `applyStyle` does not write it. The name starts
    * with `data-` and contains only ASCII lowercase letters, digits, `-`, `_`, and `.`.
    * Defaults to `data-stillwind-source`. False adds no attribute.
    */
-  attribute?: string | false;
+  attribute?: string | false | undefined;
 }
 
 /**
@@ -69,7 +69,7 @@ export interface SourceLocationOptions {
  */
 export interface BuildOptions {
   /** Applies producer CSS to the document. Defaults to true. */
-  automatic?: boolean;
+  automatic?: boolean | undefined;
 }
 
 /**
@@ -80,86 +80,86 @@ export interface BaseConfig {
    * Lint presets and rule overrides. Omission uses recommended.
    * False or an empty object disables lint rules and fixes while retaining compiler diagnostics.
    */
-  lint?: LintConfig;
+  lint?: LintConfig | undefined;
   /** Targets for Stillwind sorting. False disables explicit sorting and its diagnostics and fixes. */
-  sort?: UtilitySortOptions | false;
+  sort?: UtilitySortOptions | false | undefined;
   /**
    * Project directory, absolute or relative to the configuration file's directory.
    * An inline override uses the application's build root instead. Defaults to that base directory.
    */
-  root?: string;
+  root?: string | undefined;
   /**
    * TypeScript configuration path, absolute or relative to the adapter project root. Omission
    * selects an existing root `tsconfig.json`. False uses isolated checker defaults. Semantic
    * resolution uses these same settings. Backends capture them when created. Recreate the backend
    * to apply changed settings.
    */
-  tsconfig?: string | false;
+  tsconfig?: string | false | undefined;
   /** Design-system stylesheet, absolute or relative to the project root.  */
-  css?: string;
+  css?: string | undefined;
   /**
    * Orders utilities by authored definition positions or Tailwind property metadata.
    * Authored order uses the property metadata for utilities whose definitions share a name.
    * Defaults to authored.
    */
-  utilityOrder?: "authored" | "tailwind";
+  utilityOrder?: "authored" | "tailwind" | undefined;
   /**
    * Minimum browser versions, such as ["chrome111", "firefox113", "safari17"].
    * A single string is accepted. An empty list keeps color fallbacks.
    * Omission uses adapter defaults, or keeps fallbacks when the host supplies none.
    * Removes generated compatibility branches only when every target supports the value.
    */
-  target?: string | readonly string[];
+  target?: string | readonly string[] | undefined;
   /**
    * Namespace for Stillwind-owned CSS identifiers.
    * Starts with --, ends with -, and contains no whitespace.
    * Defaults to --sw-.
    */
-  prefix?: string;
+  prefix?: string | undefined;
   /**
    * Namespace for Tailwind-compatible custom properties.
    * Uses the same format as prefix and may equal it.
    * Defaults to --tw-.
    */
-  tailwindPrefix?: string;
+  tailwindPrefix?: string | undefined;
   /**
    * Replaces the leading -- of theme variables in generated CSS. Uses the same format as
    * prefix and may equal the other prefixes. Omission keeps the authored names.
    */
-  themePrefix?: string;
+  themePrefix?: string | undefined;
   /**
    * Stable namespace included in generated class identities. Use the same value for
    * client and server builds. Changing it changes those identities. Defaults to empty.
    */
-  classNamespace?: string;
+  classNamespace?: string | undefined;
   /**
    * Emit native CSS if() for experimental values and variants. False uses fallback helpers.
    * Defaults to false. Comparisons, negated variants, and CSS-wide helper branches require true.
    */
-  useCssIf?: boolean;
+  useCssIf?: boolean | undefined;
   /**
    * Host name generators, one optional function per identifier family. A function
    * returns the name to write, or `undefined` to keep the compiler's own name. A
    * generator must be pure: the same request has to produce the same name. Keep the
    * functions stable for the life of the session, and update `namingRevision` with them.
    */
-  naming?: NativeIdentifierNaming;
+  naming?: NativeIdentifierNaming | undefined;
   /**
    * Caller-supplied revision of naming callbacks, included in artifact cache keys. Update it when
    * callbacks change. The compiler does not derive it from functions. Defaults to an empty string.
    */
-  namingRevision?: string;
+  namingRevision?: string | undefined;
   /**
    * Number of base-36 hash digits kept in built-in generated names. Defaults to 5.
    * Integer values from 1 to 50 are accepted. Raising it lowers the chance of a collision.
    */
-  hashLength?: number;
+  hashLength?: number | undefined;
   /**
    * Plugins that `@plugin` statements of the design-system stylesheet select by name. An entry
    * takes precedence over a package of the same name. A plugin without a matching statement is
    * not loaded.
    */
-  plugins?: readonly StillwindPlugin[];
+  plugins?: readonly StillwindPlugin[] | undefined;
   /**
    * Tailwind CSS configuration, or a promise for one, in place of Tailwind's `@config`. The host
    * awaits it when it loads the design-system stylesheet, which requires the `tailwindcss`
@@ -171,28 +171,28 @@ export interface BaseConfig {
    * that `darkMode` defines. Plugins can read `prefix` and `blocklist` through `config()`, but
    * these keys do not change output. Other keys have no effect.
    */
-  tailwind?: TailwindConfig | Promise<TailwindConfig>;
+  tailwind?: TailwindConfig | Promise<TailwindConfig> | undefined;
   /**
    * Makes class utilities important, as Tailwind's `important` configuration key does. True
    * marks every declaration of a class utility `!important`. A selector nests each class utility
    * rule in a rule with that selector. Neither form changes `@apply`. Setting both this field and
    * `tailwind.important` is an error.
    */
-  important?: true | string;
+  important?: true | string | undefined;
   /**
    * Positive finite number of pixels per rem in the documents that use the CSS. Defaults to 16.
    * Canonical lint converts pixel spacing with it, and editor previews annotate rem values with it.
    * Media and container query annotations always use 16 because browsers evaluate rem there
    * against the initial font size.
    */
-  rootFontSize?: number;
+  rootFontSize?: number | undefined;
   /**
    * Names under which development builds record the location of each `style()` call, to find
    * the call from browser developer tools. Omitted fields use their defaults. False records no
    * location. Use the same setting for client and server builds, because the attribute is part
    * of rendered markup.
    */
-  sourceLocations?: SourceLocationOptions | false;
+  sourceLocations?: SourceLocationOptions | false | undefined;
 }
 
 /**

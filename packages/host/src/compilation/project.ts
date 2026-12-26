@@ -105,27 +105,31 @@ export class CompilationProject {
   /** Sources keyed by normalized resolver ID. Windows paths ignore case. */
   readonly #sources = new Map<string, CapturedSource>();
   /** Collected facts keyed by normalized resolver ID. Present only when sources stay unchanged. */
-  readonly #facts?: Map<string, NativeTypeFact[]>;
+  readonly #facts?: Map<string, NativeTypeFact[]> | undefined;
   /** Collected available facts and unverified ranges keyed by normalized resolver ID. */
-  readonly #availableFacts?: Map<string, AvailableFacts>;
+  readonly #availableFacts?: Map<string, AvailableFacts> | undefined;
   /** Compiled module outputs cached for one fixed-source session and active design-system loader. */
-  #compiledOutputs?: {
-    session: NativeProjectSession;
-    loader: NativeDesignSystemLoader | undefined;
-    outputs: Map<string, ProjectModuleOutput>;
-  };
+  #compiledOutputs?:
+    | {
+        session: NativeProjectSession;
+        loader: NativeDesignSystemLoader | undefined;
+        outputs: Map<string, ProjectModuleOutput>;
+      }
+    | undefined;
   /**
    * Host import resolutions keyed by importer resolver ID and specifier. Present only when sources
    * stay unchanged.
    */
-  readonly #imports?: Map<
-    string,
-    {
-      resolved: ReturnType<CompilerHost["resolve"]>;
-      /** Resolver domains that produced the stored answer or whose own answer matched it. */
-      domains: Set<string | undefined>;
-    }
-  >;
+  readonly #imports?:
+    | Map<
+        string,
+        {
+          resolved: ReturnType<CompilerHost["resolve"]>;
+          /** Resolver domains that produced the stored answer or whose own answer matched it. */
+          domains: Set<string | undefined>;
+        }
+      >
+    | undefined;
   /**
    * Checker answers for every import of the prepared sources, from the last round of {@link link}
    * in a revision. Later installations do not clear them.
@@ -140,16 +144,18 @@ export class CompilationProject {
    * Checker answers from the last linked revision before {@link edit} removed a source. {@link link}
    * reuses the answers that the edited text cannot change.
    */
-  #carried?: {
-    /** Texts of the prepared sources in that revision, keyed by normalized resolver ID. */
-    texts: ReadonlyMap<string, string>;
-    /** Resolved identities by authored specifier, keyed by importer resolver ID. */
-    answers: ReadonlyMap<string, ReadonlyMap<string, string>>;
-    /** Collected available facts keyed by normalized resolver ID. */
-    facts: ReadonlyMap<string, AvailableFacts>;
-  };
+  #carried?:
+    | {
+        /** Texts of the prepared sources in that revision, keyed by normalized resolver ID. */
+        texts: ReadonlyMap<string, string>;
+        /** Resolved identities by authored specifier, keyed by importer resolver ID. */
+        answers: ReadonlyMap<string, ReadonlyMap<string, string>>;
+        /** Collected available facts keyed by normalized resolver ID. */
+        facts: ReadonlyMap<string, AvailableFacts>;
+      }
+    | undefined;
   /** Import answers cached per resolver ID for the currently installed checker inputs. */
-  #resolutions?: Map<string, ImportAnswers>;
+  #resolutions?: Map<string, ImportAnswers> | undefined;
   /**
    * Export descriptions of sources that {@link invalidateFile} removed after a content change,
    * keyed by normalized resolver ID. Undefined records a source whose exports could not be
@@ -175,12 +181,14 @@ export class CompilationProject {
   /** Prepares loaded inputs in place of `prepareSource`, for example from stored projections. */
   #prepareInput: (input: ProjectInput) => Promise<PreparedSource> = prepareSource;
   /** Last backend and inputs installed by this project. */
-  #installed?: {
-    backend: TypeFactsBackend;
-    generation: number;
-    inputs?: SemanticInputs;
-    sources: readonly TypeFactSource[];
-  };
+  #installed?:
+    | {
+        backend: TypeFactsBackend;
+        generation: number;
+        inputs?: SemanticInputs | undefined;
+        sources: readonly TypeFactSource[];
+      }
+    | undefined;
 
   /**
    * Creates an empty project.

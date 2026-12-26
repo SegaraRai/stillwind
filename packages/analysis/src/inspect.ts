@@ -309,7 +309,7 @@ async function selectPreviews(
 export async function inspect(
   options: Omit<RewriteOptions, "patterns"> & {
     /** Targets as written on the command line. */
-    targets?: readonly string[];
+    targets?: readonly string[] | undefined;
   } = {},
 ): Promise<InspectResult> {
   const targets = (options.targets ?? []).map(parseInspectTarget);

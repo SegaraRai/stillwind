@@ -40,7 +40,7 @@ for (const framework of ["vue", "svelte", "astro"] satisfies Framework[]) {
       vite: {
         cacheDir: path.join(root, ".vite"),
         plugins: [plugin],
-      } as unknown as Parameters<typeof astroDev>[0]["vite"],
+      } as unknown as NonNullable<Parameters<typeof astroDev>[0]["vite"]>,
     };
     const server = await astroDev(config);
     close.push(() => server.stop());

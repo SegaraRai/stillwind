@@ -30,7 +30,10 @@ export function registerFixture(input: Fixture, packageUrl: URL): void {
         id: ContractId,
         name: string,
         run: () => Promise<void>,
-        options: { skip?: boolean; expectedFailure?: ExpectedFailure } = {},
+        options: {
+          skip?: boolean;
+          expectedFailure?: ExpectedFailure | undefined;
+        } = {},
       ) => {
         const label =
           name + (options.expectedFailure ? ` (${failureReason(options.expectedFailure)})` : "");

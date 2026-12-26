@@ -78,7 +78,7 @@ export async function resolveBrowserConfig(
   /** Selected project with merged overrides, compiler defaults, and absolute paths. */
   config: AnalysisProjectConfig;
   /** Absolute virtual configuration path, or undefined when no file was loaded. */
-  configFile?: string;
+  configFile?: string | undefined;
   /** Projects in authored order, with the selected entry replaced by config. Inline-only settings return one project. */
   projects: AnalysisProjectConfig[];
 }> {

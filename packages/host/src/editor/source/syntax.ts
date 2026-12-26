@@ -100,7 +100,7 @@ function syntaxTree(
   text: string,
   limit: number,
   result: {
-    program?: string | null;
+    program?: string | null | undefined;
     symbols: number[];
     mutated: boolean[];
     references: number[];

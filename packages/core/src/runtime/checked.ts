@@ -153,7 +153,7 @@ export function toFragmentChecked(
  * @returns The result of `forwardFragment` for valid props.
  * @throws TypeError when the value is neither an object nor null or undefined, when a class
  * value is rejected by `stillwindClsxChecked`, or when the style is not a string, an object,
- * or, with `styleArrays`, an array.
+ * false, null, undefined, or, with `styleArrays`, an array.
  */
 export function forwardFragmentChecked(
   options: FragmentRuntimeOptions,
@@ -170,6 +170,7 @@ export function forwardFragmentChecked(
   const style = value.style;
   if (
     style != null &&
+    style !== false &&
     typeof style !== "string" &&
     !(isObject(style) && (!Array.isArray(style) || styleArrays))
   ) {

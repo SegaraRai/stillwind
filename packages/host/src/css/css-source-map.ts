@@ -118,7 +118,7 @@ export interface CssLocations {
 /** CSS and native source locations before resource URLs and upstream maps are composed. */
 export interface CssSourceMapInput {
   /** Preserved notices selected for this CSS body. */
-  banners?: readonly string[];
+  banners?: readonly string[] | undefined;
   /** Stylesheet text containing any unresolved resource placeholder tokens. */
   css: string;
   /** Native source locations whose generated offsets count UTF-8 bytes in `css`. */

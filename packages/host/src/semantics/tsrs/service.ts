@@ -38,30 +38,34 @@ export type TypeFact = NativeTypeFact;
  */
 export class TsrsFactsService implements TypeFactsBackend {
   /** Project inputs retained until setProjectSources replaces them. Queries select a subset. */
-  #installed?: {
-    sources: readonly TypeFactSource[];
-    assets: ReadonlyMap<string, readonly AssetRecord[]>;
-    inputs: TypeFactsInputs;
-  };
+  #installed?:
+    | {
+        sources: readonly TypeFactSource[];
+        assets: ReadonlyMap<string, readonly AssetRecord[]>;
+        inputs: TypeFactsInputs;
+      }
+    | undefined;
 
   /** Checker buffers prepared from the installed project inputs. */
-  #prepared?: PreparedProject;
+  #prepared?: PreparedProject | undefined;
 
   /**
    * Producer types registered for one prepared project in one checker snapshot. Queries against
    * the same installed project reuse it until the snapshot or the preparation changes.
    */
-  #decoder?: {
-    snapshot: number;
-    prepared: PreparedProject;
-    decoder: AssetTypeDecoder;
-    /** Checker filenames whose producers the decoder has registered. */
-    registered: Set<string>;
-    /** Import specifiers of files whose producers the decoder has seen, as authored. */
-    seenImports: Set<string>;
-    /** Mappings of `prepared` grouped by resolver identity. */
-    bySource: Map<string, CheckerSource[]>;
-  };
+  #decoder?:
+    | {
+        snapshot: number;
+        prepared: PreparedProject;
+        decoder: AssetTypeDecoder;
+        /** Checker filenames whose producers the decoder has registered. */
+        registered: Set<string>;
+        /** Import specifiers of files whose producers the decoder has seen, as authored. */
+        seenImports: Set<string>;
+        /** Mappings of `prepared` grouped by resolver identity. */
+        bySource: Map<string, CheckerSource[]>;
+      }
+    | undefined;
 
   /** Checker buffers of earlier preparations, reused while their inputs stay the same. */
   readonly #checkerSources: CheckerSourceCache = new WeakMap();

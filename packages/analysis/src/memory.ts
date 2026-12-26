@@ -9,7 +9,7 @@ export interface MemoryAnalysisInput {
   /** Original text of all open documents, keyed by URI. The snapshot is independent of later updates. */
   documents: ReadonlyMap<string, string>;
   /** Optional cancellation signal. The workspace also checks it before and after calling compile. */
-  signal?: AbortSignal;
+  signal?: AbortSignal | undefined;
 }
 
 /** Supplies the browser's WASM compiler, module loader, and type-facts service. */

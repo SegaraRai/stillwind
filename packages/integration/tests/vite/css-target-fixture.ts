@@ -137,7 +137,7 @@ export async function buildCssTargetFixture(testCase: CssTargetCase) {
       configFile: false,
       logLevel: "silent",
       plugins: [stillwind({ target: testCase.inlineTarget, emission: testCase.emission })],
-      environments: testCase.environments,
+      ...(testCase.environments ? { environments: testCase.environments } : {}),
       build: {
         write: false,
         minify: false,

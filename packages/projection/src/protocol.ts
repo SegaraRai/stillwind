@@ -10,9 +10,9 @@ export interface SourceDocument {
   /** Format of this text, independent of the selected output framework. */
   readonly format: SourceFormat;
   /** Serialized source map from this document to the source that produced it, when available. */
-  readonly upstreamMap?: string;
+  readonly upstreamMap?: string | undefined;
   /** Exact source name used in emitted maps. Preparation defaults it to `uri` when omitted. */
-  readonly sourceMapSource?: string;
+  readonly sourceMapSource?: string | undefined;
 }
 
 /** Parser settings for the accompanying script buffer. */
@@ -44,11 +44,12 @@ export interface ProjectMetadata {
     | "solid"
     | "svelte"
     | "vanilla"
-    | "vue";
+    | "vue"
+    | undefined;
   /** Stylesheet module specifiers injected into a verified macro import realm, in import order. */
-  stylesheetImports?: string[];
+  stylesheetImports?: string[] | undefined;
   /** Module exporting CSS to replace an explicit `stillwind/module-css` import. */
-  moduleCssImport?: string;
+  moduleCssImport?: string | undefined;
 }
 
 /** Document and host metadata supplied to `prepareSource` before parsing or conversion. */

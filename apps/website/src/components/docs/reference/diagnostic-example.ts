@@ -29,7 +29,7 @@ import { referenceCompiler } from "../../../lib/docs/reference/compiler";
 
 export interface ExampleSource {
   language: "ts" | "tsx" | "css" | "json" | "html";
-  title?: string;
+  title?: string | undefined;
   code: string;
 }
 
@@ -37,7 +37,12 @@ export interface ExampleDiagnostic {
   code: string;
   message: string;
   notes: string[];
-  labels: { source: number; start: number; end: number; message?: string }[];
+  labels: {
+    source: number;
+    start: number;
+    end: number;
+    message?: string | undefined;
+  }[];
 }
 
 export interface DiagnosticExample {

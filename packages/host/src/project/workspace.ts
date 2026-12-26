@@ -71,7 +71,7 @@ export class AnalysisWorkspace {
    */
   #stamps?: Map<string, string>;
   /** Cache file of each project, in project order, when the workspace keeps results between runs. */
-  readonly #caches?: readonly AnalysisCacheOptions[];
+  readonly #caches?: readonly AnalysisCacheOptions[] | undefined;
   /** Absolute path evaluated when this workspace opened. Reopen the workspace to apply configuration changes. */
   readonly configFile: string;
   /** Fixed project records in configuration order. Each analysis service owns mutable state. */
@@ -115,7 +115,7 @@ export class AnalysisWorkspace {
        * A reused result has a reduced graph, as `AnalysisProject.analyzeAll` describes. Use it
        * only when files do not change during the analysis.
        */
-      cache?: boolean;
+      cache?: boolean | undefined;
     } = {},
   ): Promise<AnalysisWorkspace> {
     configFile = path.resolve(configFile);
@@ -203,7 +203,7 @@ export class AnalysisWorkspace {
     patterns?: string[],
     options: {
       /** Adds the stylesheets that the project lints, as {@link lintsStylesheet} selects them. */
-      stylesheets?: boolean;
+      stylesheets?: boolean | undefined;
     } = {},
   ): Promise<string[]> {
     const filters = patterns?.map((pattern) => {

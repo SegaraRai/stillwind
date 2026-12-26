@@ -33,7 +33,7 @@ export const contractPolicy = {
 export type ContractId = keyof typeof contractPolicy;
 export interface CasePolicy {
   contract: ContractId;
-  expectedFailure?: ExpectedFailure;
+  expectedFailure?: ExpectedFailure | undefined;
 }
 
 /** Adds the contract's priority to a case's declared policy for reports. */

@@ -41,7 +41,7 @@ export interface IntegrationConfig extends InlineConfig {
    * Production CSS placement. `single` emits one document stylesheet. `split` emits ordered parts
    * selected by chunks. Defaults to `single`.
    */
-  emission?: "single" | "split";
+  emission?: "single" | "split" | undefined;
 }
 
 /** Configuration shared by all compiler environments in one Vite integration instance. */
@@ -62,7 +62,7 @@ export interface ProjectSettings {
    * source files that the selected project's `files` globs select. Undefined for development and
    * watched builds.
    */
-  fixedEntries?: string[];
+  fixedEntries?: string[] | undefined;
   /** Absolute project root after configuration, including the optional compiler root override. */
   projectRoot: string;
   /** Active development server used for resource checks, file watching, and CSS hot messages. */

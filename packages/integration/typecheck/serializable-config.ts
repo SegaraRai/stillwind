@@ -6,6 +6,7 @@ import { stillwindRules } from "../src/turbopack/rules.ts";
 withStillwind({}, { configFile: "stillwind.config.ts", automatic: false });
 stillwindRules({ entries: ["entry.tsx"], utilityOrder: "tailwind" });
 withStillwind({}, { lint: { extends: [lintPresets.strict] } });
+withStillwind({}, { root: process.env.APPLICATION_ROOT });
 stillwindRules({ entries: ["entry.tsx"], lint: { extends: [lintPresets.recommended] } });
 
 // @ts-expect-error Loader workers require serializable inline settings.

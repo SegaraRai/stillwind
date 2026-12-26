@@ -23,22 +23,24 @@ export interface ProducerInput {
    */
   manual: boolean;
   /** Map from loader input back to the original source, used when composing final CSS maps. */
-  upstream?: CssUpstreamMap;
+  upstream?: CssUpstreamMap | undefined;
   /**
    * Transformed dependencies captured through the loader chain. Cached metadata retains them for
    * reconstruction.
    */
-  dependencies?: {
-    /** Complete resolver identity, including the query that selected the transformed dependency. */
-    id: string;
-    /** Source produced by the loaders that ran before Stillwind. */
-    source: string;
-    /**
-     * Map from the captured source back to its original source, when the preceding loaders supplied
-     * one.
-     */
-    upstream?: CssUpstreamMap;
-  }[];
+  dependencies?:
+    | {
+        /** Complete resolver identity, including the query that selected the transformed dependency. */
+        id: string;
+        /** Source produced by the loaders that ran before Stillwind. */
+        source: string;
+        /**
+         * Map from the captured source back to its original source, when the preceding loaders supplied
+         * one.
+         */
+        upstream?: CssUpstreamMap | undefined;
+      }[]
+    | undefined;
 }
 
 /**
@@ -67,14 +69,16 @@ export function recordProducer<Module extends EmissionModule>(
  */
 export interface EmissionModule {
   /** Resource path and query used to identify the shared document CSS carrier. */
-  resource?: string;
+  resource?: string | undefined;
   /** Build metadata retained by the bundler when a module is reused from cache. */
-  buildInfo?: {
-    /** Producer input reconstructed after the compilation graph is complete. */
-    stillwind?: ProducerInput;
-    /** Build fields owned by the bundler or other plugins, retained without interpretation. */
-    [key: string]: unknown;
-  };
+  buildInfo?:
+    | {
+        /** Producer input reconstructed after the compilation graph is complete. */
+        stillwind?: ProducerInput | undefined;
+        /** Build fields owned by the bundler or other plugins, retained without interpretation. */
+        [key: string]: unknown;
+      }
+    | undefined;
 }
 
 /**
@@ -82,11 +86,13 @@ export interface EmissionModule {
  */
 export interface EmissionCompilation<Module extends EmissionModule = EmissionModule> {
   /** Parent compilation used by CSS extraction loaders that run a child compiler. */
-  compiler?: {
-    parentCompilation?: EmissionCompilation<Module>;
-  };
+  compiler?:
+    | {
+        parentCompilation?: EmissionCompilation<Module> | undefined;
+      }
+    | undefined;
   /** Settings evaluated by StillwindPlugin before the build run, reused by producer loaders. */
-  __stillwindConfiguration?: ResolvedIntegrationConfig;
+  __stillwindConfiguration?: ResolvedIntegrationConfig | undefined;
   /** Missing configuration candidates whose creation must trigger a watch rebuild. */
   missingDependencies: {
     /**
@@ -140,7 +146,7 @@ export interface EmissionCompilation<Module extends EmissionModule = EmissionMod
    * Reconstructed document CSS, optionally including an inline source map. Undefined before
    * reconstruction.
    */
-  __stillwindCss?: string;
+  __stillwindCss?: string | undefined;
 }
 
 /**
@@ -151,16 +157,16 @@ export interface EmissionContext<
   Module extends EmissionModule = EmissionModule,
 > extends ResolverHost {
   /** Current compilation, required when recording producers or installing document CSS reconstruction. */
-  _compilation?: EmissionCompilation<Module>;
+  _compilation?: EmissionCompilation<Module> | undefined;
   /** Compiler whose shared project document CSS reconstruction uses with the producer loaders. */
-  _compiler?: ProjectCompiler;
+  _compiler?: ProjectCompiler | undefined;
   /** Current bundler module whose buildInfo retains producer metadata. */
-  _module?: Module;
+  _module?: Module | undefined;
   /**
    * Bundler mode forwarded to CSS reconstruction. Only `development` selects development
    * compilation.
    */
-  mode?: string;
+  mode?: string | undefined;
 }
 
 /**

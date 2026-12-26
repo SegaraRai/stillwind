@@ -52,7 +52,7 @@ test("loading marks files for stylesheet lint and reports their identities", asy
     documentUri: (id) => `file://${id}`,
     sourceMapSource: (id) => `file://${id}`,
     watch: () => {},
-    lint,
+    ...(lint ? { lint } : {}),
   });
   expect((await loadCssGraph("/app/app.css", {}, host())).lintSources).toEqual([
     "/app/app.css",
@@ -136,7 +136,7 @@ test("plugins list directories through the host and watch directories apart from
       load: async () => expect.fail("unexpected plugin load"),
       resolve: async () => undefined,
       read: async (id) => expect.fail(`unexpected plugin read of ${id}`),
-      list,
+      ...(list ? { list } : {}),
     },
   });
 

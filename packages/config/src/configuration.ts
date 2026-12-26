@@ -26,7 +26,7 @@ export interface AnalysisProjectConfig extends BaseConfig, BuildOptions {
   /** Nonempty design-system stylesheet path, absolute or relative to root. Authored whitespace is preserved. */
   css: string;
   /** Optional nonempty identifier used to select this project. Names must be unique, and authored whitespace is preserved. */
-  name?: string;
+  name?: string | undefined;
   /**
    * Nonempty list of globs relative to root. Analysis enumerates these targets and filters reports
    * to their scope. Imported dependencies and global declarations can lie outside this scope.
@@ -35,17 +35,17 @@ export interface AnalysisProjectConfig extends BaseConfig, BuildOptions {
    */
   files: readonly string[];
   /** Globs relative to root that remove analysis targets. node_modules and .git are always excluded. */
-  exclude?: readonly string[];
+  exclude?: readonly string[] | undefined;
   /** Omission reads files and prepares supported framework documents. */
-  sources?: SourceProvider;
+  sources?: SourceProvider | undefined;
   /** Omission uses built-in framework converters. Custom preparation applies to unprepared inputs only. */
-  projection?: ProjectionProvider;
+  projection?: ProjectionProvider | undefined;
   /** False skips checker queries while retaining locally determined diagnostics. */
-  typeFacts?: false;
+  typeFacts?: false | undefined;
   /** Comments that editor previews add after values. Omission uses the defaults of each field. */
-  preview?: PreviewOptions;
+  preview?: PreviewOptions | undefined;
   /** Project-scoped formatting hooks executed in array order by CLI `fmt` and `check`. */
-  hooks?: readonly AnalysisHook[];
+  hooks?: readonly AnalysisHook[] | undefined;
 }
 
 /**
@@ -56,18 +56,18 @@ export interface PreviewOptions {
    * Adds the resolved value after each theme `var()` and after each `calc()` that evaluates to one
    * value. Defaults to true.
    */
-  themeValues?: boolean;
+  themeValues?: boolean | undefined;
   /**
    * Adds pixel equivalents for rem values, using the project's rootFontSize. Media and container
    * queries use 16 pixels per rem. Defaults to true.
    */
-  pixelEquivalents?: boolean;
+  pixelEquivalents?: boolean | undefined;
   /**
    * Adds hexadecimal sRGB equivalents for colors. "exact" skips colors outside the sRGB gamut.
    * "approximate" maps those colors into the gamut and marks the result with `≈`. False adds no
    * color comments. Defaults to "approximate".
    */
-  colorEquivalents?: "approximate" | "exact" | false;
+  colorEquivalents?: "approximate" | "exact" | false | undefined;
 }
 
 type Captured<T> = T extends (...arguments_: never[]) => unknown

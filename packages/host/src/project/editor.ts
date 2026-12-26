@@ -54,7 +54,7 @@ export interface EditorAnalysis {
    * Current compilation output, including reports for partial results when available. Stale or
    * cancelled analysis removes this field.
    */
-  output?: BindingOutput;
+  output?: BindingOutput | undefined;
   /**
    * Caught exception message. Compiler reports returned in collect mode do not populate this field.
    */
@@ -73,14 +73,16 @@ export interface EditorAnalysis {
    * Successful preview retained for this document when analysis started. Failed, stale, or
    * cancelled attempts do not replace the stored success.
    */
-  previousSuccess?: {
-    /** Document version that produced the retained preview. */
-    version: number;
-    /** Project revision captured by the successful analysis. */
-    revision: number;
-    /** Successful compiler output retained for editor preview. */
-    output: BindingOutput;
-  };
+  previousSuccess?:
+    | {
+        /** Document version that produced the retained preview. */
+        version: number;
+        /** Project revision captured by the successful analysis. */
+        revision: number;
+        /** Successful compiler output retained for editor preview. */
+        output: BindingOutput;
+      }
+    | undefined;
 }
 
 /** Versioned, unpublished previews. Each request owns its compiler session. */

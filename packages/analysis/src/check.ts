@@ -34,7 +34,7 @@ export interface CheckResult {
 export async function check(
   options: RewriteOptions & {
     /** Applies converged automatic fixes and utility sorting, and saves changed files. */
-    fix?: boolean;
+    fix?: boolean | undefined;
   } = {},
 ): Promise<CheckResult> {
   const result = await rewriteFiles(

@@ -43,7 +43,7 @@ export class ViteEnvironment {
   readonly #themeChanges = new Set<string>();
 
   /** One unfiltered document per watched environment. File events can arrive during planning. */
-  #document?: Promise<StylesheetPlan>;
+  #document?: Promise<StylesheetPlan> | undefined;
   /**
    * Promise released by the latest queued operation. It resolves even when that operation fails, so
    * later work can continue.
@@ -67,7 +67,7 @@ export class ViteEnvironment {
    * Production assets and manifest from the latest stylesheet emission. Build start clears this
    * value.
    */
-  buildOutput?: BuildOutput;
+  buildOutput?: BuildOutput | undefined;
 
   /**
    * Creates isolated compilation state for a Vite environment.

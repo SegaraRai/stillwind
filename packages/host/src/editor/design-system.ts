@@ -13,7 +13,7 @@ export type DesignSystemRequest =
       /** Token names without or with the leading `--`, where `*` matches any text. */
       targets: readonly string[];
       /** Keeps tokens with this origin. Omission keeps every token. */
-      source?: DesignTokenSource;
+      source?: DesignTokenSource | undefined;
     }
   | {
       /** Requests utilities, or variants, by exact candidate or pattern. */
@@ -21,7 +21,7 @@ export type DesignSystemRequest =
       /** Decoded candidates. A `*` outside brackets and parentheses makes a pattern. */
       targets: readonly string[];
       /** Omits formatted CSS previews from returned candidates. */
-      namesOnly?: boolean;
+      namesOnly?: boolean | undefined;
     };
 
 /**
@@ -85,7 +85,7 @@ export interface DesignSystemContext {
   /** Query over the loaded design system. */
   query: NativeEditorQuery;
   /** Plugins that add dynamic candidates. */
-  plugins?: PluginRuntime;
+  plugins?: PluginRuntime | undefined;
   /** Preview comment settings. */
   annotations: Parameters<NativeEditorQuery["formatCss"]>[1];
 }

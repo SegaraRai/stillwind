@@ -12,11 +12,11 @@ export type RewriteOperation = "sort" | "fixes" | "fixes-and-sort";
  * Failed rewrite planning with the analysis results that prevented writing.
  */
 export class RewriteFailure extends Error {
-  constructor(
-    message: string,
-    readonly results: ReportedResult[],
-  ) {
+  readonly results: ReportedResult[];
+
+  constructor(message: string, results: ReportedResult[]) {
     super(message);
+    this.results = results;
     this.name = "RewriteFailure";
   }
 }
@@ -30,12 +30,14 @@ export interface RewriteInput {
   /** Complete original text against which edits are measured. */
   source: string;
   /** Half-open UTF-16 ranges in source. Only sorting accepts protected ranges. */
-  protectedRanges?: readonly {
-    /** Inclusive original UTF-16 offset. */
-    start: number;
-    /** Exclusive original UTF-16 offset. */
-    end: number;
-  }[];
+  protectedRanges?:
+    | readonly {
+        /** Inclusive original UTF-16 offset. */
+        start: number;
+        /** Exclusive original UTF-16 offset. */
+        end: number;
+      }[]
+    | undefined;
 }
 
 /**
@@ -74,12 +76,21 @@ export interface RewriteBatchResult {
   failures: RewriteFileFailure[];
 }
 
+/** Workspace operations that rewriting needs. Preparation is optional. */
+type RewriteWorkspace = Pick<
+  AnalysisWorkspace,
+  "invalidate" | "update" | "analyze" | "query" | "closeDocument"
+> &
+  Partial<Pick<AnalysisWorkspace, "prepare">>;
+
 /**
  * Owns buffer versions while computing changes against one workspace. Calls must be serialized.
  */
 export class SourceRewriter {
   /** Increasing version assigned to every buffer in each rewrite pass. */
   #version = 0;
+  /** Open workspace whose buffers are reserved for this rewriter. */
+  readonly #workspace: RewriteWorkspace;
 
   /**
    * Attaches rewriting to a workspace whose buffers the caller reserves for this rewriter.
@@ -87,13 +98,9 @@ export class SourceRewriter {
    * @param workspace - Open workspace. Serialize rewrite calls and avoid concurrent updates to input paths.
    * When prepare is available, the rewriter calls it after installing each pass's buffers.
    */
-  constructor(
-    private readonly workspace: Pick<
-      AnalysisWorkspace,
-      "invalidate" | "update" | "analyze" | "query" | "closeDocument"
-    > &
-      Partial<Pick<AnalysisWorkspace, "prepare">>,
-  ) {}
+  constructor(workspace: RewriteWorkspace) {
+    this.#workspace = workspace;
+  }
 
   /**
    * Computes sorting or converged lint fixes without saving files. All input buffers are visible
@@ -124,7 +131,7 @@ export class SourceRewriter {
     const seen = new Map(inputs.map((input) => [input.file, new Set<string>()]));
     try {
       if (!current) {
-        this.workspace.invalidate();
+        this.#workspace.invalidate();
       }
       for (;;) {
         const snapshot = JSON.stringify([
@@ -133,9 +140,9 @@ export class SourceRewriter {
         ]);
         const version = ++this.#version;
         for (const input of buffers) {
-          this.workspace.update(input.file, input.source, version);
+          this.#workspace.update(input.file, input.source, version);
         }
-        await this.workspace.prepare?.(
+        await this.#workspace.prepare?.(
           buffers.filter((input) => !failures.has(input.file)).map((input) => input.file),
         );
         const outputs: RewriteResult[] = [];
@@ -190,7 +197,7 @@ export class SourceRewriter {
       }
     } finally {
       for (const input of inputs) {
-        this.workspace.closeDocument(input.file);
+        this.#workspace.closeDocument(input.file);
       }
     }
   }
@@ -240,11 +247,11 @@ export class SourceRewriter {
       const replacements = new Map(outputs.map((output) => [output.file, output.code]));
       const version = ++this.#version;
       for (const input of inputs) {
-        this.workspace.update(input.file, replacements.get(input.file) ?? input.source, version);
+        this.#workspace.update(input.file, replacements.get(input.file) ?? input.source, version);
       }
-      await this.workspace.prepare?.(outputs.map((output) => output.file));
+      await this.#workspace.prepare?.(outputs.map((output) => output.file));
       for (const output of outputs) {
-        output.results = await this.workspace.analyze(output.file);
+        output.results = await this.#workspace.analyze(output.file);
       }
     }
     return {
@@ -276,15 +283,15 @@ export class SourceRewriter {
     const version = ++this.#version;
     try {
       for (const input of inputs) {
-        this.workspace.update(input.file, replacements.get(input.file) ?? input.source, version);
+        this.#workspace.update(input.file, replacements.get(input.file) ?? input.source, version);
       }
-      await this.workspace.prepare?.(outputs.map((output) => output.file));
+      await this.#workspace.prepare?.(outputs.map((output) => output.file));
       for (const output of outputs) {
-        output.results = await this.workspace.analyze(output.file);
+        output.results = await this.#workspace.analyze(output.file);
       }
     } finally {
       for (const input of inputs) {
-        this.workspace.closeDocument(input.file);
+        this.#workspace.closeDocument(input.file);
       }
     }
   }
@@ -298,7 +305,7 @@ export class SourceRewriter {
    * @throws If analysis is incomplete, syntax is invalid, answers are missing or stale, or projects disagree.
    */
   async #rewriteBuffer(input: RewriteInput, operation: "sort" | "fixes"): Promise<RewriteResult> {
-    const results = await this.workspace.analyze(input.file);
+    const results = await this.#workspace.analyze(input.file);
     if (results.some(({ result }) => result.status !== "complete")) {
       const reasons = results.flatMap(({ result }) =>
         result.status === "complete"
@@ -319,7 +326,7 @@ export class SourceRewriter {
         results,
       );
     }
-    const answers = await this.workspace.query(
+    const answers = await this.#workspace.query(
       input.file,
       operation === "sort"
         ? {

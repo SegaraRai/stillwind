@@ -24,14 +24,14 @@ import "../assets/fonts/jetbrains-mono.css";
 
 interface Props {
   title: string;
-  description?: string;
+  description?: string | undefined;
   entryId: string;
   /** Markdown URL of the page. Undefined when no route publishes the page's Markdown. */
   markdownUrl?: string | undefined;
   sidebar: readonly SidebarItem[];
   breadcrumbs: readonly Breadcrumb[];
   headings: readonly TOCItem[];
-  editUrl?: string;
+  editUrl?: string | undefined;
   prevNext: PrevNext;
 }
 
@@ -86,8 +86,8 @@ const paginationLink = style(
     <link rel="preload" href={jetbrainsMono} as="font" type="font/woff2" crossorigin />
     <NimbusHead
       title={title}
-      description={description}
-      markdownUrl={markdownUrl}
+      {...(description === undefined ? {} : { description })}
+      {...(markdownUrl === undefined ? {} : { markdownUrl })}
       collection="docs"
       entryId={entryId}
       head={[

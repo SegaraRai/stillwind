@@ -18,7 +18,7 @@ const optionSection = style(
 /** Detail of the `search:open` event. */
 interface SearchOpenDetail {
   /** Query that replaces the input value. When this is missing, the dialog keeps the previous input. */
-  query?: string;
+  query?: string | undefined;
 }
 
 /**

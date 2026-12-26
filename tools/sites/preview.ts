@@ -317,7 +317,7 @@ function createGitHub(token: string): GitHub {
         Authorization: `Bearer ${token}`,
         "X-GitHub-Api-Version": "2022-11-28",
       },
-      body: init?.body === undefined ? undefined : JSON.stringify(init.body),
+      ...(init?.body === undefined ? {} : { body: JSON.stringify(init.body) }),
       signal: AbortSignal.timeout(15_000),
     });
     if (response.status === 404 && !init) {

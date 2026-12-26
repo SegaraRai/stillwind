@@ -143,7 +143,7 @@ export interface CssHost {
    * Loads plugin packages and the files that plugins read. Omission limits the graph to
    * configured plugins, whose `resolve` finds nothing and whose `read` fails.
    */
-  plugins?: PluginHost;
+  plugins?: PluginHost | undefined;
 }
 
 /**
@@ -151,11 +151,11 @@ export interface CssHost {
  */
 export interface CssPluginInputs extends TailwindSettings {
   /** Plugins configured for the project. */
-  plugins?: readonly StillwindPlugin[];
+  plugins?: readonly StillwindPlugin[] | undefined;
   /** Absolute project directory passed to plugins. */
   root: string;
   /** Runtime of an earlier load of the same project, whose candidates are resolved again. */
-  previous?: PluginRuntime;
+  previous?: PluginRuntime | undefined;
 }
 
 /**
@@ -233,7 +233,7 @@ export interface LoadedCssGraph {
    * Plugins of the graph's `@plugin` statements and the definitions that they have added. Absent
    * for a graph that a host assembled without loading plugins.
    */
-  plugins?: PluginRuntime;
+  plugins?: PluginRuntime | undefined;
 }
 
 /**

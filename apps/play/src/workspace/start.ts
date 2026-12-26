@@ -13,7 +13,7 @@ export interface Start {
   /** Absolute virtual path of the file to show first. */
   active: string;
   /** Explains a fallback or a version difference to the user. */
-  notice?: string;
+  notice?: string | undefined;
 }
 
 const ENTRY = "/workspace/App.tsx";

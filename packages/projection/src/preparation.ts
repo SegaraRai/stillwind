@@ -22,14 +22,16 @@ export class PreparationError extends Error {
     detail: string;
   };
   /** Converter that produced the failure, when its identity is available. */
-  readonly converter?: ConverterIdentity;
+  readonly converter?: ConverterIdentity | undefined;
   /** Validated original range for a diagnostic. Omission makes the diagnostic document-wide. */
-  readonly range?: {
-    /** Inclusive UTF-16 offset in the original document. */
-    start: number;
-    /** Exclusive UTF-16 offset in the original document, at or after `start`. */
-    end: number;
-  };
+  readonly range?:
+    | {
+        /** Inclusive UTF-16 offset in the original document. */
+        start: number;
+        /** Exclusive UTF-16 offset in the original document, at or after `start`. */
+        end: number;
+      }
+    | undefined;
 
   /**
    * Records a preparation failure without changing the supplied metadata.

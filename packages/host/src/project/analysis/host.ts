@@ -56,9 +56,9 @@ export interface AnalysisHost extends CompilerHost {
    * With this set, a changed file that no analysis read cannot affect results. Omission means that
    * the host does not record them.
    */
-  readonly loads?: ReadonlySet<string>;
+  readonly loads?: ReadonlySet<string> | undefined;
   /** False disables additional semantic queries for this project. */
-  readonly typeFacts?: false;
+  readonly typeFacts?: false | undefined;
   /**
    * Checks whether a resolved target can be analyzed by this host.
    *
@@ -101,25 +101,25 @@ export class AnalysisCss {
   readonly #css: CssHost;
 
   /** CSS loader retained until a CSS update or explicit invalidation. */
-  #loader?: NativeDesignSystemLoader;
+  #loader?: NativeDesignSystemLoader | undefined;
 
   /** Session that uses the retained loader. Replaced when CSS changes. */
-  #session?: NativeProjectSession;
+  #session?: NativeProjectSession | undefined;
 
   /** Query-only CSS graph, rebuilt after CSS changes and kept separate from strict analysis. */
-  #editorCss?: EditorCssGraph;
+  #editorCss?: EditorCssGraph | undefined;
 
   /** Identities that the retained loader marked for stylesheet lint, in load order. */
   #lintSources: string[] = [];
 
   /** Stylesheet lint reports of the session's active loader, kept until that loader changes. */
-  #stylesheetReports?: { loader: NativeDesignSystemLoader; reports: BindingReport[] };
+  #stylesheetReports?: { loader: NativeDesignSystemLoader; reports: BindingReport[] } | undefined;
 
   /**
    * Plugin runtime of the retained loader. A CSS update keeps it as the previous runtime of the
    * next load, so definitions of unchanged plugins survive.
    */
-  #plugins?: PluginRuntime;
+  #plugins?: PluginRuntime | undefined;
 
   /** Host operations are called only inside the project's serialized transactions. */
   readonly #host: AnalysisHost;
@@ -136,7 +136,7 @@ export class AnalysisCss {
       documentUri: (id) => host.css.documentUri(id),
       sourceMapSource: (id) => host.css.sourceMapSource(id),
       plugins: host.css.plugins,
-      lint: host.css.lint?.bind(host.css),
+      ...(host.css.lint ? { lint: host.css.lint.bind(host.css) } : {}),
       watch: (id) => {
         this.#dependencies.add(id);
         host.css.watch(id);

@@ -39,7 +39,7 @@ export async function emitBuildResources(
     if (!reference) {
       reference = context.emitFile({
         type: "asset",
-        name: file.replaceAll("\\", "/").split("/").at(-1),
+        name: file.replaceAll("\\", "/").split("/").at(-1)!,
         source: await readFile(file),
       });
       assets.set(file, reference);

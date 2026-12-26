@@ -134,7 +134,7 @@ interface OrderingNode {
   /** Requests that the traversal follows from this one, in traversal order. */
   next: OrderingNode[];
   /** Settles when {@link target} and {@link next} are known, and is then removed. */
-  pending?: Promise<void>;
+  pending?: Promise<void> | undefined;
   /** Modules that the traversal from this request reaches, once a graph has collected them. */
   reach?: OrderingReach;
 }
@@ -229,7 +229,7 @@ export class ModuleGraph {
   /** Whether the probes of any entry require semantic traversal and checker collection. */
   #needsTypeFacts = false;
   /** Only this project revision may store scan results or install shared checker inputs. */
-  readonly #projectRevision?: number;
+  readonly #projectRevision?: number | undefined;
 
   /** Initialized native session owned by the caller. */
   readonly session: NativeProjectSession;
@@ -240,9 +240,9 @@ export class ModuleGraph {
   /** Diagnostic policy and captured checker inputs for one compilation. */
   readonly options: ModuleCompileOptions;
   /** Optional result object populated with observed sources, dependencies, reports, and unavailable ranges. */
-  readonly analysis?: ModuleAnalysis;
+  readonly analysis?: ModuleAnalysis | undefined;
   /** Optional prepared inputs shared across scoped graphs of the same project. */
-  readonly project?: CompilationProject;
+  readonly project?: CompilationProject | undefined;
 
   /**
    * Uses a caller-owned session, host, and lazy semantic backend for one entry.

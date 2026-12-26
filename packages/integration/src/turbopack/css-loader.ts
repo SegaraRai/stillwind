@@ -98,7 +98,9 @@ export function emitStylesheet(
           output.map && {
             ...output.map,
             sources: [...output.map.sources],
-            sourcesContent: output.map.sourcesContent && [...output.map.sourcesContent],
+            ...(output.map.sourcesContent
+              ? { sourcesContent: [...output.map.sourcesContent] }
+              : {}),
           },
         );
         return;

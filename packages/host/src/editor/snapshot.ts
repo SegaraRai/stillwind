@@ -75,15 +75,17 @@ export class EditorSnapshot {
   readonly #reports = new Map<string, BindingReport[]>();
 
   /** Sorting reports shared with other snapshots through the cache, keyed like `#reports`. */
-  readonly #sharedSortReports?: Map<string, BindingReport[]>;
+  readonly #sharedSortReports?: Map<string, BindingReport[]> | undefined;
 
   /** Completion, hover, and color queries, built lazily after preview CSS is rendered. */
   #queries?: SourceQueries;
   /** Inputs for building `#queries` on first use. */
   readonly #queryInit: {
-    config: BaseConfig & { preview?: PreviewOptions };
+    config: BaseConfig & {
+      preview?: PreviewOptions | undefined;
+    };
     catalog: readonly string[];
-    plugins?: PluginRuntime;
+    plugins?: PluginRuntime | undefined;
   };
 
   /**
@@ -109,7 +111,7 @@ export class EditorSnapshot {
     session: NativeProjectSession,
     loader: NativeDesignSystemLoader,
     config: BaseConfig & {
-      preview?: PreviewOptions;
+      preview?: PreviewOptions | undefined;
     },
     catalog: readonly string[] = [],
     plugins?: PluginRuntime,

@@ -106,7 +106,7 @@ export function registerEditorFeatures(
       )
       .map((link) => ({
         range: offsets(document, link),
-        target: link.target,
+        ...(link.target === undefined ? {} : { target: link.target }),
       }));
   });
   connection.onHover(async (params, token) => {
@@ -168,12 +168,14 @@ export function registerEditorFeatures(
     const items: CompletionItem[] = entries.flatMap((entry) =>
       (entry.result.completions ?? []).map((item) => ({
         label: item.label,
-        detail: item.detail,
-        sortText: item.sortText,
-        insertTextFormat: item.snippet ? InsertTextFormat.Snippet : undefined,
-        command: item.retrigger
-          ? { title: "Continue completion", command: "editor.action.triggerSuggest" }
-          : undefined,
+        ...(item.detail === undefined ? {} : { detail: item.detail }),
+        ...(item.sortText === undefined ? {} : { sortText: item.sortText }),
+        ...(item.snippet ? { insertTextFormat: InsertTextFormat.Snippet } : {}),
+        ...(item.retrigger
+          ? {
+              command: { title: "Continue completion", command: "editor.action.triggerSuggest" },
+            }
+          : {}),
         // VS Code draws a swatch for a color item whose documentation is a color string.
         ...(item.color ? { documentation: item.color } : {}),
         kind: item.color
@@ -247,8 +249,14 @@ export function registerEditorFeatures(
     // A client may send an item that an earlier resolve filled. Its CSS can be stale, so the item
     // returns to its completion state before this resolve adds current CSS.
     if (data) {
-      item.detail = typeof data.detail === "string" ? data.detail : undefined;
-      item.documentation = typeof data.color === "string" ? data.color : undefined;
+      delete item.detail;
+      delete item.documentation;
+      if (typeof data.detail === "string") {
+        item.detail = data.detail;
+      }
+      if (typeof data.color === "string") {
+        item.documentation = data.color;
+      }
     }
     if (
       !data ||
@@ -278,7 +286,9 @@ export function registerEditorFeatures(
         entry.result.revision === data.revision,
     )?.result.hover;
     if (answer) {
-      item.detail = answer.detail ?? item.detail;
+      if (answer.detail !== undefined) {
+        item.detail = answer.detail;
+      }
       // A color item keeps its color string, which VS Code needs for the swatch. Its detail
       // still shows the CSS summary.
       if (typeof data.color !== "string") {
@@ -391,7 +401,7 @@ function hoverMarkdown(hover: {
   /** Formatted generated CSS included verbatim inside the CSS fence. */
   css: string;
   /** Markdown describing authored CSS syntax or theme semantics. */
-  documentation?: string;
+  documentation?: string | undefined;
   /** Authored expressions in the order in which their notes should appear. */
   runtimeNames?: string[];
 }): string {

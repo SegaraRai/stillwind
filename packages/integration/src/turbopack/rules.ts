@@ -17,7 +17,7 @@ export interface IntegrationConfig extends SerializableInlineConfig {
    */
   entries: string[];
   /** Defaults to development when NODE_ENV is development, otherwise release. */
-  mode?: "development" | "release";
+  mode?: "development" | "release" | undefined;
 }
 
 /**
@@ -95,7 +95,11 @@ export function createLoaderOptions(
   }
 
   return {
-    compiler: structuredClone(compiler) as TurbopackLoaderOptions["compiler"],
+    // Next rejects loader options that differ from their JSON form, such as a setting with an
+    // explicit undefined value. `structuredClone` first rejects functions, which JSON omits.
+    compiler: JSON.parse(
+      JSON.stringify(structuredClone(compiler)),
+    ) as TurbopackLoaderOptions["compiler"],
     root: ".",
     entries: [...entries],
     mode: mode ?? (process.env.NODE_ENV === "development" ? "development" : "release"),

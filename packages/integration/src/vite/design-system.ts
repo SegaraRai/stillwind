@@ -116,14 +116,14 @@ export class DesignSystem {
   /** Compiler options that identify the CSS entrypoint. */
   readonly #config: IntegrationConfig;
   /** Vite environment name, used as the resolver domain in shared type facts. */
-  readonly #name?: string;
+  readonly #name?: string | undefined;
   /** Returns type facts shared with the other environments of the project. */
-  readonly #shared?: () => SharedTypeFacts;
+  readonly #shared?: (() => SharedTypeFacts) | undefined;
 
   /** Compiler session retained across CSS reloads and replaced when initialization restarts. */
   #compiler?: IntegrationSession;
   /** Plugin runtime of the applied design system, kept as the previous runtime of reloads. */
-  #plugins?: PluginRuntime;
+  #plugins?: PluginRuntime | undefined;
   /** Whether the compiler is ready for producer compilation and stylesheet planning. */
   #initialized = false;
 
@@ -145,7 +145,7 @@ export class DesignSystem {
   /** Absolute directories that plugins list. Adding or removing an entry is an observed change. */
   cssObservedDirectories = new Set<string>();
   /** Content fingerprint used to detect changes when development runs without a CSS watcher. */
-  cssVersion?: string;
+  cssVersion?: string | undefined;
   /** Counter advanced by changes to observed files. */
   cssChange = 0;
   /** Change counter last applied successfully to the compiler. */
@@ -468,7 +468,7 @@ export interface LoadedDesignSystem {
   /** Resource placeholder tokens mapped to resolver identities and checked filesystem paths. */
   resources: Map<string, StylesheetResource>;
   /** Plugins of the CSS graph's `@plugin` statements. */
-  plugins?: PluginRuntime;
+  plugins?: PluginRuntime | undefined;
   /** Statements that loading skipped instead of failing, in source order. */
   skipped: NativeSkippedCss[];
 }

@@ -45,12 +45,12 @@ export interface ProducerInput {
    * Whether the source was compiled for a stylesheet projection. Its public source name remains
    * opaque in browser CSS maps.
    */
-  projection?: boolean;
+  projection?: boolean | undefined;
   /**
    * Map from the source received by Stillwind to its original source, retained across recompilation
    * when no new map is supplied.
    */
-  upstream?: CssUpstreamMap;
+  upstream?: CssUpstreamMap | undefined;
   /** Source text before Stillwind transformation, retained for later recompilation. */
   code: string;
   /** Map from transformed source to `code`, used when composing framework maps. */
@@ -79,7 +79,7 @@ export interface ProducerInput {
    * Specifier of the automatic producer import that `javascript` ends with, or `undefined` when the
    * output has no such import.
    */
-  producerImport?: string;
+  producerImport?: string | undefined;
   /**
    * Files without queries that the compilation read as dependencies, for example to collect type
    * facts. A development server compiles the producer again when one of them changes.

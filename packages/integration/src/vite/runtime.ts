@@ -21,7 +21,7 @@ export interface StylesheetPart {
   /** Compiler module ids that need this part; an empty list keeps it active unconditionally. */
   readonly producers: readonly string[];
   /** Map for this part. Null or omission means that no map is available. */
-  readonly map?: StylesheetSourceMap | null;
+  readonly map?: StylesheetSourceMap | null | undefined;
 }
 
 /**
@@ -59,7 +59,7 @@ interface DocumentState {
   /** Owned complete snapshot fixed when its revision was accepted. */
   snapshot?: StylesheetSnapshot;
   /** Fetch-and-apply operation shared by overlapping synchronization requests. */
-  pending?: Promise<void>;
+  pending?: Promise<void> | undefined;
 }
 
 const documentKey = Symbol.for("stillwind.document");

@@ -129,13 +129,13 @@ export class ProjectWorkers {
     config: string,
     options: {
       /** Additional project-relative globs. Omission or an empty list keeps every configured target. */
-      patterns?: readonly string[];
+      patterns?: readonly string[] | undefined;
       /** Adds the stylesheets that each project lints to the targets. */
       stylesheets?: boolean;
       /** Maximum number of worker processes. Omission selects half of the available parallelism. */
-      concurrency?: number;
+      concurrency?: number | undefined;
       /** Whether the workers keep analysis results between runs, as `RewriteOptions.cache` describes. */
-      cache?: boolean;
+      cache?: boolean | undefined;
     },
   ): Promise<ProjectWorkers> {
     const limit = analysisConcurrency(options.concurrency);

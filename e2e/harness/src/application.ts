@@ -18,11 +18,15 @@ const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
  * Owns one fixture profile's processes, disposable source tree, browser contexts and evidence.
  */
 export class FixtureApplication {
+  readonly fixture: Fixture;
+  readonly root: string;
+  readonly profile: string;
+
   #root: string;
   #workspace?: Awaited<ReturnType<typeof createWorkspace>>;
   #browser?: Browser;
-  #server?: ReturnType<typeof startNode>;
-  #page?: Page;
+  #server?: ReturnType<typeof startNode> | undefined;
+  #page?: Page | undefined;
   #port = 0;
   #caseLabel = "";
   #built = false;
@@ -32,16 +36,15 @@ export class FixtureApplication {
     name: string;
     status: string;
     artifacts: string;
-    policy?: ReturnType<typeof casePolicy>;
+    policy?: ReturnType<typeof casePolicy> | undefined;
   }[] = [];
   readonly #versions: Record<string, string> = {};
   readonly #results: string;
 
-  constructor(
-    readonly fixture: Fixture,
-    readonly root: string,
-    readonly profile: string,
-  ) {
+  constructor(fixture: Fixture, root: string, profile: string) {
+    this.fixture = fixture;
+    this.root = root;
+    this.profile = profile;
     this.#root = root;
     this.#results = join(root, "results", `${profile}-${randomUUID()}`);
   }

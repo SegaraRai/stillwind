@@ -13,6 +13,8 @@ import { AnalysisWorker } from "./worker-client.ts";
 export class SourceFormatter {
   /** Child process reused across formatting requests and owned until close completes. */
   readonly #worker = new AnalysisWorker();
+  /** Configuration path resolved in the worker's inherited working directory. */
+  readonly #config: string;
   /** Serializes requests while allowing a new request after a preceding failure. */
   #queue: Promise<unknown> = Promise.resolve();
 
@@ -21,7 +23,9 @@ export class SourceFormatter {
    *
    * @param config - Configuration path resolved in the worker's inherited working directory.
    */
-  constructor(private readonly config: string) {}
+  constructor(config: string) {
+    this.#config = config;
+  }
 
   /**
    * Sorts the supplied buffer with current project settings.
@@ -33,7 +37,7 @@ export class SourceFormatter {
    */
   format(input: RewriteInput): Promise<RewriteResult> {
     const task = this.#queue.then(async () => {
-      await this.#worker.open(this.config, {
+      await this.#worker.open(this.#config, {
         reuse: true,
       });
       const { outputs, failures } = await this.#worker.rewrite(

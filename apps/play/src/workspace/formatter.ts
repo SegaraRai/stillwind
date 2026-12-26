@@ -130,7 +130,7 @@ export async function formatSource(
   return format(text, {
     parser,
     plugins,
-    filepath: sorting?.filepath,
+    ...(sorting ? { filepath: sorting.filepath } : {}),
     useTabs: !options.insertSpaces,
     tabWidth: options.tabSize,
   });

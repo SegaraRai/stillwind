@@ -229,7 +229,10 @@ async function compilerFixture(
   return {
     root,
     watch: () => {
-      type Result = { error: Error | null; stats?: webpack.Stats };
+      type Result = {
+        error: Error | null;
+        stats?: webpack.Stats | undefined;
+      };
       const results: Result[] = [];
       let waiting: ((result: Result) => void) | undefined;
       compiler.watch({ aggregateTimeout: 20 }, (error, stats) => {

@@ -63,7 +63,7 @@ export class StylesheetEditor {
     reports: readonly BindingReport[],
     query: NativeEditorQuery,
     config: BaseConfig & {
-      preview?: PreviewOptions;
+      preview?: PreviewOptions | undefined;
     } = {},
     catalog: readonly string[] = [],
     plugins?: PluginRuntime,
@@ -211,7 +211,7 @@ export class StylesheetEditor {
       return result;
     }
     if (request.kind === "completion") {
-      result.completions = this.#query
+      const completions = this.#query
         .completeStylesheet(this.#text, this.#byteOffset(request.offset), {
           registryDirectives: request.registryDirectives === true,
           snippets: request.snippets === true,
@@ -233,7 +233,8 @@ export class StylesheetEditor {
           input: request.offset,
           snapshot: this.#completionSnapshot(request.registryDirectives, request.snippets),
         }));
-      const utilities = result.completions.filter((item) => !item.keyword && !item.variant);
+      result.completions = completions;
+      const utilities = completions.filter((item) => !item.keyword && !item.variant);
       if (omitsUtilities(this.#text.slice(0, request.offset), utilities.length)) {
         result.completionsIncomplete = true;
       }

@@ -1,6 +1,8 @@
 import {
   defineConfig,
   lintPresets,
+  mergeConfig,
+  type BaseConfig,
   type LintPreset,
   type SourceProvider,
   type ProjectionProvider,
@@ -47,6 +49,30 @@ defineConfig({
     },
   ],
 });
+
+// Optional settings accept the undefined value of a conditional expression, as evaluation does.
+export function conditionalSettings(production: boolean, prefix: string | undefined) {
+  defineConfig({
+    projects: [
+      {
+        css: "theme.css",
+        files: ["**/*.tsx"],
+        prefix,
+        important: production ? "#app" : undefined,
+        naming: { utilityClass: production ? () => undefined : undefined },
+        sort: { arrays: production ? true : undefined },
+        lint: {
+          extends: production ? [lintPresets.strict] : undefined,
+          rules: {
+            "unknown-utility": production ? "deny" : undefined,
+            "prefer-canonical-utilities": { pxToRem: production ? true : undefined },
+          },
+        },
+      },
+    ],
+  });
+  mergeConfig<BaseConfig>({}, { prefix });
+}
 
 const team = {
   name: "team/policy",

@@ -132,7 +132,7 @@ export function appEdits(framework: AppFramework): Record<AppEditName, AppEdit> 
 interface ComponentPlan {
   index: number;
   /** Next component of the chain, which this component imports and renders. */
-  next?: number;
+  next?: number | undefined;
   /** Shared style that the last component of a chain composes. */
   base: string;
 }
@@ -150,7 +150,7 @@ interface Writer {
   framework: AppFramework;
   variant: AppVariant;
   /** Hash digits of generated names, or undefined for the compiler default. */
-  hashLength?: number;
+  hashLength?: number | undefined;
   dialect: Dialect;
   shape: AppShape;
   files: Map<string, string>;

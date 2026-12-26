@@ -26,7 +26,7 @@ export interface FormatResult {
 export async function format(
   options: RewriteOptions & {
     /** Whether to report changes without saving them. Defaults to false. */
-    check?: boolean;
+    check?: boolean | undefined;
   } = {},
 ): Promise<FormatResult> {
   const result = await rewriteFiles(options, "sort", !options.check, {

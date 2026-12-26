@@ -43,7 +43,7 @@ tone = 'purple';`,
     const runtime = new URL("../../../packages/core/src/runtime/index.ts", import.meta.url).href;
     const code = output.code!.replaceAll('"stillwind/runtime"', JSON.stringify(runtime));
     const url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
-    let choose: (props?: { kind?: string | null }) => {
+    let choose: (props?: { kind?: string | null | undefined }) => {
       class?: string;
       className?: string;
       style?: string | Record<string, string>;

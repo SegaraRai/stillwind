@@ -94,7 +94,7 @@ async function fixture(options: { middleware?: boolean; failRestart?: boolean } 
       host: "127.0.0.1",
       port: 0,
       hmr: false,
-      middlewareMode: options.middleware,
+      middlewareMode: options.middleware ?? false,
     },
   });
   if (!options.middleware) {

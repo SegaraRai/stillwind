@@ -29,6 +29,8 @@ test.each(["next", "turbopack"])(
     );
     const inline = {
       configFile,
+      // Next rejects options that differ from their JSON form, which omits undefined values.
+      prefix: undefined,
       lint: {
         extends: [lintPresets.strict],
       },
@@ -46,7 +48,7 @@ test.each(["next", "turbopack"])(
       expect.fail("Expected loader options");
     }
     const options = loader.options as TurbopackLoaderOptions;
-    expect(JSON.parse(JSON.stringify(options))).toEqual(options);
+    expect(options).toStrictEqual(JSON.parse(JSON.stringify(options)));
     const dependencies = new Set<string>();
     const context = {
       rootContext: root,

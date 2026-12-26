@@ -122,7 +122,7 @@ export async function waitForServer(
     }
     try {
       const response = await fetch(url, {
-        headers,
+        ...(headers ? { headers } : {}),
         signal: AbortSignal.timeout(2000),
       });
       if (response.ok) {

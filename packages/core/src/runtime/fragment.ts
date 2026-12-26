@@ -75,7 +75,7 @@ export function mergeForwardedStyle(
   styleFormat: "object" | "string",
   styleArrays: boolean,
 ): unknown {
-  if (forwarded == null || forwarded === "" || (Array.isArray(forwarded) && !styleArrays)) {
+  if (!forwarded || (Array.isArray(forwarded) && !styleArrays)) {
     return own;
   }
   if (own == null || own === "") {

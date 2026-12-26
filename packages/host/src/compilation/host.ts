@@ -9,12 +9,12 @@ import type { ModuleDescriptor } from "./module-source.ts";
  */
 export interface CompilerHost {
   /** Requests checker import resolutions. A non-null host resolve result still takes precedence. */
-  typeFactsResolution?: boolean;
+  typeFactsResolution?: boolean | undefined;
   /**
    * Names the resolver that answers `resolve`. Hosts that share a CompilationProject and can
    * resolve the same import differently must use different domains. Omission is one domain.
    */
-  resolverDomain?: string;
+  resolverDomain?: string | undefined;
   /**
    * Loads source before or after preparation, including its original document and projection.
    *
@@ -67,7 +67,7 @@ export interface CompilerHost {
     /** Full host identity used to load the resolved source. */
     id: string;
     /** Truthy values mark a dependency that the host does not load as source. */
-    external?: boolean | string;
+    external?: boolean | string | undefined;
   } | null>;
   /**
    * Resolves an import that decides CSS order between modules or that selects sources to load
@@ -88,7 +88,7 @@ export interface CompilerHost {
     /** Full host identity used to load the resolved source. */
     id: string;
     /** Truthy values mark a dependency that is not followed. */
-    external?: boolean | string;
+    external?: boolean | string | undefined;
   } | null>;
   /**
    * Reads one resolved dependency before source preparation.

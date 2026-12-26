@@ -81,7 +81,7 @@ export class AnalysisProject {
   readonly host: AnalysisHost;
 
   /** Optional factory used once when semantic analysis first needs a backend. */
-  readonly #backend?: () => TypeFactsBackend;
+  readonly #backend?: (() => TypeFactsBackend) | undefined;
 
   /** Unsaved original buffers keyed by absolute path and captured before each queued operation. */
   readonly #documents = new Map<
@@ -396,7 +396,7 @@ export class AnalysisProject {
     entries: readonly string[],
     options: {
       /** File that keeps results between runs. Omission analyzes every entry. */
-      cache?: AnalysisCacheOptions;
+      cache?: AnalysisCacheOptions | undefined;
     } = {},
   ): Promise<AnalysisResult[]> {
     const revision = this.#revision;

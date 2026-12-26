@@ -31,12 +31,12 @@ export interface InlineConfig extends BuildConfig {
    * Configuration file path, absolute or relative to the application root. An explicit path must
    * exist. Omission searches upward for stillwind.config.*. False disables file loading.
    */
-  configFile?: string | false;
+  configFile?: string | false | undefined;
   /**
    * Exact configured project name. Omission selects the sole project or the unique project whose
    * root most closely contains the application root. Ambiguous selection fails during evaluation.
    */
-  project?: string;
+  project?: string | undefined;
 }
 
 /**

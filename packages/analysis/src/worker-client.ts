@@ -23,36 +23,36 @@ export type WorkerRequest =
       /** Configuration path evaluated in the child process, replacing any previously opened workspace. */
       config: string;
       /** Whether lint and rewrite keep analysis results between runs. Omission keeps none. */
-      cache?: boolean;
+      cache?: boolean | undefined;
       /**
        * Whether the child can keep an open workspace of the same configuration and apply the files
        * that changed on disk instead of replacing it. Omission always replaces the workspace.
        */
-      reuse?: boolean;
+      reuse?: boolean | undefined;
     }
   | {
       /** Serialized discriminator for analyzing configured targets. */
       method: "lint";
       /** Additional target globs relative to each project root. Omission checks all configured targets. */
-      patterns?: readonly string[];
+      patterns?: readonly string[] | undefined;
       /** Zero-based indices of the projects to analyze. Omission analyzes every project. */
-      projects?: readonly number[];
+      projects?: readonly number[] | undefined;
     }
   | {
       /** Serialized discriminator for enumerating distinct targets. */
       method: "targets";
       /** Additional project-relative globs. An empty or omitted list keeps every configured target. */
-      patterns?: readonly string[];
+      patterns?: readonly string[] | undefined;
       /** Adds the stylesheets that each project lints. */
-      stylesheets?: boolean;
+      stylesheets?: boolean | undefined;
     }
   | {
       /** Serialized discriminator for enumerating the targets of each project. */
       method: "projectTargets";
       /** Additional project-relative globs. An empty or omitted list keeps every configured target. */
-      patterns?: readonly string[];
+      patterns?: readonly string[] | undefined;
       /** Adds the stylesheets that each project lints. */
-      stylesheets?: boolean;
+      stylesheets?: boolean | undefined;
     }
   | {
       /** Serialized discriminator for computing source replacements. */
@@ -62,7 +62,7 @@ export type WorkerRequest =
       /** Selects one sort pass, lint fixes that must converge, or converged fixes followed by sorting. */
       operation: RewriteOperation;
       /** Optional hook execution mode for CLI commands. Omission skips project hooks. */
-      hooks?: HookRunOptions;
+      hooks?: HookRunOptions | undefined;
     }
   | {
       /** Serialized discriminator for preparing a batch of targets. */
@@ -116,7 +116,7 @@ export type WorkerRequest =
       /** Absolute file paths reported by save or watch notifications. */
       files: readonly string[];
       /** The paths of `files` that existed before the change. Omission reports none. */
-      existing?: readonly string[];
+      existing?: readonly string[] | undefined;
     }
   | {
       /** Serialized discriminator for checking whether file changes can change results. */
@@ -124,7 +124,7 @@ export type WorkerRequest =
       /** Absolute file paths reported by watch notifications. */
       files: readonly string[];
       /** The paths of `files` that existed before the change. Omission reports none. */
-      existing?: readonly string[];
+      existing?: readonly string[] | undefined;
     }
   | {
       /** Serialized discriminator for refreshing disk and compiler caches. */
@@ -260,7 +260,7 @@ export class AnalysisWorker {
     config: string,
     options: {
       /** Whether lint and rewrite keep analysis results between runs. Defaults to false. */
-      cache?: boolean;
+      cache?: boolean | undefined;
       /** Whether an open workspace of the same configuration can stay. Defaults to false. */
       reuse?: boolean;
     } = {},

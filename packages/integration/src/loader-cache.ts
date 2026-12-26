@@ -50,7 +50,7 @@ interface CacheEntry<T> {
   /** Whether a newer value replaced this one, so that the last lease closes it. */
   replaced: boolean;
   /** Timer that closes the value after the last lease ends, if it is still idle. */
-  idle?: ReturnType<typeof setTimeout>;
+  idle?: ReturnType<typeof setTimeout> | undefined;
 }
 
 /**

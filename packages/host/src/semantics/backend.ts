@@ -17,12 +17,12 @@ export class TypeFactsError extends Error {
    * Inclusive original UTF-8 byte offset when the checker can identify it. Omission permits a
    * document-scoped report.
    */
-  readonly start?: number;
+  readonly start?: number | undefined;
   /**
    * Exclusive original UTF-8 byte offset when known. The compiler uses a source range only when
    * both endpoints are present.
    */
-  readonly end?: number;
+  readonly end?: number | undefined;
   /** Issue category and detail passed to native source-failure reporting. */
   readonly issue: NativeSourceIssue;
 
@@ -127,9 +127,9 @@ export interface UnverifiedRange {
   /** Compiler module identity of the original document. */
   moduleId: string;
   /** Inclusive original UTF-8 byte offset. Omission identifies unavailable information for the module. */
-  start?: number;
+  start?: number | undefined;
   /** Exclusive original UTF-8 byte offset when a specific expression range is known. */
-  end?: number;
+  end?: number | undefined;
   /** Explanation of the missing dependency, checker result, or source correspondence. */
   reason: string;
 }
@@ -139,7 +139,7 @@ export interface SemanticInputs {
   /** Captured original text keyed by absolute checker file path. Entries override filesystem reads. */
   overlayFiles?: ReadonlyMap<string, string>;
   /** Ambient declaration text keyed by absolute checker file path, supplied without writing to disk. */
-  ambientDeclarations?: ReadonlyMap<string, string>;
+  ambientDeclarations?: ReadonlyMap<string, string> | undefined;
 }
 
 /** Available facts remain usable when other expressions cannot be verified. */

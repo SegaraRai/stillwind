@@ -19,23 +19,23 @@ import { writeChangedFiles } from "./write.ts";
  */
 export interface RewriteOptions {
   /** Explicit configuration path, absolute or relative to cwd. Omission searches upward from cwd. */
-  config?: string;
+  config?: string | undefined;
   /** Directory for configuration discovery and relative config paths. Defaults to process.cwd(). */
-  cwd?: string;
+  cwd?: string | undefined;
   /** Additional globs relative to each project root. Omission or an empty list retains all configured targets. */
-  patterns?: string[];
+  patterns?: string[] | undefined;
   /**
    * Maximum number of analysis worker processes. Omission selects half of the available
    * parallelism. Projects that share a target are analyzed in the same process.
    */
-  concurrency?: number;
+  concurrency?: number | undefined;
   /**
    * Reuses analysis results that an earlier run stored in `node_modules/.cache/stillwind` beside
    * the configuration while their inputs are unchanged, and stores new results there. Only
    * commands that change no file use it: lint without fix, and check or format in check mode.
    * Defaults to false.
    */
-  cache?: boolean;
+  cache?: boolean | undefined;
 }
 
 /**

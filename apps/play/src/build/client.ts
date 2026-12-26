@@ -24,7 +24,7 @@ export interface ApplicationBuild {
  * Builds the application in a worker and requests Stillwind transformations from the active extension.
  */
 export class ApplicationBuilder {
-  #worker?: Worker;
+  #worker?: Worker | undefined;
   #closed = false;
   readonly #api: typeof vscode;
   readonly #pending = new Map<

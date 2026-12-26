@@ -36,7 +36,7 @@ export interface LintResult {
 export async function lint(
   options: RewriteOptions & {
     /** Applies converged fixes and reports findings from the final source buffers. */
-    fix?: boolean;
+    fix?: boolean | undefined;
   } = {},
 ): Promise<LintResult> {
   if (options.fix) {

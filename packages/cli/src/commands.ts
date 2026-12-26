@@ -379,15 +379,11 @@ export async function runCli(rawArgs = process.argv.slice(2)): Promise<void> {
       const subject = sub ?? command;
       const usage = await renderUsage<ArgsDef>(
         {
-          meta: subject.meta,
-          args: subject.args,
-          subCommands: subject.subCommands,
+          ...(subject.meta ? { meta: subject.meta } : {}),
+          ...(subject.args ? { args: subject.args } : {}),
+          ...(subject.subCommands ? { subCommands: subject.subCommands } : {}),
         },
-        sub
-          ? {
-              meta: command.meta,
-            }
-          : undefined,
+        sub && command.meta ? { meta: command.meta } : undefined,
       );
       write(displayUsage(usage, options));
     } else if (rawArgs.length === 1 && invocation.version) {
@@ -401,10 +397,13 @@ export async function runCli(rawArgs = process.argv.slice(2)): Promise<void> {
           "A command is required: check, fmt, lint, inspect, info, theme, utilities, variants, or lsp",
         );
       }
-      await runCommand(subCommands[invocation.name as keyof typeof subCommands] as CommandDef, {
-        rawArgs: invocation.rawArgs,
-        data: options,
-      });
+      await runCommand(
+        subCommands[invocation.name as keyof typeof subCommands] as unknown as CommandDef,
+        {
+          rawArgs: invocation.rawArgs,
+          data: options,
+        },
+      );
     }
   } catch (error) {
     const result = failureResult(name, error, options);

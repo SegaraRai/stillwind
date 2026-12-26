@@ -9,20 +9,20 @@ import { ICONIFY_NAME } from "./plugin.ts";
  */
 export interface SvgDirectoryOptions {
   /** Set information used for the CSS attribution notice. */
-  readonly info?: IconifyInfo;
+  readonly info?: IconifyInfo | undefined;
   /**
    * Reads SVG files in subdirectories. The default icon name joins the path segments with `-`,
    * such as `arrows-left` for `arrows/left.svg`. Defaults to `false`.
    */
-  readonly recursive?: boolean;
+  readonly recursive?: boolean | undefined;
   /**
    * Maps a file to an icon name. The function receives the file path relative to the directory,
    * with `/` separators and without the `.svg` extension, such as `arrows/left`. Returning
    * undefined skips the file. By default, the path segments are joined with `-`.
    */
-  readonly name?: (path: string) => string | undefined;
+  readonly name?: ((path: string) => string | undefined) | undefined;
   /** Rewrites the SVG text of each file before the plugin parses it. */
-  readonly transform?: (svg: string, name: string) => string | Promise<string>;
+  readonly transform?: ((svg: string, name: string) => string | Promise<string>) | undefined;
 }
 
 /**

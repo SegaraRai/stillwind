@@ -198,7 +198,7 @@ function compareBucket(
 export function verifyPropertyOrderParity(
   fixtureRoot: string,
   options: {
-    fileFilter?: string;
+    fileFilter?: string | undefined;
   } = {},
 ): PropertyOrderParityResult {
   const relations = propertyRelations();

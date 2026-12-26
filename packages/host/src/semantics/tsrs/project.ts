@@ -81,7 +81,7 @@ export interface TypeFactsInputs {
   /** Absolute paths to replacement text. Files participate only when the checker references them. */
   overlayFiles?: ReadonlyMap<string, string>;
   /** Absolute declaration paths to text. Every supplied declaration becomes a project root file. */
-  ambientDeclarations?: ReadonlyMap<string, string>;
+  ambientDeclarations?: ReadonlyMap<string, string> | undefined;
 }
 
 /**

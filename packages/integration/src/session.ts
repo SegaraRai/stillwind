@@ -66,7 +66,7 @@ export class SharedTypeFacts {
   readonly project = new CompilationProject(true);
 
   /** Lazily started checker. */
-  #facts?: TypeScriptFactsService;
+  #facts?: TypeScriptFactsService | undefined;
 
   /**
    * @param environment - TypeScript settings that every sharing environment uses.
@@ -116,23 +116,23 @@ export class IntegrationSession {
   /** Reverse correspondences used to reject a host identity that changes compiler identity. */
   readonly #moduleIdsByResolverId = new Map<string, string>();
   /** Lazily started Node checker, released and recreated independently of native compiler state. */
-  #facts?: TypeScriptFactsService;
+  #facts?: TypeScriptFactsService | undefined;
   /**
    * Sources, scans, checker inputs, and facts shared by compilations while source files stay
    * unchanged. Absent when files can change without {@link sourceChanged} being called.
    */
-  #project?: CompilationProject;
+  #project?: CompilationProject | undefined;
   /**
    * State shared with other environments, used until an import resolves differently here. The
    * shared checker then serves only the other environments.
    */
-  #shared?: SharedTypeFacts;
+  #shared?: SharedTypeFacts | undefined;
   /** Resolver domain of this environment in the shared project. */
-  readonly #domain?: string;
+  readonly #domain?: string | undefined;
   /** Entries that a compilation prepares together with its own entry when the project is empty. */
   readonly #entries: readonly string[];
   /** Loading of the entries, which every compilation awaits before it queries the checker. */
-  #preparation?: Promise<void>;
+  #preparation?: Promise<void> | undefined;
   /** Whether {@link #preparation} has not settled. */
   #preparing = false;
   /** Loader that the native session was created or reloaded with. */

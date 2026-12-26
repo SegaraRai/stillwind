@@ -63,13 +63,13 @@ export interface ResolvedIntegrationConfig {
     css: string;
   };
   /** Absolute evaluated configuration path, or undefined when no file was loaded. */
-  configFile?: string;
+  configFile?: string | undefined;
   /** Existing configuration dependency paths to watch. Empty when settings are entirely inline. */
   dependencies: string[];
   /** Absolute missing candidate paths before the selected file, nearest directory first. Watch their creation. */
   missing: string[];
   /** Target globs of the selected project. Undefined when no configuration file selects a project. */
-  scope?: ProjectScope;
+  scope?: ProjectScope | undefined;
 }
 
 /** Target globs of one project, which {@link listProjectFiles} enumerates. */

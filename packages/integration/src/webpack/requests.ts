@@ -10,7 +10,7 @@ export type LoaderOptions = InlineConfig & {
    * Base64url-encoded JSON configuration for an SFC subrequest. Omit when the rule supplies options
    * directly.
    */
-  stillwindOptions?: string;
+  stillwindOptions?: string | undefined;
 };
 
 /** Producer identity and flags that select compilation behavior for one loader request. */

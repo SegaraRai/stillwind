@@ -42,7 +42,8 @@ ignores the other keys:
 | `style`     | An inline style in a form that the framework accepts: a string, an object, or an array of these |
 
 Pass the values under the names that your framework uses. When the argument is
-`null` or `undefined`, the call adds nothing.
+`null` or `undefined`, the call adds nothing. A key whose value is `false`,
+`null`, or `undefined` also adds nothing.
 
 You can also pass a whole props object, as in `style.forward(props)`. Then do
 not spread the same props onto the element after the result. Their `className`

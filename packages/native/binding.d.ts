@@ -591,7 +591,7 @@ export interface BindingDiagnostic {
   /** Stable diagnostic code, such as `SW01001`. */
   code: string
   /** Party that must act on this error. */
-  class?: 'authoring' | 'configuration' | 'host' | 'internal'
+  class?: 'authoring' | 'configuration' | 'host' | 'internal' | undefined
   /** Rendered message. */
   message: string
   /** Exact source document identity. */
@@ -633,7 +633,7 @@ export interface BindingLabel {
   /** Source revision and editor range. */
   location: BindingLocation
   /** Explanation for this range, when one was supplied. */
-  message?: string
+  message?: string | undefined
 }
 
 /** One lint finding. */
@@ -744,7 +744,7 @@ export interface BindingReport {
   /** Stable compiler code or lint rule. */
   code: string
   /** Party that must act on a compilation error. Lint findings omit it. */
-  class?: 'authoring' | 'configuration' | 'host' | 'internal'
+  class?: 'authoring' | 'configuration' | 'host' | 'internal' | undefined
   /** Human-readable cause. */
   message: string
   /** Effective `error` or `warning` level after lint policy. */
@@ -847,7 +847,7 @@ export interface HostRealm {
   /** UTF-16 end of the realm in the original source. */
   end: number
   /** Enclosing realm, or `None` for the file-level script scope. */
-  parent?: number
+  parent?: number | undefined
 }
 
 /** Converted region of the original source, in UTF-16 offsets. */
@@ -859,7 +859,7 @@ export interface HostRegion {
   /** Realm whose imports are visible inside this region. */
   importRealm: number
   /** Delimiter of the enclosing attribute, when there is one. */
-  attributeQuote?: NativeAttributeQuote
+  attributeQuote?: NativeAttributeQuote | undefined
 }
 
 /**
@@ -890,9 +890,9 @@ export interface NativeAddedMarker {
 /** Arbitrary spacing restrictions, including optional additional property domains. */
 export interface NativeArbitrarySpacingOptions {
   /** Reporting severity; omission uses the rule default. */
-  severity?: string
+  severity?: string | undefined
   /** Additional complete CSS property globs using `*` and `?`. */
-  properties?: Array<string>
+  properties?: Array<string> | undefined
 }
 
 /** Asset kinds as the host names them. */
@@ -933,7 +933,7 @@ export interface NativeCandidateColor {
    * The color scheme that shows this color. The field is absent when both schemes
    * show it.
    */
-  scheme?: NativeColorScheme
+  scheme?: NativeColorScheme | undefined
 }
 
 /** One label that candidate completion offers. */
@@ -968,28 +968,28 @@ export type NativeCandidates =
 /** Canonical utility options. All omitted fields preserve the previous setting. */
 export interface NativeCanonicalUtilitiesOptions {
   /** Reporting severity: warn, deny, or off. */
-  severity?: string
+  severity?: string | undefined
   /**
    * Whether a `px` length and a `rem` length are equal when they are equal at the
    * root font size. The default is true.
    */
-  pxToRem?: boolean
+  pxToRem?: boolean | undefined
   /**
    * Whether several utilities of one class string may be replaced by one utility,
    * such as `w-4 h-4` by `size-4`. The default is true.
    */
-  collapse?: boolean
+  collapse?: boolean | undefined
   /**
    * Whether logical and physical properties may be replaced by one shorthand, such
    * as `ms-4 pr-4` by `px-4`. The default is false.
    */
-  logicalToPhysical?: boolean
+  logicalToPhysical?: boolean | undefined
   /**
    * Whether a replacement must keep the specificity of selectors. Set it to false to
    * allow Tailwind's rewrites of ancestor selectors, such as `in-[p]` for
    * `[p_&]:flex`. The default is true.
    */
-  preserveSpecificity?: boolean
+  preserveSpecificity?: boolean | undefined
 }
 
 /** A validated generated reference that needs a global helper binding. */
@@ -1048,7 +1048,7 @@ export interface NativeCompileCssInput {
   /** Absolute URI of the editable CSS document. */
   uri: string
   /** Exact source name for generated CSS maps. */
-  sourceMapSource?: string
+  sourceMapSource?: string | undefined
 }
 
 /**
@@ -1057,57 +1057,57 @@ export interface NativeCompileCssInput {
  */
 export interface NativeCompilerOptions {
   /** Project lint settings. Omitted fields retain compiler defaults. */
-  lint?: NativeLintOptions
+  lint?: NativeLintOptions | undefined
   /** Prefix for Stillwind-owned identifiers. Must start with `--` and end with `-`. */
-  prefix?: string
+  prefix?: string | undefined
   /** Prefix for the retained Tailwind-compatibility namespace. */
-  tailwindPrefix?: string
+  tailwindPrefix?: string | undefined
   /**
    * Prefix that replaces the leading `--` of theme variables. Omission keeps their
    * authored names.
    */
-  themePrefix?: string
+  themePrefix?: string | undefined
   /** Ordering strategy: authored or tailwind. Defaults to authored. */
-  utilityOrder?: string
+  utilityOrder?: string | undefined
   /** Independent CSS sorting targets. Omission sorts only @apply arguments. */
-  stylesheetSort?: NativeStylesheetSortOptions
+  stylesheetSort?: NativeStylesheetSortOptions | undefined
   /**
    * Minimum browser versions, for example `["chrome111", "safari17"]`.
    * Omission or an empty list keeps generated color compatibility branches.
    */
-  target?: Array<string>
+  target?: Array<string> | undefined
   /** Identifier namespace for generated class names. */
-  classNamespace?: string
+  classNamespace?: string | undefined
   /**
    * Emit native CSS `if()` for experimental conditional values and variants.
    * Defaults to false; comparisons, negated variants, and CSS-wide helper branches
    * require true.
    */
-  useCssIf?: boolean
+  useCssIf?: boolean | undefined
   /** Hash of the host's identifier generators, used to invalidate cached artifacts. */
-  namingRevision?: string
+  namingRevision?: string | undefined
   /**
    * Number of base-36 digits a default generated name keeps from its request hash.
    * Defaults to 5. Values from 1 to 50 are accepted.
    */
-  hashLength?: number
+  hashLength?: number | undefined
   /**
    * Positive finite pixels per rem in the documents that use the CSS.
    * Defaults to 16.
    */
-  rootFontSize?: number
+  rootFontSize?: number | undefined
   /**
    * Custom property that development compilations declare in each generated rule of
    * a `style()` call, with the call's location. Omission declares none. The name
    * must start with `--` and contain only ASCII letters, digits, `-`, and `_`.
    */
-  sourceProperty?: string
+  sourceProperty?: string | undefined
   /**
    * Attribute that development compilations add to the props of a `style()` call,
    * with the call's location. Omission adds none. The name must start with `data-`
    * and contain only ASCII lowercase letters, digits, `-`, `_`, and `.`.
    */
-  sourceAttribute?: string
+  sourceAttribute?: string | undefined
 }
 
 /** Host metadata and source texts for a standalone compilation. */
@@ -1119,7 +1119,7 @@ export interface NativeCompileSourceInput {
   /** Absolute URI of the editable script document. */
   uri: string
   /** Exact source name for generated CSS maps. */
-  sourceMapSource?: string
+  sourceMapSource?: string | undefined
   /** Parser dialect chosen by the host. */
   language: NativeScriptLanguage
   /** Module grammar chosen by the host. */
@@ -1142,20 +1142,20 @@ export interface NativeConditionContext {
 /** Overlap policy for utilities supplied directly by one style call. */
 export interface NativeConflictingUtilitiesOptions {
   /** Reporting severity; omission uses the rule default. */
-  severity?: string
+  severity?: string | undefined
   /** Allows narrower declarations to override part of a shorthand. */
-  allowShorthandOverrides?: boolean
+  allowShorthandOverrides?: boolean | undefined
   /**
    * Writing modes in which logical and physical utilities are checked for overlap:
    * `horizontal-tb`, `vertical-rl`, or `vertical-lr`. A supplied list replaces the
    * previous one.
    */
-  writingModes?: Array<string>
+  writingModes?: Array<string> | undefined
   /**
    * Complete utility globs, without variants, whose pairs are not reported. A
    * supplied list replaces the previous one.
    */
-  ignoredUtilities?: Array<string>
+  ignoredUtilities?: Array<string> | undefined
 }
 
 /** Converter that produced a projected input. */
@@ -1188,28 +1188,28 @@ export interface NativeCssFileInput {
    */
   name: string
   /** Absolute document URI supplied by the host; absent means an internal buffer. */
-  uri?: string
+  uri?: string | undefined
   /** Exact source name to write into a generated source map. */
-  sourceMapSource?: string
+  sourceMapSource?: string | undefined
   /** Full text of the source. */
   content: string
   /**
    * Whether stylesheet lint checks this source. Mark the user's own CSS and leave
    * package CSS unmarked. Absent means false.
    */
-  lint?: boolean
+  lint?: boolean | undefined
   /**
    * Origin of the definitions in this source, which decides whether lint checks the
    * declarations that they emit. Absent selects `own` for a source marked with
    * `lint`, and a library of an unknown package otherwise.
    */
-  origin?: NativeDefinitionOrigin
+  origin?: NativeDefinitionOrigin | undefined
   /**
    * Whether the host could not resolve or read the requested file. The loader then
    * leaves the import out and records it for `invalid-css-import`, and it ignores
    * the other fields except `id`. Absent means false. The root cannot be unresolved.
    */
-  unresolved?: boolean
+  unresolved?: boolean | undefined
 }
 
 /**
@@ -1235,26 +1235,26 @@ export type NativeCssLoadStep =
 /** Final asset processing settings. Omitted fields use the Rust API defaults. */
 export interface NativeCssMinifyOptions {
   /** Input identity in diagnostics and source maps. Defaults to `input.css`. */
-  filename?: string
+  filename?: string | undefined
   /**
    * Browser names mapped to 24-bit `major << 16 | minor << 8 | patch` versions.
    * Supports android, chrome, edge, firefox, ie, `ios_saf`, opera, safari, samsung.
    */
-  targets?: Record<string, number>
+  targets?: Record<string, number> | undefined
   /** Case-sensitive Lightning CSS feature names to transform, e.g. `Nesting`. */
-  include?: Array<string>
+  include?: Array<string> | undefined
   /** Feature names to preserve. Must not overlap `include`, including group flags. */
-  exclude?: Array<string>
+  exclude?: Array<string> | undefined
   /** Generate a separate v3 map. Defaults to false. */
-  sourceMap?: boolean
+  sourceMap?: boolean | undefined
   /** Non-indexed v3 JSON for this exact input. Requires `sourceMap: true`. */
-  inputSourceMap?: string
+  inputSourceMap?: string | undefined
   /** Include source text in the returned map. Defaults to true. */
-  includeSourcesContent?: boolean
+  includeSourcesContent?: boolean | undefined
   /** Names the caller has proven unused, interpreted by Lightning CSS. */
-  unusedSymbols?: Array<string>
+  unusedSymbols?: Array<string> | undefined
   /** Discard invalid input with warnings instead of failing parsing. Defaults to false. */
-  errorRecovery?: boolean
+  errorRecovery?: boolean | undefined
 }
 
 /** One unresolved CSS import. */
@@ -1269,7 +1269,7 @@ export interface NativeCssRequest {
    * Declarations of an `@plugin` options block in authored order, and empty without
    * a block. Absent for an `@import`, whose answer is the imported CSS file.
    */
-  pluginOptions?: Array<NativePluginOption>
+  pluginOptions?: Array<NativePluginOption> | undefined
 }
 
 /** A resource reference found in authored CSS. */
@@ -1303,7 +1303,7 @@ export interface NativeDeclarationContext {
   /** Binding name the declaration is assigned to. */
   binding: string
   /** Authored label, when the declaration has one. */
-  label?: string
+  label?: string | undefined
 }
 
 /** Origin of the definitions in one supplied CSS source. */
@@ -1317,7 +1317,7 @@ export interface NativeDefinitionOrigin {
    * Package name of a library, which may be absent, or the `@plugin` specifier of a
    * plugin, which is required. Ignored for `own`.
    */
-  name?: string
+  name?: string | undefined
 }
 
 /** Latest source-resolved findings for one module's attempted revision. */
@@ -1391,9 +1391,9 @@ export interface NativeEditorSite {
    * Declaration or complete style-call identity. Literal inputs and use sites omit
    * it.
    */
-  identity?: NativeIdentity
+  identity?: NativeIdentity | undefined
   /** Resolver contract of a literal input. Whole expressions omit it. */
-  context?: NativeCandidateContext
+  context?: NativeCandidateContext | undefined
   /**
    * Whether a literal input is wrapped in any enclosing variant, including ref
    * conditions, container queries, stored variants, and string variant groups.
@@ -1417,7 +1417,7 @@ export interface NativeEditorSite {
    */
   runtimeNames: Array<string>
   /** Static recipe structure for filtering previews at recipe call sites. */
-  recipe?: NativeEditorRecipe
+  recipe?: NativeEditorRecipe | undefined
 }
 
 /** The source object addressed by a preview. */
@@ -1429,9 +1429,9 @@ export interface NativeEditorSyntax {
    * TS-ESTree JSON of the program with `start` and `end` offsets, or undefined when
    * the parser stopped at a fatal error. A recoverable error still yields a program.
    */
-  program?: string
+  program?: string | undefined
   /** Start of the first error when the parser stopped at a fatal error. */
-  error?: number
+  error?: number | undefined
   /** Start of the declaring binding identifier of each symbol, indexed by symbol. */
   symbols: Array<number>
   /**
@@ -1526,9 +1526,9 @@ export interface NativeGeneratedSymbol {
   /** Identity within `source_kind`. */
   sourceId: string
   /** Byte start of the declaration, absent for a name that declares nothing itself. */
-  start?: number
+  start?: number | undefined
   /** Byte end of the declaration, absent for a name that declares nothing itself. */
-  end?: number
+  end?: number | undefined
 }
 
 /** One conditional test on the path that selects a generated class. */
@@ -1547,32 +1547,32 @@ export interface NativeGuardStep {
 /** One host generator function per family, all optional. */
 export interface NativeIdentifierNaming {
   /** `(context, hash) => string | undefined`, for a utility class. */
-  utilityClass?: (arg0: NativeClassContext, arg1: Buffer) => string | null
+  utilityClass?: ((arg0: NativeClassContext, arg1: Buffer) => string | null | undefined) | undefined
   /** `(context, hash) => string | undefined`, for a ref marker class. */
-  refMarker?: (arg0: NativeDeclarationContext, arg1: Buffer) => string | null
+  refMarker?: ((arg0: NativeDeclarationContext, arg1: Buffer) => string | null | undefined) | undefined
   /** `(context, hash) => string | undefined`, for an `anchor-name` custom-ident. */
-  anchorName?: (arg0: NativeLocatorContext, arg1: Buffer) => string | null
+  anchorName?: ((arg0: NativeLocatorContext, arg1: Buffer) => string | null | undefined) | undefined
   /** `(context, hash) => string | undefined`, for a `container-name` custom-ident. */
-  containerName?: (arg0: NativeLocatorContext, arg1: Buffer) => string | null
+  containerName?: ((arg0: NativeLocatorContext, arg1: Buffer) => string | null | undefined) | undefined
   /** `(context, hash) => string | undefined`, for a `@keyframes` name. */
-  keyframesName?: (arg0: NativeDeclarationContext, arg1: Buffer) => string | null
+  keyframesName?: ((arg0: NativeDeclarationContext, arg1: Buffer) => string | null | undefined) | undefined
   /**
    * `(context, hash) => string | undefined`, for a `view-transition-class` custom-ident,
    * which is also the transition's identity.
    */
-  viewTransitionClass?: (arg0: NativeDeclarationContext, arg1: Buffer) => string | null
+  viewTransitionClass?: ((arg0: NativeDeclarationContext, arg1: Buffer) => string | null | undefined) | undefined
   /**
    * `(context, hash) => string | undefined`, for the custom property one guarded
    * view-transition use writes its class token into.
    */
-  viewTransitionSlot?: (arg0: NativeClassContext, arg1: Buffer) => string | null
+  viewTransitionSlot?: ((arg0: NativeClassContext, arg1: Buffer) => string | null | undefined) | undefined
   /**
    * `(context, hash, text_hash) => string | undefined`, for a conditional helper custom
    * property. `hash` covers the role and the text, `text_hash` the text alone.
    */
-  conditionHelper?: (arg0: NativeConditionContext, arg1: Buffer, arg2: Buffer) => string | null
+  conditionHelper?: ((arg0: NativeConditionContext, arg1: Buffer, arg2: Buffer) => string | null | undefined) | undefined
   /** `(context, hash) => string | undefined`, for an anonymous layer name without its index. */
-  layerName?: (arg0: NativeLayerContext, arg1: Buffer) => string | null
+  layerName?: ((arg0: NativeLayerContext, arg1: Buffer) => string | null | undefined) | undefined
 }
 
 /** Identity of a declaration site. */
@@ -1595,13 +1595,13 @@ export interface NativeIdentity {
 /** Binding fields that override importance restrictions on utility uses. */
 export interface NativeImportantOptions {
   /** Reporting severity. Omission preserves the existing severity, or uses warn. */
-  severity?: string
+  severity?: string | undefined
   /**
    * Include fixed `(implementation)` declarations. Omission preserves the existing
    * choice, or uses true. Source `!` modifiers and declarations with executable
    * placeholders remain checked.
    */
-  checkImplementation?: boolean
+  checkImplementation?: boolean | undefined
 }
 
 /** One import binding of a module. */
@@ -1634,7 +1634,7 @@ export interface NativeLegacyThemeKey {
    * them. The field is absent when plugin configuration sees only the v3 default
    * values.
    */
-  exposure?: 'extend' | 'replace'
+  exposure?: 'extend' | 'replace' | undefined
 }
 
 /** Body of one comment that contains a `swlint-*` directive, without its delimiters. */
@@ -1648,169 +1648,169 @@ export interface NativeLintComment {
 /** Lint settings applied to compiler defaults. */
 export interface NativeLintOptions {
   /** Settings for `invalid-rule-group-input`. */
-  invalidRuleGroupInput?: string
+  invalidRuleGroupInput?: string | undefined
   /** Settings for `invalid-style-input`. */
-  invalidStyleInput?: string
+  invalidStyleInput?: string | undefined
   /** Settings for `invalid-recipe-config`. */
-  invalidRecipeConfig?: string
+  invalidRecipeConfig?: string | undefined
   /** Settings for `invalid-recipe-input`. */
-  invalidRecipeInput?: string
+  invalidRecipeInput?: string | undefined
   /** Settings for `invalid-keyframes-use`. */
-  invalidKeyframesUse?: string
+  invalidKeyframesUse?: string | undefined
   /** Settings for `invalid-keyframes-definition`. */
-  invalidKeyframesDefinition?: string
+  invalidKeyframesDefinition?: string | undefined
   /** Settings for `invalid-keyframes-variant`. */
-  invalidKeyframesVariant?: string
+  invalidKeyframesVariant?: string | undefined
   /** Settings for `invalid-view-transition-use`. */
-  invalidViewTransitionUse?: string
+  invalidViewTransitionUse?: string | undefined
   /** Settings for `invalid-view-transition-definition`. */
-  invalidViewTransitionDefinition?: string
+  invalidViewTransitionDefinition?: string | undefined
   /** Settings for `invalid-view-transition-variant`. */
-  invalidViewTransitionVariant?: string
+  invalidViewTransitionVariant?: string | undefined
   /** Settings for `invalid-media-query`. */
-  invalidMediaQuery?: string
+  invalidMediaQuery?: string | undefined
   /** Settings for `invalid-css-input`. */
-  invalidCssInput?: string
+  invalidCssInput?: string | undefined
   /** Settings for `invalid-ref-input`. */
-  invalidRefInput?: string
+  invalidRefInput?: string | undefined
   /** Settings for `invalid-stored-variant`. */
-  invalidStoredVariant?: string
+  invalidStoredVariant?: string | undefined
   /** Settings for `invalid-animation-option`. */
-  invalidAnimationOption?: string
+  invalidAnimationOption?: string | undefined
   /** Settings for `invalid-style-composition`. */
-  invalidStyleComposition?: string
+  invalidStyleComposition?: string | undefined
   /** Settings for `runtime-condition-requires-css-if`. */
-  runtimeConditionRequiresCssIf?: string
+  runtimeConditionRequiresCssIf?: string | undefined
   /** Settings for `invalid-utility`. */
-  invalidUtility?: string
+  invalidUtility?: string | undefined
   /** Settings for `unknown-utility`. */
-  unknownUtility?: string
+  unknownUtility?: string | undefined
   /** Settings for `invalid-marker-use`. */
-  invalidMarkerUse?: NativeMarkerUseOptions
+  invalidMarkerUse?: NativeMarkerUseOptions | undefined
   /** Settings for `invalid-variant`. */
-  invalidVariant?: string
+  invalidVariant?: string | undefined
   /** Settings for `unknown-variant`. */
-  unknownVariant?: string
+  unknownVariant?: string | undefined
   /** Settings for `missing-document-target`. */
-  missingDocumentTarget?: string
+  missingDocumentTarget?: string | undefined
   /** Settings for `invalid-theme-reference`. */
-  invalidThemeReference?: string
+  invalidThemeReference?: string | undefined
   /** Settings for `invalid-css-import`. */
-  invalidCssImport?: string
+  invalidCssImport?: string | undefined
   /** Settings for `invalid-css-directive`. */
-  invalidCssDirective?: string
+  invalidCssDirective?: string | undefined
   /** Settings for `invalid-runtime-condition`. */
-  invalidRuntimeCondition?: string
+  invalidRuntimeCondition?: string | undefined
   /** Settings for `mutating-macro-argument`. */
-  mutatingMacroArgument?: string
+  mutatingMacroArgument?: string | undefined
   /** Settings for `suspending-macro-argument`. */
-  suspendingMacroArgument?: string
+  suspendingMacroArgument?: string | undefined
   /** Settings for `mismatched-framework-import`. */
-  mismatchedFrameworkImport?: string
+  mismatchedFrameworkImport?: string | undefined
   /** Settings for `duplicate-utility`. */
-  duplicateUtility?: string
+  duplicateUtility?: string | undefined
   /** Settings for `conflicting-utilities`. */
-  conflictingUtilities?: NativeConflictingUtilitiesOptions
+  conflictingUtilities?: NativeConflictingUtilitiesOptions | undefined
   /** Settings for `partial-utility-override`. */
-  partialUtilityOverride?: string
+  partialUtilityOverride?: string | undefined
   /** Settings for `conflicting-provider-properties`. */
-  conflictingProviderProperties?: string
+  conflictingProviderProperties?: string | undefined
   /** Settings for `unverified-style-base`. */
-  unverifiedStyleBase?: string
+  unverifiedStyleBase?: string | undefined
   /** Settings for `ambiguous-style-base-order`. */
-  ambiguousStyleBaseOrder?: string
+  ambiguousStyleBaseOrder?: string | undefined
   /** Settings for `interfering-imported-style-base`. */
-  interferingImportedStyleBase?: string
+  interferingImportedStyleBase?: string | undefined
   /** Settings for `cyclic-style-order`. */
-  cyclicStyleOrder?: string
+  cyclicStyleOrder?: string | undefined
   /** Settings for `multiple-style-forwards`. */
-  multipleStyleForwards?: string
+  multipleStyleForwards?: string | undefined
   /** Settings for `missing-ref-attachment`. */
-  missingRefAttachment?: string
+  missingRefAttachment?: string | undefined
   /** Settings for `document-scoped-selector`. */
-  documentScopedSelector?: string
+  documentScopedSelector?: string | undefined
   /** Settings for `repeated-nesting-selector`. */
-  repeatedNestingSelector?: string
+  repeatedNestingSelector?: string | undefined
   /** Settings for `utility-class-selector`. */
-  utilityClassSelector?: string
+  utilityClassSelector?: string | undefined
   /** Settings for `unmatched-host-selector`. */
-  unmatchedHostSelector?: string
+  unmatchedHostSelector?: string | undefined
   /** Settings for `missing-view-transition-name`. */
-  missingViewTransitionName?: string
+  missingViewTransitionName?: string | undefined
   /** Settings for `duplicate-view-transition-name`. */
-  duplicateViewTransitionName?: string
+  duplicateViewTransitionName?: string | undefined
   /** Settings for `split-view-transition-class`. */
-  splitViewTransitionClass?: string
+  splitViewTransitionClass?: string | undefined
   /** Settings for `ineffective-anchor-scope`. */
-  ineffectiveAnchorScope?: string
+  ineffectiveAnchorScope?: string | undefined
   /** Settings for `incompatible-property-value`. */
-  incompatiblePropertyValue?: string
+  incompatiblePropertyValue?: string | undefined
   /** Settings for `unsatisfiable-variants`. */
-  unsatisfiableVariants?: string
+  unsatisfiableVariants?: string | undefined
   /** Settings for `clamped-value`. */
-  clampedValue?: string
+  clampedValue?: string | undefined
   /** Settings for `duplicate-definition`. */
-  duplicateDefinition?: string
+  duplicateDefinition?: string | undefined
   /** Settings for `bypassed-undefinition`. */
-  bypassedUndefinition?: string
+  bypassedUndefinition?: string | undefined
   /** Settings for `overridden-definition`. */
-  overriddenDefinition?: string
+  overriddenDefinition?: string | undefined
   /** Settings for `ignored-definition-condition`. */
-  ignoredDefinitionCondition?: string
+  ignoredDefinitionCondition?: string | undefined
   /** Settings for `incompatible-theme-value`. */
-  incompatibleThemeValue?: string
+  incompatibleThemeValue?: string | undefined
   /** Settings for `ignored-tailwind-feature`. */
-  ignoredTailwindFeature?: string
+  ignoredTailwindFeature?: string | undefined
   /** Settings for `implicit-nesting-selector`. */
-  implicitNestingSelector?: string
+  implicitNestingSelector?: string | undefined
   /** Settings for `no-arbitrary-colors`. */
-  noArbitraryColors?: string
+  noArbitraryColors?: string | undefined
   /** Settings for `no-arbitrary-spacing`. */
-  noArbitrarySpacing?: NativeArbitrarySpacingOptions
+  noArbitrarySpacing?: NativeArbitrarySpacingOptions | undefined
   /** Settings for `no-class-property`. */
-  noClassProperty?: string
+  noClassProperty?: string | undefined
   /** Settings for `no-restricted-utilities`. */
-  noRestrictedUtilities?: NativeRestrictedUtilitiesOptions
+  noRestrictedUtilities?: NativeRestrictedUtilitiesOptions | undefined
   /** Settings for `no-restricted-declarations`. */
-  noRestrictedDeclarations?: NativeRestrictedDeclarationsOptions
+  noRestrictedDeclarations?: NativeRestrictedDeclarationsOptions | undefined
   /** Settings for `no-important`. */
-  noImportant?: NativeImportantOptions
+  noImportant?: NativeImportantOptions | undefined
   /** Settings for `no-restricted-length-units`. */
-  noRestrictedLengthUnits?: NativeRestrictedLengthUnitsOptions
+  noRestrictedLengthUnits?: NativeRestrictedLengthUnitsOptions | undefined
   /** Settings for `no-restricted-theme-tokens`. */
-  noRestrictedThemeTokens?: NativeRestrictedThemeTokensOptions
+  noRestrictedThemeTokens?: NativeRestrictedThemeTokensOptions | undefined
   /** Settings for `no-arbitrary-breakpoints`. */
-  noArbitraryBreakpoints?: string
+  noArbitraryBreakpoints?: string | undefined
   /** Settings for `prefer-direct-styling`. */
-  preferDirectStyling?: string
+  preferDirectStyling?: string | undefined
   /** Settings for `prefer-logical-properties`. */
-  preferLogicalProperties?: NativeLogicalPropertiesOptions
+  preferLogicalProperties?: NativeLogicalPropertiesOptions | undefined
   /** Settings for `prefer-typed-relationships`. */
-  preferTypedRelationships?: string
+  preferTypedRelationships?: string | undefined
   /** Settings for `prefer-canonical-utilities`. */
-  preferCanonicalUtilities?: NativeCanonicalUtilitiesOptions
+  preferCanonicalUtilities?: NativeCanonicalUtilitiesOptions | undefined
   /** Settings for `prefer-sorted-utilities`. */
-  preferSortedUtilities?: string
+  preferSortedUtilities?: string | undefined
   /** Settings for `redundant-variant`. */
-  redundantVariant?: string
+  redundantVariant?: string | undefined
   /** Settings for `prefer-typed-variables`. */
-  preferTypedVariables?: string
+  preferTypedVariables?: string | undefined
   /** Settings for `prefer-variant-directive`. */
-  preferVariantDirective?: NativeVariantDirectiveOptions
+  preferVariantDirective?: NativeVariantDirectiveOptions | undefined
   /** Settings for `invalid-lint-suppression`. */
-  invalidLintSuppression?: string
+  invalidLintSuppression?: string | undefined
   /** Settings for `unused-lint-suppression`. */
-  unusedLintSuppression?: string
+  unusedLintSuppression?: string | undefined
   /**
    * Packages whose utility definitions lint checks: `true`, `false`, or package-name
    * globs.
    */
-  checkLibraries?: boolean | Array<string>
+  checkLibraries?: boolean | Array<string> | undefined
   /**
    * Plugins whose utility definitions lint checks: `true`, `false`, or `@plugin`
    * name globs.
    */
-  checkPlugins?: boolean | Array<string>
+  checkPlugins?: boolean | Array<string> | undefined
 }
 
 /** The fields of a projection's custom-ident request. */
@@ -1830,18 +1830,18 @@ export interface NativeLocatorContext {
   /** Binding name of the declaration that owns the name. */
   binding: string
   /** Projection the name is written for, when the writer has one. */
-  projection?: 'anchor' | 'positionAnchor' | 'container'
+  projection?: 'anchor' | 'positionAnchor' | 'container' | undefined
 }
 
 /** Binding fields that override logical-property checks at utility use sites. */
 export interface NativeLogicalPropertiesOptions {
   /** Reporting severity. Omission preserves the existing severity, or uses warn. */
-  severity?: string
+  severity?: string | undefined
   /**
    * Include fixed `(implementation)` declarations. Omission preserves the existing
    * choice, or uses false. Captured candidate values remain checked.
    */
-  checkImplementation?: boolean
+  checkImplementation?: boolean | undefined
 }
 
 /** One generated-to-original mapping in byte offsets. */
@@ -1879,7 +1879,7 @@ export interface NativeMarkerOrigin {
    * The name of the definition for the kinds `utility` and `variant`. A functional
    * definition ends with `*`. The field is absent for the other kinds.
    */
-  name?: string
+  name?: string | undefined
 }
 
 /** The kind of statement or definition that makes a class a marker. */
@@ -1888,9 +1888,9 @@ export type NativeMarkerOriginKind = 'declared' | 'source' | 'utility' | 'varian
 /** Policy for candidates that cannot add the marker class that they name. */
 export interface NativeMarkerUseOptions {
   /** Reporting severity; omission uses the rule default. */
-  severity?: string
+  severity?: string | undefined
   /** Exact decoded marker class names whose findings are not reported. */
-  ignoredClasses?: Array<string>
+  ignoredClasses?: Array<string> | undefined
 }
 
 /** CSS and optional debugging metadata from final asset processing. */
@@ -1898,7 +1898,7 @@ export interface NativeMinifiedCss {
   /** Minified CSS without an appended source-map URL. */
   css: string
   /** Standard v3 source-map JSON when requested. */
-  sourceMap?: string
+  sourceMap?: string | undefined
   /** Parser messages with input locations where available. */
   warnings: Array<string>
 }
@@ -2009,32 +2009,32 @@ export type NativePreparedSource =
     document: NativeSourceDocument; /** Parser settings for the document's code. */
     syntax: NativeScriptSyntax; /** Host-chosen identity of this module. */
     moduleId: string; /** Facts the host produced for this module, empty when absent. */
-    typeFacts?: Array<NativeTypeFact>; /**
+    typeFacts?: Array<NativeTypeFact> | undefined; /**
      * Source framework constraint for component projections. Macro outputs remain
      * independent.
      */
-    framework?: NativeFramework; /** Host-allocated stylesheet modules to insert at the macro import. */
-    stylesheetImports?: Array<string>; /** Host-allocated module that exports this module's CSS value. */
-    moduleCssImport?: string; /**
+    framework?: NativeFramework | undefined; /** Host-allocated stylesheet modules to insert at the macro import. */
+    stylesheetImports?: Array<string> | undefined; /** Host-allocated module that exports this module's CSS value. */
+    moduleCssImport?: string | undefined; /**
      * Modules whose CSS must precede this module's CSS, resolved from the summary's
      * ordering imports.
      */
-  orderingModules?: Array<NativeOrderingModule> }
+  orderingModules?: Array<NativeOrderingModule> | undefined }
   | { kind: 'projected'; /** Editable source document. */
     document: NativeSourceDocument; /** Generated code and its correspondence to the document. */
     projection: NativeSourceProjection; /** Host-chosen identity of this module. */
     moduleId: string; /** Facts the host produced for this module, empty when absent. */
-    typeFacts?: Array<NativeTypeFact>; /**
+    typeFacts?: Array<NativeTypeFact> | undefined; /**
      * Source framework constraint for component projections. Macro outputs remain
      * independent.
      */
-    framework?: NativeFramework; /** Host-allocated stylesheet modules to insert at the macro import. */
-    stylesheetImports?: Array<string>; /** Host-allocated module that exports this module's CSS value. */
-    moduleCssImport?: string; /**
+    framework?: NativeFramework | undefined; /** Host-allocated stylesheet modules to insert at the macro import. */
+    stylesheetImports?: Array<string> | undefined; /** Host-allocated module that exports this module's CSS value. */
+    moduleCssImport?: string | undefined; /**
      * Modules whose CSS must precede this module's CSS, resolved from the summary's
      * ordering imports.
      */
-  orderingModules?: Array<NativeOrderingModule> }
+  orderingModules?: Array<NativeOrderingModule> | undefined }
 
 /**
  * The comments that a formatted preview adds after values. An omitted field uses its
@@ -2045,14 +2045,14 @@ export interface NativePreviewOptions {
    * Whether to add the resolved value after each theme `var()` reference and after
    * each `calc()` with one value. The default is true.
    */
-  themeValues?: boolean
+  themeValues?: boolean | undefined
   /** Whether to add the pixel value after each `rem` value. The default is true. */
-  pixelEquivalents?: boolean
+  pixelEquivalents?: boolean | undefined
   /**
    * How to add a color value after each color: `approximate`, `exact`, or false for
    * no color value. The default is `approximate`.
    */
-  colorEquivalents?: 'approximate' | 'exact' | false
+  colorEquivalents?: 'approximate' | 'exact' | false | undefined
 }
 
 /** Projection map in either supported encoding. */
@@ -2086,21 +2086,21 @@ export interface NativeRestrictedDeclarationRule {
   /** Case-insensitive complete serialized value globs. */
   values: Array<string>
   /** Optional project-specific explanation. */
-  message?: string
+  message?: string | undefined
 }
 
 /** Binding fields that override restrictions on resolved CSS declarations. */
 export interface NativeRestrictedDeclarationsOptions {
   /** Reporting severity. Omission preserves the existing severity, or uses warn. */
-  severity?: string
+  severity?: string | undefined
   /**
    * Include fixed `(implementation)` declarations. Omission preserves the existing
    * choice, or uses true. Declarations with executable placeholders and unmarked
    * extensions remain checked.
    */
-  checkImplementation?: boolean
+  checkImplementation?: boolean | undefined
   /** A supplied list replaces declaration restrictions. */
-  rules?: Array<NativeRestrictedDeclarationRule>
+  rules?: Array<NativeRestrictedDeclarationRule> | undefined
 }
 
 /** One property-specific length restriction; the last matching rule wins. */
@@ -2114,36 +2114,36 @@ export interface NativeRestrictedLengthUnitRule {
 /** Binding fields that override length restrictions at utility use sites. */
 export interface NativeRestrictedLengthUnitsOptions {
   /** Reporting severity. Omission preserves the existing severity, or uses warn. */
-  severity?: string
+  severity?: string | undefined
   /**
    * Include fixed `(implementation)` declarations. Omission preserves the existing
    * choice, or uses false. Captured candidate values remain checked.
    */
-  checkImplementation?: boolean
+  checkImplementation?: boolean | undefined
   /** A supplied list replaces the existing restrictions. */
-  rules?: Array<NativeRestrictedLengthUnitRule>
+  rules?: Array<NativeRestrictedLengthUnitRule> | undefined
 }
 
 /** Binding fields that override restrictions on direct theme token uses. */
 export interface NativeRestrictedThemeTokensOptions {
   /** Reporting severity. Omission preserves the existing severity, or uses warn. */
-  severity?: string
+  severity?: string | undefined
   /**
    * Include token uses from fixed `(implementation)` declarations. Omission
    * preserves the existing choice, or uses true. Tokens selected through
    * placeholders or variant arguments remain checked.
    */
-  checkImplementation?: boolean
+  checkImplementation?: boolean | undefined
   /** Complete custom-property globs using `*` and `?`. */
-  tokens?: Array<string>
+  tokens?: Array<string> | undefined
 }
 
 /** Restrictions on utility spellings. */
 export interface NativeRestrictedUtilitiesOptions {
   /** Reporting severity; omission uses the rule default. */
-  severity?: string
+  severity?: string | undefined
   /** A supplied list replaces utility restrictions. */
-  utilities?: Array<NativeRestrictedUtilityRule>
+  utilities?: Array<NativeRestrictedUtilityRule> | undefined
 }
 
 /** A forbidden utility spelling and optional explanation. */
@@ -2151,7 +2151,7 @@ export interface NativeRestrictedUtilityRule {
   /** Complete utility glob without variants or important modifiers. */
   pattern: string
   /** Optional project-specific explanation. */
-  message?: string
+  message?: string | undefined
 }
 
 /** Scan outcome; only a verified scan supplies a summary for checker queries. */
@@ -2220,9 +2220,9 @@ export interface NativeSourceDocument {
   /** Original file format, independent of the parser dialect. */
   format: NativeSourceFormat
   /** Source-map JSON from this document to its upstream source. */
-  upstreamMap?: string
+  upstreamMap?: string | undefined
   /** Exact source name for generated stylesheet maps. */
-  sourceMapSource?: string
+  sourceMapSource?: string | undefined
 }
 
 /** A known failure before native compilation, tied to the attempted original buffer. */
@@ -2231,9 +2231,9 @@ export interface NativeSourceFailure {
   document: NativeSourceDocument
   issue: NativeSourceIssue
   /** Absent when the adapter cannot prove a precise original location. */
-  range?: NativeOriginalRange
+  range?: NativeOriginalRange | undefined
   /** Absent for direct scripts or failures before a converter could be loaded. */
-  converter?: NativeConverterIdentity
+  converter?: NativeConverterIdentity | undefined
 }
 
 /** Format of the original editable source supplied by the host. */
@@ -2299,12 +2299,12 @@ export interface NativeStylesheetColor {
    * The utility as written in the source. The field is absent when an editor would
    * replace a reference with a CSS color value.
    */
-  candidate?: string
+  candidate?: string | undefined
   /**
    * The color scheme that shows this color. The field is absent when both schemes
    * show it. A light color is followed by a dark color with the same range.
    */
-  scheme?: NativeColorScheme
+  scheme?: NativeColorScheme | undefined
 }
 
 /** One completion in a stylesheet. Its range counts UTF-8 bytes in the original source. */
@@ -2323,13 +2323,13 @@ export interface NativeStylesheetCompletion {
    * For a directive, a description of who uses it and which syntax it belongs to.
    * The field is absent for other completions.
    */
-  detail?: string
+  detail?: string | undefined
   /**
    * For a directive, a text that an editor sorts lexically. It orders directives by
    * where they are valid, who uses them, and which syntax they belong to. The field
    * is absent for other completions.
    */
-  sortText?: string
+  sortText?: string | undefined
 }
 
 /**
@@ -2341,19 +2341,19 @@ export interface NativeStylesheetCompletionOptions {
    * Whether to also offer directives that describe registry data, in places where
    * they are useful. The default is false.
    */
-  registryDirectives?: boolean
+  registryDirectives?: boolean | undefined
   /** Whether to offer arbitrary variants with an empty `[]`. The default is false. */
-  snippets?: boolean
+  snippets?: boolean | undefined
   /**
    * The complete list of candidate labels that host plugins provide. A variant label
    * ends with `:`.
    */
-  catalog?: Array<string>
+  catalog?: Array<string> | undefined
   /**
    * The most utility labels to offer for an `@apply` input without utility text. An
    * omitted limit offers every label.
    */
-  limit?: number
+  limit?: number | undefined
 }
 
 /**
@@ -2479,7 +2479,7 @@ export interface NativeStylesheetPluginPath {
    * The decoded text before the requested cursor, when the cursor lies inside this
    * path. The field is absent otherwise.
    */
-  prefix?: string
+  prefix?: string | undefined
 }
 
 /** Artifact identity of one selected producer. */
@@ -2522,23 +2522,23 @@ export interface NativeStylesheetSelection {
    * the layer of the utilities slot, so that their cascade does not depend on the
    * order of their links. Defaults to false. Carrier plans ignore it.
    */
-  partLayers?: boolean
+  partLayers?: boolean | undefined
 }
 
 /** Independent CSS sorting targets shared by editor queries and stylesheet lint. */
 export interface NativeStylesheetSortOptions {
   /** Sorts arguments within each @apply statement. Defaults to true. */
-  applyUtilities?: boolean
+  applyUtilities?: boolean | undefined
   /**
    * Orders adjacent @apply statements while retaining competing writes. Defaults to
    * false.
    */
-  applyStatements?: boolean
+  applyStatements?: boolean | undefined
   /**
    * Orders adjacent applied @variant blocks while retaining competing writes.
    * Defaults to false.
    */
-  variantBlocks?: boolean
+  variantBlocks?: boolean | undefined
 }
 
 /** A value whose exact runtime identity may not be known statically. */
@@ -2559,7 +2559,7 @@ export interface NativeThemeToken {
    * The CSS value with known theme `var()` references substituted. Absent when the
    * value contains no resolvable theme references.
    */
-  resolvedValue?: string
+  resolvedValue?: string | undefined
   /**
    * Whether an ordinary `@theme` definition overrides this definition. This is true
    * for definitions from `@theme default` and from the theme configuration of a
@@ -2623,12 +2623,12 @@ export interface NativeTypeProbe {
  */
 export interface NativeVariantDirectiveOptions {
   /** Reporting severity: warn, deny, or off. */
-  severity?: string
+  severity?: string | undefined
   /**
    * Lets `px` lengths of `@media` conditions match `rem` variants at 16px = 1rem.
    * Defaults to false.
    */
-  pxToRem?: boolean
+  pxToRem?: boolean | undefined
 }
 
 /** One Volar mapping entry; the four arrays are parallel. */
@@ -2640,7 +2640,7 @@ export interface NativeVolarMapping {
   /** Length of each mapping in the original source. */
   lengths: Array<number>
   /** Optional per-mapping generated lengths, when they differ. */
-  generatedLengths?: Array<number>
+  generatedLengths?: Array<number> | undefined
 }
 
 /** Output of a whole-graph compile, one entry per requested module. */

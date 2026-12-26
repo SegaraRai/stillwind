@@ -16,6 +16,9 @@ export function cssBannerPrefix(banners: readonly string[]): string {
  * {@link cssBannerPrefix} accepts.
  * @returns The published stylesheet text, or an empty string when the body is blank.
  */
-export function finalizeCss(output: { css: string; banners?: readonly string[] }): string {
+export function finalizeCss(output: {
+  css: string;
+  banners?: readonly string[] | undefined;
+}): string {
   return output.css.trim() ? cssBannerPrefix(output.banners ?? []) + output.css : "";
 }

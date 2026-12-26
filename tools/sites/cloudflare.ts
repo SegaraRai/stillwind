@@ -38,11 +38,12 @@ export async function writeInitialBuild(source: string, destination: string): Pr
   await cp(path.join(source, ".cloudflare"), path.join(destination, ".cloudflare"), {
     recursive: true,
   });
+  const { settings, buildContext } = output.rootConfig;
   await writeRootConfig({
     root: destination,
-    settings: output.rootConfig.settings,
+    ...(settings === undefined ? {} : { settings }),
     buildContext: {
-      mode: output.rootConfig.buildContext.mode,
+      mode: buildContext.mode,
       isPreview: false,
     },
   });

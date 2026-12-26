@@ -120,11 +120,11 @@ export interface CliResult {
 }
 
 export interface ResultPolicy {
-  check?: boolean;
-  quiet?: boolean;
-  maxWarnings?: number;
-  limit?: number;
-  cwd?: string;
+  check?: boolean | undefined;
+  quiet?: boolean | undefined;
+  maxWarnings?: number | undefined;
+  limit?: number | undefined;
+  cwd?: string | undefined;
 }
 
 type AnalysisGraph = NonNullable<LintResult["results"][number]["result"]["graph"]>;

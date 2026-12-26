@@ -28,11 +28,11 @@ export type CollectionContext = Pick<PluginContext, "root" | "watch" | "resolve"
 /** Icon set data and the file that it comes from. */
 interface LoadedCollection {
   /** Icon set data, or undefined when no source provides the set. */
-  data?: IconifyJSON;
+  data?: IconifyJSON | undefined;
   /** Absolute path of the JSON file, or undefined for data that options supply. */
-  file?: string;
+  file?: string | undefined;
   /** Metadata file of an individual icon package. */
-  infoFile?: string;
+  infoFile?: string | undefined;
 }
 
 /**

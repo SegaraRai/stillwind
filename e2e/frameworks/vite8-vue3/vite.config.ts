@@ -5,8 +5,9 @@ import { defineConfig, lazyPlugins } from "vite-plus";
 export default defineConfig({
   build: {
     sourcemap: true,
-    minify: process.env.STILLWIND_E2E_PROFILE === "unminified" ? false : undefined,
-    cssMinify: process.env.STILLWIND_E2E_PROFILE === "unminified" ? false : undefined,
+    ...(process.env.STILLWIND_E2E_PROFILE === "unminified"
+      ? { minify: false, cssMinify: false }
+      : {}),
   },
   run: {
     tasks: fixtureTasks("vite", import.meta.dirname),

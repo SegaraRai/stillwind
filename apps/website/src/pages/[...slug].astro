@@ -28,10 +28,12 @@ const toc = getTOC(headings);
 const editUrl = await getEditUrl(entry);
 const prevNext = await getPrevNext(Astro.url.pathname, {
   sidebarTree: sidebar,
+  // The content schema's optional fields allow undefined, which this parameter's type does not
+  // declare.
   overrides: {
     prev: entry.data.prev,
     next: entry.data.next,
-  },
+  } as NonNullable<NonNullable<Parameters<typeof getPrevNext>[1]>["overrides"]>,
 });
 ---
 

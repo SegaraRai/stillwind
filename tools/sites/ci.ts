@@ -24,7 +24,7 @@ export interface SitePlan {
   browser: BrowserSuite[];
   deploy: Site[];
   full: boolean;
-  reason?: string;
+  reason?: string | undefined;
   affectedPackages: string[];
 }
 

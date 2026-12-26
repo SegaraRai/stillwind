@@ -92,7 +92,7 @@ export function transformHooks(
       }
     },
     transform: {
-      order: options.order === "normal" ? undefined : "pre",
+      ...(options.order === "normal" ? {} : { order: "pre" }),
       /**
        * Reserves authored CSS names, registers source projections, and compiles supported producers.
        *

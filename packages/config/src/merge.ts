@@ -8,7 +8,12 @@ import { object } from "./validation.ts";
  * @param overrides - Fields to merge or replace. Neither input is modified.
  * @returns Merged settings. Unchanged values and replacement arrays can share input references.
  */
-export function mergeConfig<T extends object>(base: T, overrides: Partial<T>): T {
+export function mergeConfig<T extends object>(
+  base: T,
+  overrides: {
+    readonly [Key in keyof T]?: T[Key] | undefined;
+  },
+): T {
   return mergeValue(base, overrides) as T;
 }
 

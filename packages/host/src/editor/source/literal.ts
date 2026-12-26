@@ -31,7 +31,7 @@ export interface UtilityLiteral {
    * Captured occurrence whose native plan retains original UTF-8 ranges.
    * Syntactically recognized incomplete input can have a context without a site.
    */
-  site?: PreviewSite;
+  site?: PreviewSite | undefined;
   /**
    * Original UTF-16 boundaries for every position in `text`, including its end.
    * The array has `text.length + 1` entries. One escape that emits several code units

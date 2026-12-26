@@ -15,13 +15,13 @@ export interface AnalysisResult {
   /** Findings for this project's scope. Locations use original documents and zero-based UTF-16 positions. */
   reports: BindingReport[];
   /** Imports observed by semantic traversal. Omission means no dependency information was returned. */
-  dependencies?: AnalysisDependency[];
+  dependencies?: AnalysisDependency[] | undefined;
   /** Original UTF-8 ranges whose semantic information was unavailable. */
-  unverified?: UnverifiedRange[];
+  unverified?: UnverifiedRange[] | undefined;
   /** Whether code generation has the required validated facts and no compiler errors. */
-  generation?: "complete" | "blocked";
+  generation?: "complete" | "blocked" | undefined;
   /** Caught host or compiler exception as text. Compiler error reports alone do not populate it. */
-  error?: string;
+  error?: string | undefined;
 }
 
 /** A dependency observed by the analysis engine's module resolver. */
@@ -31,7 +31,7 @@ export interface AnalysisDependency {
   /** Authored import request. */
   specifier: string;
   /** Resolved dependency identity, omitted when the request could not be resolved. */
-  id?: string;
+  id?: string | undefined;
   /**
    * Resolved sources are traversed. External modules and dependencies handled through checker
    * declarations (`types`) are skipped.

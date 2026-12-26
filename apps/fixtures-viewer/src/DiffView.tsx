@@ -12,12 +12,14 @@ export default function DiffView({
   before: string;
   after: string;
   language: CodeLanguage;
-  changes?: {
-    fromA: number;
-    toA: number;
-    fromB: number;
-    toB: number;
-  }[];
+  changes?:
+    | {
+        fromA: number;
+        toA: number;
+        fromB: number;
+        toB: number;
+      }[]
+    | undefined;
 }) {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {

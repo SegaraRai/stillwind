@@ -756,7 +756,11 @@ function projectionAnchors(
  */
 function buildBindingsProgram(
   sources: readonly PreparedSource[],
-  dependencies: readonly { importer: string; specifier: string; id?: string }[],
+  dependencies: readonly {
+    importer: string;
+    specifier: string;
+    id?: string | undefined;
+  }[],
   syntaxTrees?: Map<string, CachedSyntaxTree>,
 ): BindingsProgram {
   const byResolverId = new Map<string, string>();

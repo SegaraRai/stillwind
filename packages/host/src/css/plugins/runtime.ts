@@ -49,7 +49,7 @@ interface PluginInstance {
   /** Plugin that the statement selected. */
   plugin: LoadedPlugin;
   /** Configured Tailwind handler, evaluated after the complete CSS theme is available. */
-  tailwind?: ReturnType<typeof configurePlugin>;
+  tailwind?: ReturnType<typeof configurePlugin> | undefined;
   /** Options and host operations passed to every plugin call. */
   context: PluginContext;
   /** CSS that {@link StillwindPlugin.css} returned. */
@@ -131,9 +131,9 @@ export class PluginRuntime {
   /** Registers files and directories that plugins read. */
   readonly watch: (path: string, kind?: PluginWatchKind) => void;
   /** Runtime of an earlier load of the same project used to preserve resolved dynamic candidates. */
-  readonly previous?: PluginRuntime;
+  readonly previous?: PluginRuntime | undefined;
   /** Project's Tailwind settings that activate the Tailwind plugin adapter when present. */
-  readonly settings?: TailwindSettings;
+  readonly settings?: TailwindSettings | undefined;
 
   /**
    * Creates a runtime for one load.

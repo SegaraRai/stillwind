@@ -102,11 +102,11 @@ export class BrowserProject {
   /** Virtual paths read by CSS or plugins. Changes to these files reload CSS. */
   readonly #cssDependencies = new Set<string>();
   /** Lazily loaded CSS graph shared by all entry analyses. */
-  #loader?: NativeDesignSystemLoader;
+  #loader?: NativeDesignSystemLoader | undefined;
   /** Original or recovered CSS graph retained for queries. Sorting and fixes require original CSS. */
-  #editorCss?: EditorCssGraph;
+  #editorCss?: EditorCssGraph | undefined;
   /** Native session retaining successful compiler artifacts across entry analyses. */
-  #session?: NativeProjectSession;
+  #session?: NativeProjectSession | undefined;
   /** Serializes analyses and permits subsequent work after a failure. */
   #queue: Promise<unknown> = Promise.resolve();
   /** Prevents new analyses and suppresses editor answers after closure starts. */
@@ -116,7 +116,7 @@ export class BrowserProject {
   /** Paths that the loaded CSS graph marks for stylesheet lint, in load order. */
   #lintSources: string[] = [];
   /** Plugin runtime of the retained loader. */
-  #plugins?: PluginRuntime;
+  #plugins?: PluginRuntime | undefined;
   /** Analysis graphs keyed by full entry identity, invalidated when native artifacts are removed. */
   readonly #cache = new Map<string, BrowserModuleAnalysis>();
 
@@ -308,7 +308,7 @@ export class BrowserProject {
     });
 
     return {
-      onModule,
+      ...(onModule ? { onModule } : {}),
       describe: descriptor,
       read,
       typeFactsResolution: config.typeFacts !== false,

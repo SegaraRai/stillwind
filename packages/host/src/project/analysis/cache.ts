@@ -40,7 +40,7 @@ export interface CachedAnalysis {
   /** Result with a reduced graph, as {@link reducedResult} creates it. */
   result: AnalysisResult;
   /** Answer to a `sort` query without protected ranges. */
-  sort?: EditorResult;
+  sort?: EditorResult | undefined;
 }
 
 /** Checker answers stored for one prepared source. */

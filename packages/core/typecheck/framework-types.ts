@@ -104,6 +104,18 @@ function customPropertyTypes(image: URL, progress: number) {
 }
 void customPropertyTypes;
 
+// Destructured optional props are `undefined` when the caller omits them, which
+// `exactOptionalPropertyTypes` distinguishes from missing properties.
+function forwardTypes(
+  className: string | undefined,
+  inline: Readonly<Record<string, string>> | undefined,
+) {
+  react("p-2", react.forward({ className, style: inline }));
+  vue("p-2", vue.forward({ class: className, style: inline }));
+  vue("p-2", vue.forward({ style: inline ?? false }));
+}
+void forwardTypes;
+
 function declarationIdentityTypes(
   identity: import("stillwind/react").StillwindDeclarationIdentity<"trigger">,
 ) {

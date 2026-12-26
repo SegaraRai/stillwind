@@ -23,9 +23,9 @@ export interface EditorCompletion extends EditorEdit {
   /** True for a label that adds a marker class or starts the modifier of a modifiable marker. */
   marker?: boolean;
   /** Static description for a CSS directive or plugin path. CSS summaries load on resolve. */
-  detail?: string;
+  detail?: string | undefined;
   /** Replacement encoded as an LSP snippet when the requesting client supports snippets. */
-  snippet?: string;
+  snippet?: string | undefined;
   /** Requests another completion after the client inserts this item. */
   retrigger?: boolean;
   /**
@@ -36,7 +36,7 @@ export interface EditorCompletion extends EditorEdit {
   /** Completion category for host-resolved plugin names, files, and directories. */
   category?: "module" | "file" | "directory";
   /** Lexical priority key supplied by the semantic catalog. Omission sorts by label. */
-  sortText?: string;
+  sortText?: string | undefined;
   /** Visible completion text; surrounding group variants are omitted. */
   label: string;
   /** Full candidate used for lazy CSS resolution, including surrounding group variants. */
@@ -99,9 +99,9 @@ export type EditorRequest =
       /** Requests matching candidates and variant prefixes for an insertion point. */
       kind: "completion";
       /** Includes CSS registry directives. Defaults to false and does not affect compilation. */
-      registryDirectives?: boolean;
+      registryDirectives?: boolean | undefined;
       /** Includes placeholders for clients that support completion snippets. */
-      snippets?: boolean;
+      snippets?: boolean | undefined;
       /** Original UTF-16 insertion point; text before this point determines the prefix. */
       offset: number;
     }
@@ -109,9 +109,9 @@ export type EditorRequest =
       /** Requests CSS or documentation for a completion from the same captured snapshot. */
       kind: "resolve";
       /** CSS discovery setting used for the original completion. A change makes it stale. */
-      registryDirectives?: boolean;
+      registryDirectives?: boolean | undefined;
       /** Snippet setting captured when completion was requested. */
-      snippets?: boolean;
+      snippets?: boolean | undefined;
       /** Full candidate or CSS label returned by completion. */
       candidate: string;
       /** Original UTF-16 boundary returned as `EditorCompletion.input`. */
@@ -131,12 +131,14 @@ export type EditorRequest =
       /** Requests configured sorting independently of lint severity. */
       kind: "sort";
       /** Half-open original UTF-16 ranges that sorting must leave untouched. */
-      protectedRanges?: readonly {
-        /** Inclusive original UTF-16 offset of the protected text. */
-        start: number;
-        /** Exclusive original UTF-16 offset of the protected text. */
-        end: number;
-      }[];
+      protectedRanges?:
+        | readonly {
+            /** Inclusive original UTF-16 offset of the protected text. */
+            start: number;
+            /** Exclusive original UTF-16 offset of the protected text. */
+            end: number;
+          }[]
+        | undefined;
     }
   | {
       /** Requests a replacement candidate for a range returned by the colors query. */
@@ -162,32 +164,36 @@ export interface EditorResult {
     endColumn: number;
   }[];
   /** Plugin paths at half-open original UTF-16 ranges. An absent target means unresolved or configured-only. */
-  links?: {
-    start: number;
-    end: number;
-    target?: string;
-  }[];
+  links?:
+    | {
+        start: number;
+        end: number;
+        target?: string | undefined;
+      }[]
+    | undefined;
   /** Fingerprint of the original source text used to compute every range and edit. */
   revision: string;
   /** Formatted CSS at a half-open original UTF-16 range. Generated element subjects use `&`.
    * Lazy completion resolution uses the sentinel range `[0, 0)`.
    */
-  hover?: {
-    /** Inclusive original UTF-16 boundary, or zero for completion resolution. */
-    start: number;
-    /** Exclusive original UTF-16 boundary, or zero for completion resolution. */
-    end: number;
-    /** Generated CSS or an active theme declaration. Empty for documentation-only hovers. */
-    css: string;
-    /** Short CSS summary or plugin description for the selected completion. */
-    detail?: string;
-    /** Markdown for CSS directives, output slots, theme references, plugin paths, or marker classes. */
-    documentation?: string;
-    /** Authored runtime key expressions, deduplicated in dependency traversal order.
-     * Absent when the preview has no runtime key expression to explain.
-     */
-    runtimeNames?: string[];
-  };
+  hover?:
+    | {
+        /** Inclusive original UTF-16 boundary, or zero for completion resolution. */
+        start: number;
+        /** Exclusive original UTF-16 boundary, or zero for completion resolution. */
+        end: number;
+        /** Generated CSS or an active theme declaration. Empty for documentation-only hovers. */
+        css: string;
+        /** Short CSS summary or plugin description for the selected completion. */
+        detail?: string | undefined;
+        /** Markdown for CSS directives, output slots, theme references, plugin paths, or marker classes. */
+        documentation?: string | undefined;
+        /** Authored runtime key expressions, deduplicated in dependency traversal order.
+         * Absent when the preview has no runtime key expression to explain.
+         */
+        runtimeNames?: string[];
+      }
+    | undefined;
   /** Formatted CSS at half-open original UTF-16 ranges, in ascending start order. Literal inputs
    * and occurrences inside another listed occurrence are omitted.
    */
@@ -204,7 +210,7 @@ export interface EditorResult {
     runtimeNames?: string[];
   }[];
   /** Prefix-matching candidates with their full replacement ranges. CSS loads on resolve. */
-  completions?: EditorCompletion[];
+  completions?: EditorCompletion[] | undefined;
   /**
    * True when a limit omitted matching utilities or names of the plugin catalog, so a longer prefix
    * can produce other completions.

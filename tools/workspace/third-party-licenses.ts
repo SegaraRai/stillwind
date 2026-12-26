@@ -19,7 +19,7 @@ export interface ThirdPartyPackage {
   version: string;
   /** SPDX license expression that the package declares. */
   license: string;
-  repository?: string;
+  repository?: string | undefined;
   /** Names without email addresses. The MIT fallback text uses them as copyright holders. */
   authors: string[];
   /** Texts of the license files in the package, in file-name order. Empty when it has none. */

@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 
 import { captureProjectConfig, type AnalysisProjectConfig } from "@stillwind/config";
 import { resolveProjectConfig } from "@stillwind/config/node";
-import { ResolverFactory } from "oxc-resolver";
+import { ResolverFactory, type NapiResolveOptions } from "oxc-resolver";
 
 import { fileModuleDescriptor } from "../compilation/index.ts";
 import { completePluginPaths, pluginDirectory } from "../css/plugins/paths.ts";
@@ -33,16 +33,19 @@ export function createFileSystemAnalysisHost(
   const root = resolvedConfig.root!;
   const typeFactsEnvironment = resolveTypeFactsEnvironment(root, resolvedConfig.tsconfig);
   const cssResolver = stylesheetResolver();
+  const tsconfig: NapiResolveOptions =
+    typeFactsEnvironment.project.kind === "configured"
+      ? {
+          tsconfig: {
+            configFile: typeFactsEnvironment.project.configPath,
+            references: "auto",
+          },
+        }
+      : {};
   const frameworkResolver = new ResolverFactory({
     extensions: [".astro", ".svelte", ".vue"],
     conditionNames: ["import", "default"],
-    tsconfig:
-      typeFactsEnvironment.project.kind === "configured"
-        ? {
-            configFile: typeFactsEnvironment.project.configPath,
-            references: "auto",
-          }
-        : undefined,
+    ...tsconfig,
   });
 
   const orderingResolver = new ResolverFactory({
@@ -65,13 +68,7 @@ export function createFileSystemAnalysisHost(
       ".cjs": [".cts", ".cjs"],
     },
     conditionNames: ["import", "default"],
-    tsconfig:
-      typeFactsEnvironment.project.kind === "configured"
-        ? {
-            configFile: typeFactsEnvironment.project.configPath,
-            references: "auto",
-          }
-        : undefined,
+    ...tsconfig,
   });
 
   const loads = new Set<string>();

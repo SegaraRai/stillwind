@@ -2,9 +2,9 @@ import { documentationCompiler, referenceCompiler } from "../../../lib/docs/refe
 
 export interface CompiledExampleInput {
   /** TypeScript or TSX module that calls the macros. */
-  source?: string;
+  source?: string | undefined;
   /** Project stylesheet text that follows the Stillwind imports. */
-  stylesheet?: string;
+  stylesheet?: string | undefined;
 }
 
 /**

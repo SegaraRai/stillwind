@@ -14,7 +14,7 @@ import { identityKey } from "../semantics/checker-source.ts";
 type CapturedEditorSite = Readonly<
   Omit<NativeEditorSite, "identity" | "dependencies" | "runtimeNames">
 > & {
-  readonly identity?: Readonly<NativeIdentity>;
+  readonly identity?: Readonly<NativeIdentity> | undefined;
   readonly dependencies: readonly Readonly<NativeIdentity>[];
   readonly runtimeNames: readonly string[];
 };
@@ -50,11 +50,13 @@ export class GeneratedPreviews {
    * Inputs for capturing the batch again with CSS previews. Present only while the current
    * captures have no rendered CSS.
    */
-  #deferred?: {
-    graph: Pick<ModuleAnalysis, "sources" | "dependencies">;
-    session: NativeProjectSession;
-    modules: readonly string[];
-  };
+  #deferred?:
+    | {
+        graph: Pick<ModuleAnalysis, "sources" | "dependencies">;
+        session: NativeProjectSession;
+        modules: readonly string[];
+      }
+    | undefined;
 
   /** Captures and original UTF-16 sites, keyed by full compiler module identity. */
   readonly #modules = new Map<

@@ -22,9 +22,9 @@ export type TailwindPlugin =
  */
 export interface TailwindSettings {
   /** Tailwind configuration, or a promise for one, which replaces Tailwind's `@config`. */
-  tailwind?: TailwindConfig | Promise<TailwindConfig>;
+  tailwind?: TailwindConfig | Promise<TailwindConfig> | undefined;
   /** Value of Tailwind's `important` configuration key. */
-  important?: true | string;
+  important?: true | string | undefined;
 }
 
 /**

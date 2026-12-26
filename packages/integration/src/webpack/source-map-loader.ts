@@ -8,17 +8,21 @@ import type { LoaderContext } from "webpack";
 /** Stillwind metadata passed between loaders while preserving other plugins' additional fields. */
 export interface LoaderAdditionalData {
   /** AST supplied by a preceding webpack loader, when available. */
-  webpackAST?: object;
+  webpackAST?: object | undefined;
   /** Compiler output and identity of a source already transformed by Stillwind. */
-  stillwind?: Partial<Pick<NativeStylesheetPlan, "coverage" | "designSystem" | "producers">> & {
-    /** Resource identity and digest used to avoid compiling an identical transform twice. */
-    sourceTransform?: {
-      /** Resource path and query that selected the source. */
-      resource: string;
-      /** SHA-256 hex digest of the transformed source. */
-      fingerprint: string;
-    };
-  };
+  stillwind?:
+    | (Partial<Pick<NativeStylesheetPlan, "coverage" | "designSystem" | "producers">> & {
+        /** Resource identity and digest used to avoid compiling an identical transform twice. */
+        sourceTransform?:
+          | {
+              /** Resource path and query that selected the source. */
+              resource: string;
+              /** SHA-256 hex digest of the transformed source. */
+              fingerprint: string;
+            }
+          | undefined;
+      })
+    | undefined;
   /** Data owned by other loaders, forwarded without interpretation. */
   [key: string]: unknown;
 }
@@ -36,7 +40,7 @@ export interface SourceTransform {
 /** Pitch data retained for source-map composition after framework loaders have run. */
 export interface SourceTransformData {
   /** Stillwind transform for this loader invocation, when an SFC was compiled. */
-  stillwindSourceTransform?: SourceTransform;
+  stillwindSourceTransform?: SourceTransform | undefined;
 }
 
 /** Loader context with typed pitch data for both webpack and Rspack's loader runner. */
@@ -46,12 +50,14 @@ export type SourceTransformContext<Options> = Omit<LoaderContext<Options>, "data
   /** Loader chain whose entries expose pitch data in either runner's representation. */
   loaders: (Omit<LoaderContext<Options>["loaders"][number], "data"> & {
     /** Pitch data exposed directly by webpack. */
-    data?: SourceTransformData;
+    data?: SourceTransformData | undefined;
     /** Pitch data exposed through Rspack 2's loader item. */
-    loaderItem?: {
-      /** Optional per-loader pitch data containing the preceding Stillwind transform. */
-      data?: SourceTransformData;
-    };
+    loaderItem?:
+      | {
+          /** Optional per-loader pitch data containing the preceding Stillwind transform. */
+          data?: SourceTransformData | undefined;
+        }
+      | undefined;
   })[];
 };
 

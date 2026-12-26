@@ -2,7 +2,13 @@ import type { Plugin } from "vite";
 
 /** Filters repeated static files for Fresh's move operation without changing the emitted manifest. */
 export function registrationManifest(source: string): string {
-  const manifest = JSON.parse(source) as Record<string, { assets?: string[]; css?: string[] }>;
+  const manifest = JSON.parse(source) as Record<
+    string,
+    {
+      assets?: string[] | undefined;
+      css?: string[] | undefined;
+    }
+  >;
   const registered = new Set<string>();
   for (const entry of Object.values(manifest)) {
     for (const field of ["assets", "css"] as const) {

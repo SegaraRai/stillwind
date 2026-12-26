@@ -316,7 +316,7 @@ for (const [count, calls, name, css, watching] of [
       server: {
         host: "127.0.0.1",
         port: 0,
-        watch: watching ? undefined : null,
+        ...(watching ? {} : { watch: null }),
       },
     });
     try {

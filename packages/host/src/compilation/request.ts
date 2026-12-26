@@ -36,7 +36,7 @@ export interface SemanticDependency {
   /** Authored import request text. */
   specifier: string;
   /** Resolved identity, when resolution succeeded. */
-  id?: string;
+  id?: string | undefined;
   /**
    * Resolved means analyzable source. External modules and dependencies handled through checker
    * declarations (`types`) are not traversed. Unresolved or unsupported dependencies leave analysis incomplete.
@@ -49,19 +49,19 @@ export interface SemanticDependency {
  */
 export interface ModuleCompileOptions {
   /** Files captured for this compilation's semantic queries. Omission uses disk dependencies. */
-  typeFactsInputs?: TypeFactsInputs;
+  typeFactsInputs?: TypeFactsInputs | undefined;
   /**
    * Whether compiler and checker diagnostics reject compilation or are returned in reports.
    * Defaults to `throw`. Host I/O and malformed transport failures still reject in `collect` mode.
    */
-  diagnostics?: "throw" | "collect";
+  diagnostics?: "throw" | "collect" | undefined;
   /** Module specifiers injected into the entry source to activate its styles, in import order. */
-  stylesheetImports?: string[];
+  stylesheetImports?: string[] | undefined;
   /**
    * JavaScript module exporting CSS for an explicit `stillwind/module-css` import in the entry.
    * Omission produces a compiler diagnostic when the entry contains that import.
    */
-  moduleCssImport?: string;
+  moduleCssImport?: string | undefined;
 }
 
 /**

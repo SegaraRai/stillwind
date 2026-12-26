@@ -114,6 +114,7 @@ export class BrowserAnalysisWorkspace implements AnalysisWorkspaceService {
    * Replace the service to apply new configuration or saved inventory. Open buffers use update.
    */
   constructor(options: BrowserWorkspaceOptions) {
+    const { documentUri, plugins, typescript } = options;
     this.#options = {
       ...options,
       projects: options.projects.map(captureProjectConfig),
@@ -125,9 +126,9 @@ export class BrowserAnalysisWorkspace implements AnalysisWorkspaceService {
           root: config.root!,
           config,
           files: this.#options.files,
-          documentUri: this.#options.documentUri,
-          plugins: this.#options.plugins,
-          typescript: this.#options.typescript,
+          ...(documentUri ? { documentUri } : {}),
+          ...(plugins ? { plugins } : {}),
+          ...(typescript ? { typescript } : {}),
         }),
     );
   }

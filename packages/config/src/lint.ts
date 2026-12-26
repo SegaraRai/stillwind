@@ -14,29 +14,29 @@ export type LintSeverity = "warn" | "deny" | "off";
 /**
  * Detection and reporting policies for source utilities and compiler ordering.
  */
-export type LintRules = Partial<Record<SimpleLintRule, LintSeverity>> & {
+export type LintRules = Partial<Record<SimpleLintRule, LintSeverity | undefined>> & {
   /** Severity or additional CSS property domains checked for arbitrary spacing. */
-  "no-arbitrary-spacing"?: LintSeverity | ArbitrarySpacingOptions;
+  "no-arbitrary-spacing"?: LintSeverity | ArbitrarySpacingOptions | undefined;
   /** Severity or patterns restricting authored utility spellings. */
-  "no-restricted-utilities"?: LintSeverity | RestrictedUtilitiesOptions;
+  "no-restricted-utilities"?: LintSeverity | RestrictedUtilitiesOptions | undefined;
   /** Severity or restrictions on resolved CSS properties and values. */
-  "no-restricted-declarations"?: LintSeverity | RestrictedDeclarationsOptions;
+  "no-restricted-declarations"?: LintSeverity | RestrictedDeclarationsOptions | undefined;
   /** Severity or checks of fixed implementation declarations for importance. */
-  "no-important"?: LintSeverity | ImportantOptions;
+  "no-important"?: LintSeverity | ImportantOptions | undefined;
   /** Severity or exceptions for a narrower property overriding a shorthand. */
-  "conflicting-utilities"?: LintSeverity | ConflictingUtilitiesOptions;
+  "conflicting-utilities"?: LintSeverity | ConflictingUtilitiesOptions | undefined;
   /** Severity or marker class names whose misuse is not reported. */
-  "invalid-marker-use"?: LintSeverity | MarkerUseOptions;
+  "invalid-marker-use"?: LintSeverity | MarkerUseOptions | undefined;
   /** Severity or ordered restrictions on nonzero CSS length units. */
-  "no-restricted-length-units"?: LintSeverity | LengthUnitsOptions;
+  "no-restricted-length-units"?: LintSeverity | LengthUnitsOptions | undefined;
   /** Severity or checks of fixed implementation declarations for physical properties. */
-  "prefer-logical-properties"?: LintSeverity | LogicalPropertiesOptions;
+  "prefer-logical-properties"?: LintSeverity | LogicalPropertiesOptions | undefined;
   /** Severity or patterns restricting direct references to theme custom properties. */
-  "no-restricted-theme-tokens"?: LintSeverity | RestrictedThemeTokensOptions;
+  "no-restricted-theme-tokens"?: LintSeverity | RestrictedThemeTokensOptions | undefined;
   /** Severity and conversion settings for canonical utility replacements. */
-  "prefer-canonical-utilities"?: LintSeverity | CanonicalUtilitiesOptions;
+  "prefer-canonical-utilities"?: LintSeverity | CanonicalUtilitiesOptions | undefined;
   /** Severity or length-conversion settings for `@variant` replacements in stylesheets. */
-  "prefer-variant-directive"?: LintSeverity | VariantDirectiveOptions;
+  "prefer-variant-directive"?: LintSeverity | VariantDirectiveOptions | undefined;
 };
 
 /**
@@ -44,11 +44,11 @@ export type LintRules = Partial<Record<SimpleLintRule, LintSeverity>> & {
  */
 export interface LintPreset {
   /** Optional display name used to identify this preset in configuration errors. */
-  readonly name?: string;
+  readonly name?: string | undefined;
   /** Earlier entries apply first. Omission adds no presets. Cycles are invalid. */
-  readonly extends?: readonly LintPreset[];
+  readonly extends?: readonly LintPreset[] | undefined;
   /** Rule overrides. Severity-only overrides preserve inherited detection options. */
-  readonly rules?: LintRules;
+  readonly rules?: LintRules | undefined;
 }
 
 /**
@@ -65,13 +65,13 @@ export interface LintScope {
    * Packages whose utility definitions lint checks, matched by package name, such as
    * `stillwind` or `@scope/name`. Defaults to false.
    */
-  readonly checkLibraries?: DefinitionScope;
+  readonly checkLibraries?: DefinitionScope | undefined;
   /**
    * Plugins whose utility definitions lint checks, matched by the name in the `@plugin`
    * statement. A plugin file that your stylesheet loads by path is your own code. Defaults
    * to false.
    */
-  readonly checkPlugins?: DefinitionScope;
+  readonly checkPlugins?: DefinitionScope | undefined;
 }
 
 /**
@@ -85,10 +85,15 @@ export type LintConfig = (LintPreset & LintScope) | false;
 export type ResolvedLintRules = {
   [K in keyof LintRules]-?: Exclude<LintRules[K], LintSeverity | undefined> extends never
     ? LintSeverity
-    : Required<Exclude<LintRules[K], LintSeverity | undefined>> & {
+    : ResolvedOptions<Exclude<LintRules[K], LintSeverity | undefined>> & {
         /** Effective reporting policy after preset composition and rule defaults. */
         severity: LintSeverity;
       };
+};
+
+/** Options with a defined value for each field. */
+type ResolvedOptions<Options> = {
+  [Key in keyof Options]-?: Exclude<Options[Key], undefined>;
 };
 
 /**
@@ -96,9 +101,9 @@ export type ResolvedLintRules = {
  */
 export type ArbitrarySpacingOptions = {
   /** Omission preserves inherited severity, or uses warn for a newly configured rule. */
-  severity?: LintSeverity;
+  severity?: LintSeverity | undefined;
   /** Complete property globs using `*` and `?`, with no whitespace and comparison that ignores ASCII case. */
-  properties?: readonly string[];
+  properties?: readonly string[] | undefined;
 };
 
 /**
@@ -106,14 +111,16 @@ export type ArbitrarySpacingOptions = {
  */
 export type RestrictedUtilitiesOptions = {
   /** Omission preserves inherited severity, or uses warn for a newly configured rule. */
-  severity?: LintSeverity;
+  severity?: LintSeverity | undefined;
   /** Restrictions on authored utility spellings. Each matching entry can supply an explanation. */
-  utilities?: readonly {
-    /** Nonempty, case-sensitive full utility glob without whitespace, enclosing variants, or important modifiers. */
-    pattern: string;
-    /** Optional project-specific diagnostic explanation, preserved without trimming. */
-    message?: string;
-  }[];
+  utilities?:
+    | readonly {
+        /** Nonempty, case-sensitive full utility glob without whitespace, enclosing variants, or important modifiers. */
+        pattern: string;
+        /** Optional project-specific diagnostic explanation, preserved without trimming. */
+        message?: string | undefined;
+      }[]
+    | undefined;
 };
 
 /**
@@ -121,21 +128,23 @@ export type RestrictedUtilitiesOptions = {
  */
 export type RestrictedDeclarationsOptions = {
   /** Omission preserves inherited severity, or uses warn for a newly configured rule. */
-  severity?: LintSeverity;
+  severity?: LintSeverity | undefined;
   /**
    * Include fixed `(implementation)` declarations. Omission preserves an inherited
    * setting, or uses true. Captured candidate values and unmarked extensions remain checked.
    */
-  checkImplementation?: boolean;
+  checkImplementation?: boolean | undefined;
   /** Every matching declaration restriction applies. Later entries do not override earlier entries. */
-  rules?: readonly {
-    /** Nonempty list of complete property globs with no whitespace. Comparison ignores ASCII case. */
-    properties: readonly string[];
-    /** Nonempty list of complete serialized value globs. Comparison ignores ASCII case, and whitespace, strings, and URLs remain CSS text. */
-    values: readonly string[];
-    /** Optional project-specific diagnostic explanation, preserved without trimming. */
-    message?: string;
-  }[];
+  rules?:
+    | readonly {
+        /** Nonempty list of complete property globs with no whitespace. Comparison ignores ASCII case. */
+        properties: readonly string[];
+        /** Nonempty list of complete serialized value globs. Comparison ignores ASCII case, and whitespace, strings, and URLs remain CSS text. */
+        values: readonly string[];
+        /** Optional project-specific diagnostic explanation, preserved without trimming. */
+        message?: string | undefined;
+      }[]
+    | undefined;
 };
 
 /**
@@ -143,9 +152,9 @@ export type RestrictedDeclarationsOptions = {
  */
 export type ConflictingUtilitiesOptions = {
   /** Omission preserves inherited severity, or uses warn for a newly configured rule. */
-  severity?: LintSeverity;
+  severity?: LintSeverity | undefined;
   /** Allows a narrower property to override part of a shorthand. Defaults to false. */
-  allowShorthandOverrides?: boolean;
+  allowShorthandOverrides?: boolean | undefined;
   /**
    * CSS `writing-mode` values in which a logical utility and a physical utility are checked
    * for overlap, in both the `ltr` and the `rtl` direction. `sideways-rl` and `sideways-lr`
@@ -153,14 +162,14 @@ export type ConflictingUtilitiesOptions = {
    * or uses `["horizontal-tb"]`. A pair that overlaps in every writing mode is reported even
    * with an empty list.
    */
-  writingModes?: readonly ("horizontal-tb" | "vertical-rl" | "vertical-lr")[];
+  writingModes?: readonly ("horizontal-tb" | "vertical-rl" | "vertical-lr")[] | undefined;
   /**
    * Case-sensitive complete utility globs that accept `*` and `?`, such as `btn`. Each glob
    * is matched against the utility name without variants and important modifiers. A pair is
    * not reported when either utility matches. Omission preserves the inherited list, or uses
    * an empty list.
    */
-  ignoredUtilities?: readonly string[];
+  ignoredUtilities?: readonly string[] | undefined;
 };
 
 /**
@@ -168,9 +177,9 @@ export type ConflictingUtilitiesOptions = {
  */
 export type MarkerUseOptions = {
   /** Omission preserves inherited severity, or uses warn for a newly configured rule. */
-  severity?: LintSeverity;
+  severity?: LintSeverity | undefined;
   /** Exact decoded marker class names, such as `group` or `foo/bar`, whose findings are not reported. */
-  ignoredClasses?: readonly string[];
+  ignoredClasses?: readonly string[] | undefined;
 };
 
 /**
@@ -178,19 +187,21 @@ export type MarkerUseOptions = {
  */
 export type LengthUnitsOptions = {
   /** Omission preserves inherited severity, or uses warn for a newly configured rule. */
-  severity?: LintSeverity;
+  severity?: LintSeverity | undefined;
   /**
    * Include fixed `(implementation)` declarations. Omission preserves an inherited
    * setting, or uses false. Captured candidate values remain checked.
    */
-  checkImplementation?: boolean;
+  checkImplementation?: boolean | undefined;
   /** Restrictions in precedence order. The last matching entry determines the forbidden units. */
-  rules?: readonly {
-    /** Nonempty list of complete property globs supporting `*` and `?`, without whitespace. Comparison ignores ASCII case. */
-    properties: readonly string[];
-    /** CSS length unit names compared without ASCII case. An empty list clears restrictions for matching properties. */
-    disallow: readonly string[];
-  }[];
+  rules?:
+    | readonly {
+        /** Nonempty list of complete property globs supporting `*` and `?`, without whitespace. Comparison ignores ASCII case. */
+        properties: readonly string[];
+        /** CSS length unit names compared without ASCII case. An empty list clears restrictions for matching properties. */
+        disallow: readonly string[];
+      }[]
+    | undefined;
 };
 
 /**
@@ -198,12 +209,12 @@ export type LengthUnitsOptions = {
  */
 export type LogicalPropertiesOptions = {
   /** Omission preserves inherited severity, or uses warn for a newly configured rule. */
-  severity?: LintSeverity;
+  severity?: LintSeverity | undefined;
   /**
    * Include fixed `(implementation)` declarations. Omission preserves an inherited
    * setting, or uses false. Captured candidate values remain checked.
    */
-  checkImplementation?: boolean;
+  checkImplementation?: boolean | undefined;
 };
 
 /**
@@ -211,14 +222,14 @@ export type LogicalPropertiesOptions = {
  */
 export type RestrictedThemeTokensOptions = {
   /** Omission preserves inherited severity, or uses warn for a newly configured rule. */
-  severity?: LintSeverity;
+  severity?: LintSeverity | undefined;
   /**
    * Include token uses from fixed `(implementation)` declarations. Omission preserves
    * an inherited setting, or uses true. Tokens selected through placeholders or variant arguments remain checked.
    */
-  checkImplementation?: boolean;
+  checkImplementation?: boolean | undefined;
   /** Case-sensitive full custom-property name globs with `*` and `?`. */
-  tokens?: readonly string[];
+  tokens?: readonly string[] | undefined;
 };
 
 /**
@@ -226,12 +237,12 @@ export type RestrictedThemeTokensOptions = {
  */
 export type ImportantOptions = {
   /** Omission preserves inherited severity, or uses warn for a newly configured rule. */
-  severity?: LintSeverity;
+  severity?: LintSeverity | undefined;
   /**
    * Include fixed `(implementation)` declarations. Omission preserves an inherited
    * setting, or uses true. Source `!` modifiers and declarations with executable placeholders remain checked.
    */
-  checkImplementation?: boolean;
+  checkImplementation?: boolean | undefined;
 };
 
 /**
@@ -239,15 +250,15 @@ export type ImportantOptions = {
  */
 export type CanonicalUtilitiesOptions = {
   /** Omission preserves inherited severity, or uses warn for a newly configured rule. */
-  severity?: LintSeverity;
+  severity?: LintSeverity | undefined;
   /** Compares px and rem lengths using rootFontSize. Defaults to true. */
-  pxToRem?: boolean;
+  pxToRem?: boolean | undefined;
   /** Combines equivalent utilities within one source container. Defaults to true. */
-  collapse?: boolean;
+  collapse?: boolean | undefined;
   /** Allows logical and physical properties to share a shorthand. Defaults to false. */
-  logicalToPhysical?: boolean;
+  logicalToPhysical?: boolean | undefined;
   /** Keeps selector specificity. Set false to allow Tailwind's ancestor migrations. Defaults to true. */
-  preserveSpecificity?: boolean;
+  preserveSpecificity?: boolean | undefined;
 };
 
 /**
@@ -255,12 +266,12 @@ export type CanonicalUtilitiesOptions = {
  */
 export type VariantDirectiveOptions = {
   /** Omission preserves inherited severity, or uses warn for a newly configured rule. */
-  severity?: LintSeverity;
+  severity?: LintSeverity | undefined;
   /**
    * Lets `px` lengths in `@media` conditions match `rem` variants at 16px = 1rem. Defaults to false.
    * `rem` in a media query follows the browser's default font size, so the replacement can switch at another width.
    */
-  pxToRem?: boolean;
+  pxToRem?: boolean | undefined;
 };
 
 /**

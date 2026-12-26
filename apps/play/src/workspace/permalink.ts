@@ -9,7 +9,7 @@ export interface PlaygroundState {
   /** Complete text of every editable file, keyed by path relative to `/workspace/`. */
   files: Record<string, string>;
   /** Path of the file open in the editor, relative to `/workspace/`. */
-  active?: string;
+  active?: string | undefined;
 }
 
 /**

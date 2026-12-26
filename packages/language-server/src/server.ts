@@ -398,9 +398,10 @@ export function createLanguageServer(
       [...published, ...grouped.keys(), ...open.values()].map((uri) => [uriKey(uri), uri]),
     );
     for (const uri of targets.values()) {
+      const version = documents.get(uri)?.version;
       void connection.sendDiagnostics({
         uri,
-        version: documents.get(uri)?.version,
+        ...(version === undefined ? {} : { version }),
         diagnostics: grouped.get(uri) ?? [],
       });
     }
@@ -718,18 +719,18 @@ export function createLanguageServer(
           : {}),
         hoverProvider: editor,
         definitionProvider: editor,
-        completionProvider: editor
+        ...(editor
           ? {
-              resolveProvider: true,
-              triggerCharacters: ["@", ":", "-", "/", "[", "(", " "],
+              completionProvider: {
+                resolveProvider: true,
+                triggerCharacters: ["@", ":", "-", "/", "[", "(", " "],
+              },
+              documentLinkProvider: {
+                resolveProvider: false,
+              },
             }
-          : undefined,
+          : {}),
         colorProvider: editor,
-        documentLinkProvider: editor
-          ? {
-              resolveProvider: false,
-            }
-          : undefined,
         workspace: {
           workspaceFolders: {
             supported: true,

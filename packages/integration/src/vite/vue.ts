@@ -19,7 +19,13 @@ type Transform = Extract<NonNullable<Plugin["transform"]>, Function>;
  * Original Vue hooks saved before wrapping. Reusing them prevents repeated configuration from
  * composing a wrapper with itself.
  */
-const hooks = new WeakMap<Plugin, Pick<Plugin, "load" | "transform">>();
+const hooks = new WeakMap<
+  Plugin,
+  {
+    load: Plugin["load"] | undefined;
+    transform: Plugin["transform"] | undefined;
+  }
+>();
 
 /**
  * Wraps Vue hooks to compose source maps and reload components with explicit CSS values.

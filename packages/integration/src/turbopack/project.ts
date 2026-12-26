@@ -33,12 +33,13 @@ import {
 import { buildSourceEntries } from "../source-entries.ts";
 
 /**
- * Removes readonly constraints recursively so cloned inline settings fit the bundler's loader transport.
+ * Removes readonly constraints and explicit undefined values recursively so cloned inline settings
+ * fit the bundler's loader transport, which accepts only JSON values.
  */
 type MutableSettings<T> = T extends readonly (infer Item)[]
   ? MutableSettings<Item>[]
   : T extends object
-    ? { -readonly [K in keyof T]: MutableSettings<T[K]> }
+    ? { -readonly [K in keyof T]: MutableSettings<Exclude<T[K], undefined>> }
     : T;
 
 /**
@@ -83,7 +84,7 @@ export interface TurbopackProject {
    * reuses the imports of a module whose source is unchanged. Absent when the process cannot learn
    * about added and removed files, which can change how an unchanged import resolves.
    */
-  scans?: Map<string, GraphNode>;
+  scans?: Map<string, GraphNode> | undefined;
   /**
    * Resolves an asset with the loader context's default resolver.
    *
@@ -110,9 +111,9 @@ interface SharedDesignSystem {
    * Checker and prepared sources of both compilers. Absent in development when the process cannot
    * watch the application directory.
    */
-  shared?: SharedTypeFacts;
+  shared?: SharedTypeFacts | undefined;
   /** Modules that reconstructions visited, as {@link TurbopackProject.scans} describes. */
-  scans?: Map<string, GraphNode>;
+  scans?: Map<string, GraphNode> | undefined;
   /** Whether the directory watcher missed changes since the compilers last compared their sources. */
   unverified?: boolean;
   /** Comparison of the sources with the files after missed changes, which loader calls await. */
@@ -703,7 +704,7 @@ interface GraphOutput {
   /** Source text that the result was compiled from. */
   source: string;
   /** Compiler module ID that the document plan selects, or undefined when it selects nothing. */
-  selected?: string;
+  selected?: string | undefined;
 }
 
 /**

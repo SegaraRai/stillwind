@@ -37,13 +37,13 @@ export interface BrowserCheckerOptions {
    */
   files: ReadonlyMap<string, string>;
   /** Selected virtual tsconfig path. False uses isolated defaults. */
-  tsconfig?: string | false;
+  tsconfig?: string | false | undefined;
   /**
    * Loads the TypeScript reactor when the first query starts. Omission loads it from the
    * `@typescript/typescript-wasip1-wasm` package, which must then be installed. Type facts also
    * require the `typescript` package of the same version.
    */
-  typescript?: TypeScriptLoader;
+  typescript?: TypeScriptLoader | undefined;
 }
 
 /** Compiled reactor shared by services that use the default loader. */
@@ -113,23 +113,25 @@ export class BrowserTypeFactsService implements TypeFactsBackend {
   readonly #options: BrowserCheckerOptions;
 
   /** Started checker service, or the pending start. Cleared when a start fails. */
-  #service?: Promise<TsrsFactsService>;
+  #service?: Promise<TsrsFactsService> | undefined;
 
   /** Checker service after its start completed. */
-  #started?: TsrsFactsService;
+  #started?: TsrsFactsService | undefined;
 
   /** Prevents further queries after cleanup. */
   #closed = false;
 
   /** Project inputs retained until {@link setProjectSources} replaces them. */
-  #installed?: {
-    sources: readonly TypeFactSource[];
-    assets: ReadonlyMap<string, readonly NativeAssetRecord[]>;
-    inputs: SemanticInputs;
-  };
+  #installed?:
+    | {
+        sources: readonly TypeFactSource[];
+        assets: ReadonlyMap<string, readonly NativeAssetRecord[]>;
+        inputs: SemanticInputs;
+      }
+    | undefined;
 
   /** Overlay installed in the checker service, compared with the virtual files before queries. */
-  #installedFiles?: ReadonlyMap<string, string>;
+  #installedFiles?: ReadonlyMap<string, string> | undefined;
 
   /**
    * Creates a service without loading the reactor or its sources.

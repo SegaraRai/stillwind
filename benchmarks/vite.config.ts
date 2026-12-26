@@ -18,14 +18,15 @@ export default defineConfig(({ mode }) => ({
     },
     setupFiles:
       mode.startsWith("benchmark") || mode.startsWith("performance") ? ["./setup.ts"] : [],
-    testTimeout: (
-      {
-        benchmark: 600_000,
-        "benchmark-wasm": 600_000,
-        "performance-full": 120_000,
-        performance: 30_000,
-      } as Record<string, number | undefined>
-    )[mode],
+    testTimeout:
+      (
+        {
+          benchmark: 600_000,
+          "benchmark-wasm": 600_000,
+          "performance-full": 120_000,
+          performance: 30_000,
+        } as Record<string, number | undefined>
+      )[mode] ?? 5000,
     experimental: {
       viteModuleRunner: !mode.startsWith("benchmark") && !mode.startsWith("performance"),
     },

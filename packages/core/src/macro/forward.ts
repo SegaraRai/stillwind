@@ -15,9 +15,10 @@ export type StyleForwardProps = {
   readonly className?: StillwindClassValue;
   /**
    * Inline style in the form that the framework accepts: declaration text, an object, or,
-   * in frameworks that accept them, an array of these values.
+   * in frameworks that accept them, an array of these values. False, null, and undefined
+   * add no style.
    */
-  readonly style?: string | object | null;
+  readonly style?: string | object | false | null | undefined;
 };
 
 declare const styleForwardBrand: unique symbol;

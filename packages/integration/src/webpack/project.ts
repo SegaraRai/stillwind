@@ -20,20 +20,22 @@ import { buildSourceEntries, isSourceEntry } from "../source-entries.ts";
  */
 export interface ProjectCompiler {
   /** Top compiler of a child compiler. Child compilers use the projects of their top compiler. */
-  root?: ProjectCompiler;
+  root?: ProjectCompiler | undefined;
   /** Application directory against which relative entry requests resolve. */
-  context?: string;
+  context?: string | undefined;
   /** Whether the compiler runs in watch mode, so that later compilations follow file changes. */
-  watchMode?: boolean;
+  watchMode?: boolean | undefined;
   /** Absolute paths that changed or were added since the previous compilation of a watch run. */
-  modifiedFiles?: ReadonlySet<string>;
+  modifiedFiles?: ReadonlySet<string> | undefined;
   /** Absolute paths that were removed since the previous compilation of a watch run. */
-  removedFiles?: ReadonlySet<string>;
+  removedFiles?: ReadonlySet<string> | undefined;
   /** Normalized entry settings. A function selects entries at compilation time. */
-  options?: {
-    /** Entry descriptions keyed by name, or a function. */
-    entry?: unknown;
-  };
+  options?:
+    | {
+        /** Entry descriptions keyed by name, or a function. */
+        entry?: unknown;
+      }
+    | undefined;
   /** Hooks that end the compiler's use of its shared projects. */
   hooks: {
     /** Runs after each compilation finishes. */
@@ -45,13 +47,15 @@ export interface ProjectCompiler {
       tap(name: string, callback: () => void): void;
     };
     /** Runs when the compiler closes. Absent in compilers without a shutdown hook. */
-    shutdown?: {
-      /**
-       * @param name - Plugin registration name.
-       * @param callback - Operation run when the compiler closes.
-       */
-      tap(name: string, callback: () => void): void;
-    };
+    shutdown?:
+      | {
+          /**
+           * @param name - Plugin registration name.
+           * @param callback - Operation run when the compiler closes.
+           */
+          tap(name: string, callback: () => void): void;
+        }
+      | undefined;
   };
 }
 
@@ -60,9 +64,9 @@ export interface ProjectCompiler {
  */
 export interface ProjectContext {
   /** Compiler that runs the loader, or undefined outside a webpack or Rspack compilation. */
-  _compiler?: ProjectCompiler;
+  _compiler?: ProjectCompiler | undefined;
   /** Compilation that runs the loader, used to apply each compilation's file changes once. */
-  _compilation?: object;
+  _compilation?: object | undefined;
   /**
    * Registers a file whose changes invalidate this loader result.
    *
@@ -126,7 +130,7 @@ export interface ProducerOutput {
   /** Source text that the compilation received. */
   source: string;
   /** Compiler module ID, or undefined when the compilation produced no code. */
-  moduleId?: string;
+  moduleId?: string | undefined;
 }
 
 /**

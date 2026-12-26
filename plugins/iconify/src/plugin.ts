@@ -25,31 +25,31 @@ export interface IconifyOptions {
    * Utility prefix made of lowercase letters, digits, and single hyphens, starting
    * with a letter. Defaults to `icon`.
    */
-  readonly prefix?: string;
+  readonly prefix?: string | undefined;
   /** Spellings that select an icon. Defaults to `both`. */
-  readonly syntax?: IconSyntax;
+  readonly syntax?: IconSyntax | undefined;
   /** Positive, finite icon height in `em` when no size utility applies. Defaults to `1`. */
-  readonly scale?: number;
+  readonly scale?: number | undefined;
   /** Paint method of the icons. Defaults to `auto`. */
-  readonly mode?: IconMode;
+  readonly mode?: IconMode | undefined;
   /**
    * Base36 hash length in generated CSS variable names. Accepts integers from 1 to 7.
    * Defaults to `4`.
    * Set `hash-length` in the stylesheet's `@plugin` block.
    */
-  readonly hashLength?: number;
+  readonly hashLength?: number | undefined;
   /**
    * Custom icon sets keyed by set prefix, such as `brand`. Accepts data, absolute JSON
    * file paths, or functions that return data, such as the result of `svgDirectory`. These
    * sets override installed packages.
    */
-  readonly collections?: Readonly<Record<string, CollectionSource>>;
+  readonly collections?: Readonly<Record<string, CollectionSource>> | undefined;
   /**
    * SVGO minification of each icon's SVG. `true` selects a multipass `preset-default`
    * configuration, an object replaces that configuration, and `false` keeps the SVG that
    * Iconify builds. Defaults to `true`.
    */
-  readonly svgo?: boolean | SvgoConfig;
+  readonly svgo?: boolean | SvgoConfig | undefined;
 }
 
 /**
