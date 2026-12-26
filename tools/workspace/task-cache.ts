@@ -56,6 +56,7 @@ export const rustCache = {
     { pattern: "Cargo.toml", base: "workspace" as const },
     { pattern: "Cargo.lock", base: "workspace" as const },
     { pattern: "!target/**", base: "workspace" as const },
+    { pattern: "!**/.test-*/**", base: "workspace" as const },
     { pattern: "!**/.*.napi-stage-*/**", base: "workspace" as const },
     { pattern: "!**/.napi-rs-*/**", base: "workspace" as const },
     { pattern: "!**/napi-rs-*/**", base: "workspace" as const },

@@ -109,17 +109,26 @@ export default defineConfig(({ mode }) => ({
           "generate:webref",
         ],
       },
-      "generate:fixtures:projects":
-        "vp run @stillwind-internal/tools-projects#generate:fixtures:projects",
+      "generate:fixtures:projects": {
+        command: "",
+        dependsOn: ["@stillwind-internal/tools-projects#generate:fixtures:projects"],
+      },
       "generate:builtin-css": {
         command: "",
         dependsOn: ["@stillwind-internal/tools-builtin-css#generate:builtin-css"],
       },
-      "generate:fixtures:tailwind":
-        "vp run @stillwind-internal/tools-tailwind#generate:fixtures:tailwind",
-      "generate:tailwind-order":
-        "vp run @stillwind-internal/tools-tailwind#generate:tailwind-order",
-      "generate:webref": "vp run @stillwind-internal/tools-webref#generate:webref",
+      "generate:fixtures:tailwind": {
+        command: "",
+        dependsOn: ["@stillwind-internal/tools-tailwind#generate:fixtures:tailwind"],
+      },
+      "generate:tailwind-order": {
+        command: "",
+        dependsOn: ["@stillwind-internal/tools-tailwind#generate:tailwind-order"],
+      },
+      "generate:webref": {
+        command: "",
+        dependsOn: ["@stillwind-internal/tools-webref#generate:webref"],
+      },
       // build
       build: {
         command: "",
@@ -384,7 +393,10 @@ export default defineConfig(({ mode }) => ({
           "@stillwind-internal/tools-webref#generate:webref",
         ],
       },
-      "test:fixtures:projects": "vp run @stillwind-internal/tools-projects#test:fixtures:projects",
+      "test:fixtures:projects": {
+        command: "",
+        dependsOn: ["@stillwind-internal/tools-projects#test:fixtures:projects"],
+      },
       "test:tailwind": {
         command: "",
         dependsOn: [
