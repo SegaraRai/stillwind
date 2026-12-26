@@ -22,7 +22,9 @@ use crate::query::QueryContext;
 pub(super) struct DirectValues {
     families: BTreeMap<LeanStr, BTreeSet<LeanStr>>,
     search: BTreeMap<LeanStr, BTreeSet<LeanStr>>,
-    modifiers: BTreeSet<LeanStr>,
+    /// Roots whose numeric modifiers keep color differences, with the modifiers that a
+    /// theme token replaces. A token can hold any value, such as zero.
+    modifiers: BTreeMap<LeanStr, BTreeSet<LeanStr>>,
     values: HashMap<LeanStr, Vec<LeanStr>>,
     covered: BTreeSet<LeanStr>,
 }
@@ -39,7 +41,12 @@ impl DirectValues {
                 .iter()
                 .all(|definition| modifier_preserves_value(&definition.body))
             {
-                index.modifiers.insert(root.to_lean_str());
+                let bodies = definitions
+                    .iter()
+                    .map(|definition| definition.body.as_str());
+                index
+                    .modifiers
+                    .insert(root.to_lean_str(), modifier_tokens(bodies, query));
             }
             index.search.insert(
                 root.to_lean_str(),
@@ -60,7 +67,7 @@ impl DirectValues {
                 index.families.insert(root.to_lean_str(), namespaces);
             }
         }
-        index.modifiers.retain(|root| {
+        index.modifiers.retain(|root, _| {
             index
                 .search
                 .get(root)
@@ -125,11 +132,17 @@ impl DirectValues {
     }
 
     pub(super) fn modifier_preserves_value(&self, roots: &BTreeSet<LeanStr>, suffix: &str) -> bool {
-        suffix
-            .strip_prefix('/')
-            .and_then(|value| value.parse::<f64>().ok())
-            .is_some_and(|value| value.is_finite() && value > 0.0)
-            && roots.iter().all(|root| self.modifiers.contains(root))
+        let Some(modifier) = suffix.strip_prefix('/') else {
+            return false;
+        };
+        modifier
+            .parse::<f64>()
+            .is_ok_and(|value| value.is_finite() && value > 0.0)
+            && roots.iter().all(|root| {
+                self.modifiers
+                    .get(root)
+                    .is_some_and(|tokens| !tokens.contains(modifier))
+            })
     }
 
     pub(super) fn covers(&self, label: &str) -> bool {
@@ -164,6 +177,23 @@ impl DirectValues {
         }
         labels
     }
+}
+
+/// Returns the modifiers that select a theme token in the utility bodies `bodies`, such
+/// as `half` for the token `--opacity-half` and the call `--modifier(--opacity-*)`.
+fn modifier_tokens<'a>(
+    bodies: impl Iterator<Item = &'a str>,
+    query: &QueryContext,
+) -> BTreeSet<LeanStr> {
+    let mut modifiers = BTreeSet::new();
+    for namespace in bodies.flat_map(|body| placeholder_namespaces(body, "--modifier")) {
+        for token in query.design_system.tokens().names_with_prefix(&namespace) {
+            if let Some(modifier) = token.strip_prefix(namespace.as_str()) {
+                modifiers.insert(modifier.to_lean_str());
+            }
+        }
+    }
+    modifiers
 }
 
 fn modifier_branches_are_local(
@@ -321,14 +351,22 @@ fn modifier_preserves_value(body: &str) -> bool {
 }
 
 /// Extracts the color operand when its alpha comes directly from the slash modifier.
-/// Only positive numeric modifiers use this proof. Theme-based modifier
-/// domains and a second alpha can erase color differences, so they remain unproven.
+/// Only positive numeric modifiers use this proof. The modifier can also accept theme
+/// namespaces, and the caller excludes the modifiers that a token replaces. A second
+/// alpha can erase color differences, so it remains unproven.
 fn compat_color_value(value: &str) -> Option<&str> {
     let arguments = single_function_arguments(value, "--compat-color")?;
     let (color, alpha) = split_once_top_level(arguments, |token| matches!(token, Token::Comma));
     let alpha = single_function_arguments(alpha?.trim(), "--alpha")?;
     let modifier = single_function_arguments(alpha.trim(), "--modifier")?;
-    modifier.trim().is_empty().then_some(color.trim())
+    let numeric = modifier.trim().is_empty()
+        || split_top_level(modifier, |token| matches!(token, Token::Comma))
+            .iter()
+            .all(|domain| {
+                let domain = domain.trim();
+                domain.starts_with("--") && domain.ends_with("-*")
+            });
+    numeric.then_some(color.trim())
 }
 
 /// Returns the arguments when `value` consists of one complete call to `name`.

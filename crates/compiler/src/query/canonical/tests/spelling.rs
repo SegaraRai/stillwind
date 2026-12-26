@@ -213,6 +213,13 @@ fn canonical_color_modifiers_match_with_the_default_registry() {
             "{raw}"
         );
     }
+    // Without this proof, each query compares the CSS of every theme color.
+    let index = query.canonical_index();
+    for root in ["bg", "fill"] {
+        let roots = [root.to_lean_str()].into();
+        assert!(index.modifier_preserves_value(&roots, "/50"), "{root}");
+        assert!(!index.modifier_preserves_value(&roots, "/0"), "{root}");
+    }
     assert!(query.canonical_candidate("bg-[#f00]/0").unwrap().is_none());
     assert!(
         query
