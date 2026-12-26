@@ -124,3 +124,38 @@ Vue does not add these attributes when the component sets
 `inheritAttrs: false` or renders several root nodes. In such a component, pass
 `useAttrs()` or `$attrs` to `style.forward()` in the `style()` call of the
 element that should receive them.
+
+## Preact signals
+
+Preact accepts a signal as the value of `class` or `style`. `style.forward()` does
+not read signals, because it combines the forwarded values with the values of the
+call. Pass the `.value` of the signal:
+
+```tsx
+import { Signal } from "@preact/signals";
+import type { ComponentChildren, JSX } from "preact";
+import { style } from "stillwind/preact";
+
+interface CardProps {
+  class?: string | Signal<string>;
+  style?: JSX.CSSProperties | Signal<JSX.CSSProperties>;
+  children?: ComponentChildren;
+}
+
+export function Card({ class: className, style: inline, children }: CardProps) {
+  const forwarded = {
+    class: className instanceof Signal ? className.value : className,
+    style: inline instanceof Signal ? inline.value : inline,
+  };
+  return <div {...style("rounded-md p-4", style.forward(forwarded))}>{children}</div>;
+}
+```
+
+The component renders again when a signal that it reads this way changes.
+
+TypeScript reports an error when `class` can be a signal, as in
+`JSX.HTMLAttributes<HTMLDivElement>`. If your component does not support signals,
+declare the props without them, as in `class?: string`.
+
+TypeScript does not report a signal that you pass to `style.forward()` as `style`,
+because any object is valid there. The element then does not get the style.
