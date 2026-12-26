@@ -117,8 +117,6 @@ Sources: [module compiler](../crates/compiler/src/module_compiler.rs),
   still validate assignments and declaration identities.
 - Check cancellation between dependency batches and merge pending requests for the
   same revision. Later edits must not change editor answers that have already been returned.
-- Keep `SourceFormatter` project state when its inputs have not changed. Reload it when
-  configuration dependencies change. Changes outside open buffers currently reopen the workspace.
 
 Use the existing project queues and prepared sources. These improvements should not
 require a new graph system, persistent caches, extra workers, or a daemon.

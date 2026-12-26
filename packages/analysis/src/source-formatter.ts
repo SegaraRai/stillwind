@@ -6,7 +6,9 @@ import { RewriteFailure, type RewriteInput, type RewriteResult } from "./rewrite
 import { AnalysisWorker } from "./worker-client.ts";
 
 /**
- * Reuses an isolated process while refreshing trusted configuration for each formatting request.
+ * Reuses an isolated process and its analysis between formatting requests. Each request first
+ * applies the files that changed on disk, and evaluates the configuration again when the
+ * configuration file or a file that it imports changed.
  */
 export class SourceFormatter {
   /** Child process reused across formatting requests and owned until close completes. */
@@ -15,7 +17,7 @@ export class SourceFormatter {
   #queue: Promise<unknown> = Promise.resolve();
 
   /**
-   * Starts the isolated worker that evaluates configuration on each formatting request.
+   * Starts the isolated worker, which evaluates the configuration on the first formatting request.
    *
    * @param config - Configuration path resolved in the worker's inherited working directory.
    */
@@ -26,12 +28,14 @@ export class SourceFormatter {
    * Files outside all configured scopes return unchanged text. Requests are serialized and never write files.
    *
    * @param input - Original buffer and optional protected ranges. Relative paths are resolved from cwd.
-   * @returns The sorted buffer and original findings after configuration is reopened.
+   * @returns The sorted buffer and original findings for the current files on disk.
    * @throws If configuration loading, parsing, analysis, project agreement, rewriting, or worker communication fails.
    */
   format(input: RewriteInput): Promise<RewriteResult> {
     const task = this.#queue.then(async () => {
-      await this.#worker.open(this.config);
+      await this.#worker.open(this.config, {
+        reuse: true,
+      });
       const { outputs, failures } = await this.#worker.rewrite(
         [
           {

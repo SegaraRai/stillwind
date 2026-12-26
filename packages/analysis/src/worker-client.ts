@@ -24,6 +24,11 @@ export type WorkerRequest =
       config: string;
       /** Whether lint and rewrite keep analysis results between runs. Omission keeps none. */
       cache?: boolean;
+      /**
+       * Whether the child can keep an open workspace of the same configuration and apply the files
+       * that changed on disk instead of replacing it. Omission always replaces the workspace.
+       */
+      reuse?: boolean;
     }
   | {
       /** Serialized discriminator for analyzing configured targets. */
@@ -238,10 +243,12 @@ export class AnalysisWorker {
   }
 
   /**
-   * Replaces the child workspace, closing any previously opened hosts first.
+   * Replaces the child workspace, closing any previously opened hosts first. With `reuse`, an open
+   * workspace of the same configuration stays when its configuration files are unchanged.
    *
    * @param config - Configuration path. Relative paths use the child's inherited working directory.
-   * @param options - Whether the workspace keeps analysis results between runs.
+   * @param options - Whether the workspace keeps analysis results between runs, and whether an open
+   * workspace can stay.
    * @returns The number of configured projects, after the configuration and project hosts have opened.
    * @throws If configuration evaluation, project initialization, or transport fails.
    */
@@ -250,12 +257,15 @@ export class AnalysisWorker {
     options: {
       /** Whether lint and rewrite keep analysis results between runs. Defaults to false. */
       cache?: boolean;
+      /** Whether an open workspace of the same configuration can stay. Defaults to false. */
+      reuse?: boolean;
     } = {},
   ): Promise<number> {
     return this.request({
       method: "open",
       config,
       cache: options.cache,
+      reuse: options.reuse,
     });
   }
 

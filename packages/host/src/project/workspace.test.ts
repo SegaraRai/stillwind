@@ -324,6 +324,69 @@ test("workspace validates the result of an asynchronous JavaScript configuration
   }
 });
 
+test("a reused workspace applies disk changes and reopens only for configuration changes", async () => {
+  const root = await mkdtemp(path.join(import.meta.dirname, ".test-reuse-"));
+  const config = path.join(root, "stillwind.config.json");
+  const [css, entry, value] = ["root.css", "entry.ts", "value.ts"].map((name) =>
+    path.join(root, name),
+  );
+  const settings = { projects: [{ css: "root.css", files: ["*.ts"], tsconfig: false }] };
+  const style = 'import {style} from "stillwind/react";';
+  let workspace: AnalysisWorkspace | undefined;
+  try {
+    await writeFile(config, JSON.stringify(settings));
+    await writeFile(css, "@utility red{color:red} @stillwind-slot utilities;");
+    await writeFile(value, `${style} export const value=style.ref("value");`);
+    await writeFile(
+      entry,
+      `${style} import {value} from "./value"; export const entry=style(value,"red");`,
+    );
+    workspace = await AnalysisWorkspace.open(config);
+    expect(workspace.refreshFromDisk()).toBe(false);
+    const { analysis } = workspace.projects[0];
+    const analyze = async () => {
+      const since = Date.now();
+      const [{ result }] = await workspace!.analyze(entry);
+      workspace!.recordReads(since);
+      return result;
+    };
+    // The files were written just before this analysis, so their stamps are not reliable yet.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const first = await analyze();
+    expect(first.status).toBe("complete");
+
+    const { snapshots, starts } = analysis.checkerStats!;
+    expect(workspace.refreshFromDisk()).toBe(true);
+    expect((await analyze()).reports).toEqual(first.reports);
+    expect(analysis.checkerStats).toMatchObject({ snapshots, starts });
+
+    await writeFile(css, "@utility red{color:blue} @stillwind-slot utilities;");
+    expect(workspace.refreshFromDisk()).toBe(true);
+    expect((await analyze()).graph?.modules.map((module) => module.css).join()).toContain("blue");
+    expect(analysis.checkerStats).toMatchObject({ snapshots, starts });
+
+    // The change happened during the recorded work, so the next check must find it.
+    const since = Date.now();
+    await writeFile(value, "export const value=1;");
+    workspace.recordReads(since);
+    expect(workspace.refreshFromDisk()).toBe(true);
+    expect((await analyze()).reports).not.toEqual(first.reports);
+
+    await rm(value);
+    expect(workspace.refreshFromDisk()).toBe(true);
+    expect((await analyze()).status).toBe("incomplete");
+
+    await writeFile(
+      config,
+      JSON.stringify({ projects: [{ ...settings.projects[0], sort: false }] }),
+    );
+    expect(workspace.refreshFromDisk()).toBe(false);
+  } finally {
+    await workspace?.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("workspace lints the CSS entry and imported user stylesheets with unsaved buffers", async () => {
   const root = await mkdtemp(path.join(import.meta.dirname, ".test-config-"));
   let workspace: AnalysisWorkspace | undefined;

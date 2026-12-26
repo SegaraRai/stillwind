@@ -23,6 +23,8 @@ import type { WorkerRequest } from "./worker-client.ts";
 
 let workspace: AnalysisWorkspace | undefined;
 let rewriter: SourceRewriter | undefined;
+/** Time of the last `open` request with `reuse`, before it read any file. */
+let reuseSince: number | undefined;
 
 process.on(
   "message",
@@ -70,6 +72,14 @@ process.on("disconnect", () => {
  */
 async function handle(request: WorkerRequest): Promise<unknown> {
   if (request.method === "open") {
+    reuseSince = request.reuse ? Date.now() : undefined;
+    if (
+      request.reuse &&
+      workspace?.configFile === path.resolve(request.config) &&
+      workspace.refreshFromDisk()
+    ) {
+      return workspace.projects.length;
+    }
     await workspace?.close();
     workspace = undefined;
     workspace = await AnalysisWorkspace.open(request.config, {
@@ -108,13 +118,19 @@ async function handle(request: WorkerRequest): Promise<unknown> {
       );
 
     case "rewrite": {
+      const current = workspace;
       const batch = await runRewriteWithHooks(
-        workspace,
+        current,
         rewriter!,
         request.inputs,
         request.operation,
         request.hooks,
-      );
+        reuseSince !== undefined,
+      ).finally(() => {
+        if (reuseSince !== undefined) {
+          current.recordReads(reuseSince);
+        }
+      });
       return {
         outputs: batch.outputs.map((output) => ({
           ...output,
@@ -208,7 +224,7 @@ async function handle(request: WorkerRequest): Promise<unknown> {
 
 /**
  * Runs Stillwind rewriting followed by configured project `format` hooks for CLI `fmt` and `check`
- * commands.
+ * commands. `current` states that the workspace already reflects the files on disk.
  */
 async function runRewriteWithHooks(
   currentWorkspace: AnalysisWorkspace,
@@ -216,8 +232,9 @@ async function runRewriteWithHooks(
   inputs: readonly RewriteInput[],
   operation: RewriteOperation,
   hooks: HookRunOptions | undefined,
+  current: boolean,
 ): Promise<RewriteBatchResult> {
-  const batch = await currentRewriter.rewrite(inputs, operation);
+  const batch = await currentRewriter.rewrite(inputs, operation, current);
   if (!hooks || !hasActiveHooks(currentWorkspace.projects)) {
     return batch;
   }

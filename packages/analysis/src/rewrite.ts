@@ -103,6 +103,8 @@ export class SourceRewriter {
    * @param inputs - Distinct absolute paths and complete text. Only sorting uses protected ranges.
    * @param operation - One sort pass, lint-fix passes until the text stops changing, or converged
    * lint fixes followed by a sort pass and final analysis when sorting changes any buffer.
+   * @param current - Whether the workspace already reflects the files on disk. Omission discards
+   * its retained analysis first, so that the rewrite reads the current files.
    * @returns Successful buffers and failures in input order. Failed buffers retain their original
    * text in subsequent passes. Fixes return no edits because their offsets span several passes.
    * @throws If paths repeat or workspace invalidation, preparation, buffer installation, or cleanup fails.
@@ -110,6 +112,7 @@ export class SourceRewriter {
   async rewrite(
     inputs: readonly RewriteInput[],
     operation: RewriteOperation,
+    current = false,
   ): Promise<RewriteBatchResult> {
     if (new Set(inputs.map((input) => input.file)).size !== inputs.length) {
       throw new Error("Rewrite inputs must have distinct file paths");
@@ -120,7 +123,9 @@ export class SourceRewriter {
     const originals = new Map(inputs.map((input) => [input.file, input.source]));
     const seen = new Map(inputs.map((input) => [input.file, new Set<string>()]));
     try {
-      this.workspace.invalidate();
+      if (!current) {
+        this.workspace.invalidate();
+      }
       for (;;) {
         const snapshot = JSON.stringify([
           buffers.map((input) => input.source),

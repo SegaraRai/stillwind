@@ -1,3 +1,4 @@
+import { statSync } from "node:fs";
 import { readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +9,7 @@ import { fingerprint } from "@stillwind/native";
 import { minimatch } from "minimatch";
 import { glob } from "tinyglobby";
 
+import { cleanModuleId } from "../compilation/index.ts";
 import { sourceKey } from "../compilation/project.ts";
 import { isStylesheet } from "../css/index.ts";
 import type {
@@ -62,6 +64,12 @@ export class AnalysisWorkspace {
   readonly #openDocuments = new Set<string>();
   /** Configuration files and imports whose changes require reopening this workspace. */
   readonly #configurationDependencies: readonly string[];
+  /**
+   * Size and modification time of each file at the last {@link recordReads} call, keyed by path. A
+   * missing file has the stamp `missing`. A file that changed during the recorded work has the
+   * stamp `unknown`, which no file matches. Undefined before the first call.
+   */
+  #stamps?: Map<string, string>;
   /** Cache file of each project, in project order, when the workspace keeps results between runs. */
   readonly #caches?: readonly AnalysisCacheOptions[];
   /** Absolute path evaluated when this workspace opened. Reopen the workspace to apply configuration changes. */
@@ -425,6 +433,62 @@ export class AnalysisWorkspace {
   }
 
   /**
+   * Records the disk state of every file that this workspace has read, for a later
+   * {@link refreshFromDisk} call. Open buffers do not affect the recorded state.
+   *
+   * @param since - `Date.now()` before the first read of the recorded work. A file that was modified
+   * after that time counts as changed in the next check, because the work may have read either text.
+   */
+  recordReads(since: number): void {
+    // Some filesystems store modification times that lag behind the clock.
+    const limit = since - 100;
+    const files = new Set(
+      [
+        ...this.#configurationDependencies,
+        ...this.projects.flatMap((project) => [
+          ...["tsconfig.json", "package.json"].map((name) =>
+            path.join(project.analysis.host.root, name),
+          ),
+          ...project.analysis.reads(),
+        ]),
+      ].map(cleanModuleId),
+    );
+    const previous = this.#stamps;
+    this.#stamps = new Map(
+      [...files].map((file) => [
+        file,
+        // The recorded state of a file that this work did not read again still applies.
+        previous?.get(file) ?? fileStamp(file, limit),
+      ]),
+    );
+  }
+
+  /**
+   * Finds the files that changed on disk since {@link recordReads} and applies the changes as
+   * {@link refresh} does. The check covers the files that the configuration imports, but not other
+   * inputs of the configuration, such as files that match a glob in `projects`.
+   *
+   * @returns False when the workspace must reopen, which includes a workspace without recorded
+   * reads. Otherwise, later analyses use the current files.
+   */
+  refreshFromDisk(): boolean {
+    const stamps = this.#stamps;
+    if (!stamps) {
+      return false;
+    }
+    const changed = [...stamps].flatMap(([file, stamp]) =>
+      fileStamp(file) === stamp ? [] : [file],
+    );
+    if (changed.length === 0) {
+      return true;
+    }
+    for (const file of changed) {
+      stamps.delete(file);
+    }
+    return this.refresh(changed);
+  }
+
+  /**
    * Advances every project revision and requests CSS and resolver cache refresh before its next analysis.
    */
   invalidate(): void {
@@ -551,6 +615,24 @@ export class AnalysisWorkspace {
       throw new AggregateError(errors, "Failed to close Stillwind analysis hosts");
     }
   }
+}
+
+/**
+ * Describes the disk state of a file.
+ *
+ * @param file - Absolute file path.
+ * @param limit - Time in milliseconds since the epoch. Omission accepts every modification time.
+ * @returns The size and modification time, `missing` for an absent file, or `unknown` for a file
+ * that was modified at or after `limit`.
+ */
+function fileStamp(file: string, limit = Infinity): string {
+  const info = statSync(file, {
+    throwIfNoEntry: false,
+  });
+  if (!info) {
+    return "missing";
+  }
+  return info.mtimeMs >= limit ? "unknown" : `${info.size}:${info.mtimeMs}`;
 }
 
 /**
