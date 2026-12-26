@@ -111,3 +111,33 @@ test("Node workers answer editor queries from unsaved source and stylesheet buff
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("Node workers apply the preview settings of a configuration file", async () => {
+  const root = await mkdtemp(path.resolve(import.meta.dirname, "../../host/.test-node-preview-"));
+  const entry = path.join(root, "entry.tsx");
+  const uri = pathToFileURL(entry).href;
+  const source = 'import {style} from "stillwind/react"; export const card=style("p-rem");';
+  let opened: Awaited<ReturnType<typeof openNodeWorkspaces>> | undefined;
+  try {
+    await writeFile(
+      path.join(root, "stillwind.config.ts"),
+      'export default {projects:[{css:"theme.css",files:["*.tsx"],preview:{pixelEquivalents:false}}]}',
+    );
+    await writeFile(
+      path.join(root, "theme.css"),
+      "@utility p-rem { padding:1rem; } @stillwind-slot utilities;",
+    );
+    await writeFile(entry, source);
+    opened = await openNodeWorkspaces({ workspaceFolders: [pathToFileURL(root).href] });
+    expect([...(opened.errors ?? [])]).toEqual([]);
+    const workspace = [...opened.workspaces.values()][0];
+    await workspace.update(uri, source, 1);
+    const hover = await workspace.query!(uri, { kind: "hover", offset: source.indexOf("p-rem") });
+    expect(hover[0].result.hover?.css).toContain("padding: 1rem;");
+  } finally {
+    for (const workspace of opened?.workspaces.values() ?? []) {
+      await workspace.close();
+    }
+    await rm(root, { recursive: true, force: true });
+  }
+});

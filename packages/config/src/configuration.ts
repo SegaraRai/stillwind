@@ -10,6 +10,7 @@ import {
   type BuildOptions,
 } from "./compiler.ts";
 import type { AnalysisHook } from "./hooks.ts";
+import { compilerConfig } from "./resolution.ts";
 import {
   nonemptyStringList,
   nonemptyStrings,
@@ -394,24 +395,15 @@ const configurationSchema = v.pipe(
  */
 export function validateConfig(value: unknown): StillwindConfig {
   validate(configurationSchema, value, "config");
+  const config = value as StillwindConfig;
 
-  for (const [index, project] of value.projects.entries()) {
+  for (const [index, project] of config.projects.entries()) {
     if (typeof project === "string") {
       continue;
     }
-    const {
-      automatic: _automatic,
-      name: _name,
-      files: _files,
-      exclude: _exclude,
-      sources: _sources,
-      projection: _projection,
-      typeFacts: _typeFacts,
-      hooks: _hooks,
-      ...compiler
-    } = project;
+    const { automatic: _automatic, ...compiler } = compilerConfig(project);
     validateCompilerConfig(compiler, `projects[${index}]`);
   }
 
-  return value as StillwindConfig;
+  return config;
 }

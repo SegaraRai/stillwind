@@ -337,9 +337,10 @@ export function resolveProjectPaths(
 }
 
 /**
- * Removes analysis scope and providers while preserving compiler and delivery settings.
+ * Removes analysis scope, providers, hooks, and preview settings while preserving compiler and
+ * delivery settings.
  *
- * @param project - Evaluated project whose names, file scopes, and providers are no longer needed.
+ * @param project - Project whose analysis settings the compiler does not accept.
  * @returns A shallow copy containing compiler fields and automatic CSS delivery settings. Paths
  * and retained nested objects are unchanged.
  */
@@ -351,6 +352,7 @@ export function compilerConfig(project: AnalysisProjectConfig): BaseConfig & Bui
     sources: _sources,
     projection: _projection,
     typeFacts: _typeFacts,
+    preview: _preview,
     hooks: _hooks,
     ...config
   } = project;

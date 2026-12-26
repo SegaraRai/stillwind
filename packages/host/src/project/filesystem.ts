@@ -170,7 +170,10 @@ export function createFileSystemAnalysisHost(
 
   return {
     root,
-    config: resolvedConfig,
+    config: {
+      ...resolvedConfig,
+      preview: config.preview,
+    },
     typeFactsResolution: true,
     typeFacts: config.typeFacts,
     // Custom providers can read files that they do not report.

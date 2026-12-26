@@ -281,6 +281,20 @@ test("configuration keeps independent scopes and compiler settings", () => {
   expect(defineConfig({ projects }).projects).toBe(projects);
 });
 
+test("preview settings are valid and are not compiler settings", () => {
+  const project = {
+    css: "theme.css",
+    files: ["*.tsx"],
+    preview: {
+      themeValues: true,
+      pixelEquivalents: false,
+      colorEquivalents: "exact" as const,
+    },
+  };
+  expect(validateConfig({ projects: [project] }).projects[0]).toBe(project);
+  expect("preview" in compilerConfig(project)).toBe(false);
+});
+
 test("validation preserves objects and callbacks without executing providers", () => {
   /**
    * Fails if validation invokes a provider or naming callback instead of checking its shape.

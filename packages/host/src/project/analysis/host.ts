@@ -39,7 +39,7 @@ export interface AnalysisHost extends CompilerHost {
    * use root.
    */
   config: BaseConfig & {
-    preview?: PreviewOptions;
+    preview?: PreviewOptions | undefined;
   };
   /** CSS resolution and reads using the same captured document buffers as source loading. */
   css: CssHost;
