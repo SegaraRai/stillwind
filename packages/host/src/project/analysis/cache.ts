@@ -111,6 +111,11 @@ export class AnalysisCache {
   readonly #sources: Record<string, CachedSource>;
   /** Stored component projections, including the projections that this run adds. */
   readonly #projections: CacheFile["projections"];
+  /**
+   * Fingerprints of the current texts that {@link lookup} read, keyed by resolver identity. Entries
+   * share most of their sources, so each text is fingerprinted once.
+   */
+  readonly #texts = new Map<string, Promise<string | undefined>>();
   /** Whether this run reused a record that an earlier run stored. */
   #reused = false;
   /** Entries, sources, and projections that this run stored, keyed by resolver identity. */
@@ -158,7 +163,7 @@ export class AnalysisCache {
    *
    * @param entry - Entry resolver identity.
    * @param read - Returns the current text of a source by resolver identity, or undefined when it
-   * cannot be read.
+   * cannot be read. It is called once for each source in the lifetime of this cache.
    * @returns The stored analysis, or undefined when none is stored or a source changed.
    */
   async lookup(
@@ -170,8 +175,12 @@ export class AnalysisCache {
       return undefined;
     }
     for (const [id, expected] of Object.entries(stored.sources)) {
-      const text = await read(id);
-      if (text === undefined || fingerprint(text) !== expected) {
+      let text = this.#texts.get(id);
+      if (!text) {
+        text = read(id).then((value) => (value === undefined ? undefined : fingerprint(value)));
+        this.#texts.set(id, text);
+      }
+      if ((await text) !== expected) {
         return undefined;
       }
     }

@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { expect, test } from "vite-plus/test";
@@ -70,6 +70,55 @@ test("stored results are reused until the stylesheet or an imported source chang
     const restyled = await analyze(true);
     expect(restyled.results).toEqual((await analyze(false)).results);
     expect(restyled.results[2].reports).not.toEqual(imported.results[2].reports);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("an entry is reused when a dependency imports a component from a package", async () => {
+  const root = await mkdtemp(path.join(import.meta.dirname, "../.test-analysis-cache-"));
+  const entry = path.join(root, "entry.ts");
+  const files = new Map([
+    ["root.css", "@utility red{color:red} @stillwind-slot utilities;"],
+    ["node_modules/kit/package.json", '{"name":"kit","exports":"./index.ts"}'],
+    ["node_modules/kit/index.ts", 'export {default as Code} from "./Code.svelte";'],
+    ["node_modules/kit/Code.svelte", "<p>code</p>"],
+    [
+      "entry.ts",
+      'import {style} from "stillwind/svelte"; import {Code} from "kit"; export const value=style("red"); export const code=Code;',
+    ],
+  ]);
+  const cache = {
+    file: path.join(root, "cache", "analysis.json"),
+    key: "test",
+  };
+  const checked = async () => {
+    const project = new AnalysisProject(
+      createFileSystemAnalysisHost(
+        {
+          css: "root.css",
+          files: ["*.ts"],
+          tsconfig: false,
+        },
+        root,
+      ),
+    );
+    try {
+      await project.analyzeAll([entry], {
+        cache,
+      });
+      return project.checkerStats !== undefined;
+    } finally {
+      await project.close();
+    }
+  };
+  try {
+    for (const [name, text] of files) {
+      await mkdir(path.dirname(path.join(root, name)), { recursive: true });
+      await writeFile(path.join(root, name), text);
+    }
+    expect(await checked()).toBe(true);
+    expect(await checked()).toBe(false);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

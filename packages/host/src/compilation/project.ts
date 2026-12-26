@@ -1103,7 +1103,8 @@ ${exports}`;
     const attempted = new Set<string>();
     const answers = new Map<string, ReadonlyMap<string, string>>();
     const asked = new Set<string>();
-    await this.#discover(host, session, revision, known);
+    const discovered = new Set<string>();
+    await this.#discover(host, session, revision, discovered, known);
     if (revision !== this.#revision) {
       return;
     }
@@ -1159,6 +1160,8 @@ ${exports}`;
         attempted.add(id);
       }
       await Promise.allSettled([...targets].map((id) => this.#load(id, host, session, revision)));
+      // The checker does not name the component files that a loaded source imports.
+      await this.#discover(host, session, revision, discovered, known);
       if (revision !== this.#revision) {
         return;
       }
@@ -1234,6 +1237,8 @@ ${exports}`;
    * is loaded.
    * @param session - Initialized session used to scan loaded sources.
    * @param revision - Revision captured before loading. A newer revision stops the search.
+   * @param visited - Resolver identities whose imports earlier calls followed. This call adds the
+   * sources that it follows.
    * @param known - Returns the answers of an earlier run for a source, which replace the host's
    * answers.
    * @returns Completion of the search. Resolution, load, and scan failures are ignored.
@@ -1242,12 +1247,12 @@ ${exports}`;
     host: CompilerHost,
     session: NativeProjectSession,
     revision: number,
+    visited: Set<string>,
     known?: (source: PreparedSource) => ReadonlyMap<string, string> | undefined,
   ): Promise<void> {
     if (!host.resolveOrdering) {
       return;
     }
-    const visited = new Set<string>();
     const attempted = new Set<string>();
     while (revision === this.#revision) {
       const targets = new Set<string>();
