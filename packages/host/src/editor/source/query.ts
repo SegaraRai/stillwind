@@ -4,7 +4,13 @@ import type { NativeCandidateContext, NativeEditorQuery } from "@stillwind/nativ
 import type { PreparedSource } from "@stillwind/projection";
 
 import type { PluginRuntime } from "../../css/plugins/runtime.ts";
-import { CandidateQueries, markerDocumentation, segments } from "../candidates.ts";
+import {
+  CandidateQueries,
+  markerDocumentation,
+  omitsUtilities,
+  segments,
+  UTILITY_COMPLETIONS,
+} from "../candidates.ts";
 import { colorReplacement } from "../colors.ts";
 import { completionSnippet, markerModifierSnippet } from "../completion.ts";
 import type { GeneratedPreview } from "../previews.ts";
@@ -293,22 +299,32 @@ export class SourceQueries {
     }
 
     const { literal, start, end, prefix } = input;
-    const native = this.#candidates
-      .complete(literal.prefix + prefix, literal.context, request.snippets === true)
-      .filter(({ label, marker }) =>
-        literal.key
-          ? !marker && label.endsWith(":")
-          : (marker && !literal.site?.native.enclosingVariant) ||
-            label.endsWith(":") ||
-            !literal.site ||
-            this.#preview(literal, label.slice(literal.prefix.length)),
-      );
+    const offered = this.#candidates.complete(
+      literal.prefix + prefix,
+      literal.context,
+      request.snippets === true,
+      UTILITY_COMPLETIONS,
+    );
+    const native = offered.filter(({ label, marker }) =>
+      literal.key
+        ? !marker && label.endsWith(":")
+        : (marker && !literal.site?.native.enclosingVariant) ||
+          label.endsWith(":") ||
+          !literal.site ||
+          this.#preview(literal, label.slice(literal.prefix.length)),
+    );
     const known = new Set(native.map(({ label }) => label));
     // A variant key accepts no utility, so the plugin catalog of dynamic utilities is skipped.
     const { names: catalog, incomplete } = literal.key
       ? { names: [], incomplete: false }
       : this.#catalogCompletions(literal.prefix + prefix, literal.context);
-    if (incomplete) {
+    if (
+      incomplete ||
+      omitsUtilities(
+        literal.prefix + prefix,
+        offered.filter(({ label, marker }) => !marker && !label.endsWith(":")).length,
+      )
+    ) {
       result.completionsIncomplete = true;
     }
     result.completions = [

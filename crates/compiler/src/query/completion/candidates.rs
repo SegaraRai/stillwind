@@ -31,6 +31,11 @@ pub struct CompletionInput {
     /// candidates add classes to an element. `@apply` does not add classes, so it must
     /// not set this field.
     pub markers: bool,
+    /// The most utility labels to offer, in lexical order, while the prefix has no
+    /// utility text after its variants. Such a prefix matches the whole registry, and
+    /// each label is checked. A prefix with utility text and the other kinds of labels
+    /// ignore the limit. `None` offers every label.
+    pub limit: Option<usize>,
 }
 
 /// One label that the editor may insert.
@@ -120,13 +125,23 @@ impl DesignSystemQuery {
             utility_flags.len(),
             context,
         )?);
+        let limit = if utility_partial.is_empty() {
+            input.limit.unwrap_or(usize::MAX)
+        } else {
+            usize::MAX
+        };
+        let mut offered = 0;
         for label in vocabulary
             .into_iter()
             .filter(|label| label.starts_with(utility_partial))
         {
+            if offered == limit {
+                break;
+            }
             let label = format_args!("{variants}{utility_flags}{label}").to_lean_str();
             if !context.variants_only() && self.valid_input(&label, context)? {
                 completions.insert(label);
+                offered += 1;
             }
         }
         completions.extend(self.variant_completion_labels(variants, partial, context, snippets));

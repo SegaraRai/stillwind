@@ -451,6 +451,10 @@ impl NativeEditorQuery {
     /// offered with an empty `[]`, and each marker `name` that accepts a modifier is
     /// also offered as `name/`. The default of `snippets` is false.
     ///
+    /// `limit` is the most utility labels to offer while `prefix` has no utility text
+    /// after its variants. Variant and marker labels do not count. An omitted `limit`
+    /// offers every label.
+    ///
     /// # Errors
     ///
     /// Returns an error for malformed requirements of a utility definition that matches
@@ -461,6 +465,7 @@ impl NativeEditorQuery {
         prefix: String,
         context: Option<NativeCandidateContext>,
         snippets: Option<bool>,
+        limit: Option<u32>,
     ) -> napi::Result<Vec<NativeCandidateCompletion>> {
         self.query
             .complete_candidate(CompletionInput {
@@ -468,6 +473,7 @@ impl NativeEditorQuery {
                 context: context.map_or(CandidateContext::Utility, Into::into),
                 snippets: snippets.unwrap_or(false),
                 markers: true,
+                limit: limit.map(|limit| limit as usize),
             })
             .map(|items| {
                 items

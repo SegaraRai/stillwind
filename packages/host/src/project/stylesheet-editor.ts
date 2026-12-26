@@ -7,7 +7,7 @@ import {
 } from "@stillwind/native";
 
 import type { PluginRuntime } from "../css/plugins/runtime.ts";
-import { CandidateQueries } from "../editor/candidates.ts";
+import { CandidateQueries, UTILITY_COMPLETIONS, omitsUtilities } from "../editor/candidates.ts";
 import { colorReplacement, cssColor } from "../editor/colors.ts";
 import { completionSnippet } from "../editor/completion.ts";
 import type { EditorEdit, EditorRequest, EditorResult } from "../editor/request.ts";
@@ -120,6 +120,7 @@ export class StylesheetEditor {
       const variant = this.#query
         .completeStylesheet(this.#text, this.#byteOffset(request.input), {
           catalog: this.#catalogAt(request.input),
+          limit: UTILITY_COMPLETIONS,
         })
         .some((item) => item.label === request.candidate && item.variant);
       this.#resolved.set(
@@ -215,6 +216,7 @@ export class StylesheetEditor {
           registryDirectives: request.registryDirectives === true,
           snippets: request.snippets === true,
           catalog: this.#catalogAt(request.offset),
+          limit: UTILITY_COMPLETIONS,
         })
         .map((item) => ({
           start: this.#utf16(item.start),
@@ -231,6 +233,10 @@ export class StylesheetEditor {
           input: request.offset,
           snapshot: this.#completionSnapshot(request.registryDirectives, request.snippets),
         }));
+      const utilities = result.completions.filter((item) => !item.keyword && !item.variant);
+      if (omitsUtilities(this.#text.slice(0, request.offset), utilities.length)) {
+        result.completionsIncomplete = true;
+      }
     }
     if (request.kind === "hover") {
       result.hover = this.#hover(this.#text, request.offset);
@@ -244,6 +250,7 @@ export class StylesheetEditor {
           registryDirectives: request.registryDirectives === true,
           snippets: request.snippets === true,
           catalog: this.#catalogAt(request.input),
+          limit: UTILITY_COMPLETIONS,
         })
         .find((item) => item.label === request.candidate);
       if (item) {

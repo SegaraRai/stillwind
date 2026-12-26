@@ -206,8 +206,8 @@ export interface EditorResult {
   /** Prefix-matching candidates with their full replacement ranges. CSS loads on resolve. */
   completions?: EditorCompletion[];
   /**
-   * True when the plugin catalog had more matching names than one request lists, so a longer
-   * prefix can produce other completions.
+   * True when a limit omitted matching utilities or names of the plugin catalog, so a longer prefix
+   * can produce other completions.
    */
   completionsIncomplete?: boolean;
   /** Concrete colors resolved against the active design system. */

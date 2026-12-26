@@ -25,6 +25,7 @@ fn variant_completions_offer_valid_placeholders_and_skip_used_variants() {
                 context,
                 snippets,
                 markers: false,
+                limit: None,
             })
             .unwrap()
             .into_iter()
@@ -105,6 +106,7 @@ fn completions_include_theme_values_breakpoints_and_variant_prefixes() {
                 context: CandidateContext::Utility,
                 snippets: false,
                 markers: false,
+                limit: None,
             })
             .unwrap();
         assert!(
@@ -131,6 +133,7 @@ fn completions_include_theme_values_breakpoints_and_variant_prefixes() {
                 context: CandidateContext::Utility,
                 snippets: false,
                 markers: false,
+                limit: None,
             })
             .unwrap()
             .into_iter()
@@ -152,6 +155,7 @@ fn completions_include_theme_values_breakpoints_and_variant_prefixes() {
                 context: CandidateContext::Utility,
                 snippets: false,
                 markers: false,
+                limit: None,
             })
             .unwrap()
             .is_empty()
@@ -181,6 +185,7 @@ fn document_completions_start_with_variants_that_select_an_element() {
                 context: CandidateContext::Document,
                 snippets: false,
                 markers: false,
+                limit: None,
             })
             .unwrap()
             .into_iter()
@@ -245,6 +250,7 @@ fn utility_completions_offer_marker_names_only_where_they_add_the_class() {
                 context: CandidateContext::Utility,
                 snippets,
                 markers,
+                limit: None,
             })
             .unwrap()
             .into_iter()
@@ -267,4 +273,41 @@ fn utility_completions_offer_marker_names_only_where_they_add_the_class() {
             "{prefix}"
         );
     }
+}
+
+#[test]
+fn limit_applies_to_utilities_until_the_prefix_has_utility_text() {
+    let source = css_source(FileId(1), "@import 'stillwind';").unwrap();
+    let query = DesignSystemQuery::new(
+        DesignSystemSnapshot::from_source(
+            &source,
+            "theme.css".into(),
+            DesignSystemOptions::default(),
+        )
+        .unwrap(),
+        CompilerOptions::default(),
+    );
+    let complete = |prefix: &str, limit| {
+        let labels: Vec<_> = query
+            .complete_candidate(CompletionInput {
+                prefix: prefix.into(),
+                limit,
+                ..CompletionInput::default()
+            })
+            .unwrap()
+            .into_iter()
+            .map(|item| item.label.to_string())
+            .collect();
+        labels
+            .into_iter()
+            .partition::<Vec<_>, _>(|label| label.ends_with(':'))
+    };
+    for prefix in ["", "hover:"] {
+        let (variants, utilities) = complete(prefix, None);
+        let (limited_variants, limited) = complete(prefix, Some(3));
+        assert!(utilities.len() > 3);
+        assert_eq!(limited, utilities[..3], "{prefix}");
+        assert_eq!(limited_variants, variants, "{prefix}");
+    }
+    assert_eq!(complete("flex", Some(1)), complete("flex", None));
 }

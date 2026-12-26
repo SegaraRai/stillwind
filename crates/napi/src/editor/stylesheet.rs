@@ -65,6 +65,9 @@ pub struct NativeStylesheetCompletionOptions {
     /// The complete list of candidate labels that host plugins provide. A variant label
     /// ends with `:`.
     pub catalog: Option<Vec<String>>,
+    /// The most utility labels to offer for an `@apply` input without utility text. An
+    /// omitted limit offers every label.
+    pub limit: Option<u32>,
 }
 
 impl From<NativeStylesheetCompletionOptions> for StylesheetCompletionOptions {
@@ -78,6 +81,7 @@ impl From<NativeStylesheetCompletionOptions> for StylesheetCompletionOptions {
                 .into_iter()
                 .map(Into::into)
                 .collect(),
+            limit: value.limit.map(|limit| limit as usize),
         }
     }
 }

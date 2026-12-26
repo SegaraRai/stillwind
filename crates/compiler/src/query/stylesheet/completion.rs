@@ -20,8 +20,12 @@ pub struct StylesheetCompletionOptions {
     pub registry_directives: bool,
     /// Includes empty arbitrary-variant placeholders for clients that support snippets.
     pub snippets: bool,
-    /// Finite host plugin candidates. Variant labels end in `:`; no callback runs during discovery.
+    /// Finite host plugin candidates. Variant labels end in `:`; no callback runs during
+    /// discovery.
     pub catalog: Vec<LeanStr>,
+    /// The most utility labels to offer for an `@apply` input without utility text, as
+    /// [`CompletionInput::limit`] describes.
+    pub limit: Option<usize>,
 }
 
 /// One CSS completion with a range in the supplied original UTF-8 text.
@@ -111,8 +115,7 @@ impl DesignSystemQuery {
             }
             Kind::Apply | Kind::Variant => {
                 let variants = matches!(context.kind, Kind::Variant);
-                let mut labels =
-                    self.stylesheet_candidate_labels(prefix, variants, options.snippets)?;
+                let mut labels = self.stylesheet_candidate_labels(prefix, variants, &options)?;
                 labels.extend(catalog_labels(prefix, variants, options.catalog));
                 if variants {
                     labels.retain(|label| !redundant_variant(css, &context.applied, label));
@@ -165,7 +168,7 @@ impl DesignSystemQuery {
     }
 
     /// Completes `prefix` as an applied utility or variant. Variant labels omit the
-    /// trailing colon. `snippets` enables empty brackets for arbitrary variant values.
+    /// trailing colon. `options` supplies the snippet setting and the limit.
     ///
     /// # Errors
     ///
@@ -174,7 +177,7 @@ impl DesignSystemQuery {
         &self,
         prefix: &str,
         variants: bool,
-        snippets: bool,
+        options: &StylesheetCompletionOptions,
     ) -> Result<Vec<LeanStr>, UtilityResolutionError> {
         Ok(self
             .complete_candidate(CompletionInput {
@@ -188,8 +191,9 @@ impl DesignSystemQuery {
                 } else {
                     CandidateContext::Utility
                 },
-                snippets,
+                snippets: options.snippets,
                 markers: false,
+                limit: options.limit,
             })?
             .into_iter()
             .filter_map(|item| {

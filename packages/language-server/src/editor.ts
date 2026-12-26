@@ -207,16 +207,13 @@ export function registerEditorFeatures(
         },
       })),
     );
-    const unique = items.filter(
-      (item, index) =>
-        items.findIndex(
-          (other) =>
-            other.label === item.label &&
-            JSON.stringify(other.textEdit) === JSON.stringify(item.textEdit),
-        ) === index,
-    );
-    // A truncated plugin catalog lists other names for a longer prefix, so the client must ask
-    // again as the user types.
+    const seen = new Set<string>();
+    const unique = items.filter((item) => {
+      const key = JSON.stringify([item.label, item.textEdit]);
+      return !seen.has(key) && seen.add(key);
+    });
+    // A truncated list has other names for a longer prefix, so the client must ask again as the
+    // user types.
     return entries.some((entry) => entry.result.completionsIncomplete === true)
       ? { isIncomplete: true, items: unique }
       : unique;

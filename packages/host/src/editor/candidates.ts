@@ -9,6 +9,23 @@ import {
 } from "@stillwind/native";
 
 /**
+ * Most utility labels that a completion lists before the author types utility text. The whole
+ * registry can hold more than 18,000 labels, and checking them takes several seconds.
+ */
+export const UTILITY_COMPLETIONS = 500;
+
+/**
+ * Tests whether {@link UTILITY_COMPLETIONS} can have omitted utilities, so that the editor must
+ * request the completion again as the author types.
+ *
+ * @param text - Decoded text that ends at the cursor and contains the partial candidate.
+ * @param utilities - Number of utility labels that the native query returned.
+ */
+export function omitsUtilities(text: string, utilities: number): boolean {
+  return utilities >= UTILITY_COMPLETIONS && /(?:^|[\s:])[!-]*$/.test(text);
+}
+
+/**
  * Shares previews, batch ordering, completion catalogs, and summaries for one captured design system.
  */
 export class CandidateQueries {
@@ -131,6 +148,8 @@ export class CandidateQueries {
    * Defaults to ordinary utilities.
    * @param snippets - Whether to include empty brackets for arbitrary variant values and `name/`
    * labels for modifiable markers. Defaults to false.
+   * @param limit - Most utility labels to list while the candidate has no utility text. Omission
+   * lists every label.
    * @returns A shared readonly array of matching labels.
    * @throws If a matching ordinary utility definition has a malformed requirement.
    */
@@ -138,10 +157,11 @@ export class CandidateQueries {
     prefix: string,
     context: NativeCandidateContext = "utility",
     snippets = false,
+    limit?: number,
   ): readonly NativeCandidateCompletion[] {
-    const key = `${context}\0${prefix}\0${snippets}`;
+    const key = `${context}\0${prefix}\0${snippets}\0${limit}`;
     if (!this.#completions.has(key)) {
-      this.#completions.set(key, this.#query.completeCandidate(prefix, context, snippets));
+      this.#completions.set(key, this.#query.completeCandidate(prefix, context, snippets, limit));
     }
     return this.#completions.get(key)!;
   }

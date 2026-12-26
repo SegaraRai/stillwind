@@ -68,6 +68,7 @@ fn directive_discovery_uses_audience_location_and_provenance() {
                 css,
                 css.len(),
                 StylesheetCompletionOptions {
+                    limit: None,
                     registry_directives: registry,
                     snippets: false,
                     catalog: Vec::new(),
@@ -170,6 +171,7 @@ fn registry_blocks_offer_registry_statements_and_definitions() {
             css,
             css.len(),
             StylesheetCompletionOptions {
+                limit: None,
                 registry_directives: false,
                 snippets: false,
                 catalog: Vec::new(),

@@ -426,6 +426,7 @@ mod tests {
                     context: CandidateContext::MediaVariants,
                     snippets: false,
                     markers: false,
+                    limit: None,
                 })
                 .unwrap()
                 .into_iter()

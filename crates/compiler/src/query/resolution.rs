@@ -445,6 +445,7 @@ mod tests {
                     context: CandidateContext::Utility,
                     snippets: false,
                     markers: false,
+                    limit: None,
                 })
                 .unwrap()
                 .iter()

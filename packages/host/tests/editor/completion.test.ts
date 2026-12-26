@@ -480,3 +480,27 @@ test("marker classes complete, describe their origins on hover, and sort before 
     await next.close();
   }
 });
+
+test("completion lists some utilities until the author types utility text", async () => {
+  const names = Array.from({ length: 600 }, (_, index) => `item${String(index).padStart(3, "0")}`);
+  const css = `${names.map((name) => `@utility ${name} { color: red; }`).join(" ")} @custom-variant hover (&:hover); @stillwind-slot utilities;`;
+  for (const [text, count, incomplete] of [
+    ["", 500, true],
+    ["hover:", 500, true],
+    ["item", 600, undefined],
+  ] as const) {
+    const source = `import { style } from "stillwind/react"; const value = style("${text}");`;
+    const current = project(source, {}, css);
+    try {
+      const result = (await current.query("/workspace/entry.tsx", {
+        kind: "completion",
+        offset: source.indexOf('("') + 2 + text.length,
+      }))!;
+      const utilities = result.completions!.filter((item) => item.label.includes("item"));
+      expect(utilities, text).toHaveLength(count);
+      expect(result.completionsIncomplete, text).toBe(incomplete);
+    } finally {
+      await current.close();
+    }
+  }
+});

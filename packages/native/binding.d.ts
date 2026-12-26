@@ -200,12 +200,16 @@ export declare class NativeEditorQuery {
    * offered with an empty `[]`, and each marker `name` that accepts a modifier is
    * also offered as `name/`. The default of `snippets` is false.
    *
+   * `limit` is the most utility labels to offer while `prefix` has no utility text
+   * after its variants. Variant and marker labels do not count. An omitted `limit`
+   * offers every label.
+   *
    * # Errors
    *
    * Returns an error for malformed requirements of a utility definition that matches
    * a label.
    */
-  completeCandidate(prefix: string, context?: NativeCandidateContext | undefined | null, snippets?: boolean | undefined | null): Array<NativeCandidateCompletion>
+  completeCandidate(prefix: string, context?: NativeCandidateContext | undefined | null, snippets?: boolean | undefined | null, limit?: number | undefined | null): Array<NativeCandidateCompletion>
   /**
    * Returns the marker class that the decoded `candidate` adds to the element in an
    * input of the role `context`. Returns null when it adds no marker class. An
@@ -2345,6 +2349,11 @@ export interface NativeStylesheetCompletionOptions {
    * ends with `:`.
    */
   catalog?: Array<string>
+  /**
+   * The most utility labels to offer for an `@apply` input without utility text. An
+   * omitted limit offers every label.
+   */
+  limit?: number
 }
 
 /**
