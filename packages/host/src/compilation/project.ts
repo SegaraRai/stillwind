@@ -710,7 +710,8 @@ export class CompilationProject {
    * Call it only when no file was added or removed since the last invalidation, because the reused
    * answers assume that unchanged imports resolve to the same files.
    *
-   * @param file - Absolute path of a prepared source, or of a file that no analysis has read. Pass
+   * @param file - Absolute path of a prepared source, of a stylesheet, or of a file that no analysis
+   * has read. Pass
    * any other file to {@link invalidate}, because the facts of every source can depend on it, for
    * example on an ambient declaration file.
    */

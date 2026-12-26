@@ -200,9 +200,8 @@ export class AnalysisProject {
     if (previous?.source === source) {
       return;
     }
-    const prepared = this.#compilation.source(id);
-    if (prepared?.document.code !== source) {
-      if (prepared || !this.reads().has(sourceKey(id))) {
+    if (this.#compilation.source(id)?.document.code !== source) {
+      if (this.#keepsAnswers(id) || !this.reads().has(sourceKey(id))) {
         this.#compilation.edit(id);
       } else {
         this.#compilation.invalidate(id);
@@ -222,7 +221,11 @@ export class AnalysisProject {
   closeDocument(id: string): void {
     id = path.resolve(id);
     if (this.#documents.delete(id)) {
-      this.#compilation.invalidate(id);
+      if (this.#keepsAnswers(id) && existsSync(id)) {
+        this.#compilation.edit(id);
+      } else {
+        this.#compilation.invalidate(id);
+      }
       this.#revision++;
       this.#dirty = true;
       this.#cssDirty ||= this.#css.affects(id);
@@ -247,9 +250,9 @@ export class AnalysisProject {
 
   /**
    * Applies changes that a watch notification reported for files without an open buffer, and makes
-   * pending results stale. When every file is a prepared source that still exists, the next analysis
-   * reads only these files again. Any other file calls {@link invalidate}, because a file that
-   * appears or disappears can change import resolution.
+   * pending results stale. When every file is a stylesheet or a prepared source and still exists,
+   * the next analysis reads only these files again. Any other file calls {@link invalidate}, because
+   * a file that appears or disappears can change import resolution.
    *
    * @param files - Absolute paths of changed files. An empty list has no effect.
    */
@@ -257,7 +260,7 @@ export class AnalysisProject {
     if (files.length === 0) {
       return;
     }
-    if (!files.every((file) => this.#compilation.source(file) && existsSync(file))) {
+    if (!files.every((file) => this.#keepsAnswers(file) && existsSync(file))) {
       this.invalidate();
       return;
     }
@@ -267,6 +270,20 @@ export class AnalysisProject {
     }
     this.#revision++;
     this.#dirty = true;
+  }
+
+  /**
+   * Tests whether a text change of a file leaves the checker answers of sources that do not import
+   * it valid. It does for a prepared source, whose importers are known, and for a stylesheet, which
+   * the checker does not read, unless the host's sources can depend on other buffers.
+   *
+   * @param id - Absolute path of the changed file.
+   */
+  #keepsAnswers(id: string): boolean {
+    return (
+      this.#compilation.source(id) !== undefined ||
+      (isStylesheet(id) && !this.host.sourcesReadBuffers)
+    );
   }
 
   /** Makes pending results stale. The next transaction rebuilds CSS and backend caches. */

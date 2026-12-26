@@ -45,6 +45,12 @@ export interface AnalysisHost extends CompilerHost {
   css: CssHost;
   /** Fixed TypeScript settings selected when this host opens. */
   readonly typeFactsEnvironment: TypeFactsEnvironment;
+  /**
+   * True when source loading or resolution can read every open buffer, as custom providers can. A
+   * change of any buffer can then change any source. Omission means that a source depends only on
+   * its own text.
+   */
+  readonly sourcesReadBuffers?: boolean;
   /** False disables additional semantic queries for this project. */
   readonly typeFacts?: false;
   /**

@@ -175,6 +175,7 @@ export function createFileSystemAnalysisHost(
     config: resolvedConfig,
     typeFactsResolution: true,
     typeFacts: config.typeFacts,
+    sourcesReadBuffers: config.sources?.kind === "custom" || config.projection?.kind === "custom",
     typeFactsEnvironment,
     supports: (id) =>
       config.sources?.kind === "custom" ? config.sources.supports(id) : supports(id),
