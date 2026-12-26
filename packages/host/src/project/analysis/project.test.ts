@@ -378,3 +378,105 @@ test("analyzing entries together returns the result that each entry has alone", 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("an edited project answers like a new project and asks the checker once for each edit", async () => {
+  const root = await mkdtemp(path.join(import.meta.dirname, "../.test-analysis-"));
+  const [base, tokens, entry, other, opened] = [
+    "base.ts",
+    "tokens.ts",
+    "entry.ts",
+    "other.ts",
+    "opened.ts",
+  ].map((name) => path.join(root, name));
+  const open = () =>
+    new AnalysisProject(
+      createFileSystemAnalysisHost({ css: "root.css", files: ["*.ts"], tsconfig: false }, root),
+    );
+  const style = 'import {style} from "stillwind/react";';
+  const project = open();
+  try {
+    await writeFile(
+      path.join(root, "root.css"),
+      "@utility red{color:red} @utility blue{color:blue} @stillwind-slot utilities;",
+    );
+    await writeFile(
+      base,
+      `${style} export const first=style.ref("first"); export const second=style.ref("second"); export const base=first;`,
+    );
+    await writeFile(tokens, 'export {base as token} from "./base";');
+    await writeFile(
+      entry,
+      `${style} import {token} from "./tokens"; export const value=style(token,"red");`,
+    );
+    await writeFile(other, `${style} export const other=style("red");`);
+    await writeFile(opened, `${style} export const opened=style("blue");`);
+    await project.prepare([entry, other]);
+    await project.analyze(entry);
+
+    const buffers = new Map<string, string>();
+    const edits: [file: string, source: string][] = [
+      // The entry, whose unchanged imports keep their facts.
+      [entry, `${style} import {token} from "./tokens"; export const value=style(token,"blue");`],
+      // An indirect import that changes the facts of the unedited entry.
+      [
+        base,
+        `${style} export const first=style.ref("first"); export const second=style.ref("second"); export const base=second;`,
+      ],
+      // A source that no analysis has read.
+      [opened, `${style} export const opened=style("red");`],
+      [
+        entry,
+        `${style} import {token} from "./tokens"; import {opened} from "./opened"; export const value=style(token,opened,"blue");`,
+      ],
+    ];
+    for (const [index, [file, source]] of edits.entries()) {
+      buffers.set(file, source);
+      const snapshots = project.checkerStats!.snapshots;
+      project.update(file, source, index + 1);
+      const colors = await project.query(entry, { kind: "colors" });
+      expect(project.checkerStats!.snapshots - snapshots, `edit ${index}`).toBeLessThanOrEqual(1);
+
+      const fresh = open();
+      try {
+        for (const [id, text] of buffers) {
+          fresh.update(id, text, 1);
+        }
+        const expected = await fresh.analyze(entry);
+        const actual = await project.analyze(entry);
+        expect(actual.status, `edit ${index}`).toBe("complete");
+        expect(actual.reports, `edit ${index}`).toEqual(expected.reports);
+        const outputs = (result: typeof actual) =>
+          result
+            .graph!.modules.map(({ moduleId, code, css }) => ({ moduleId, code, css }))
+            .sort((a, b) => (a.moduleId < b.moduleId ? -1 : 1));
+        expect(outputs(actual), `edit ${index}`).toEqual(outputs(expected));
+        expect(colors, `edit ${index}`).toEqual(await fresh.query(entry, { kind: "colors" }));
+      } finally {
+        await fresh.close();
+      }
+    }
+
+    // A closed file that another program changes on disk.
+    const starts = project.checkerStats!.starts;
+    const previous = await project.analyze(entry);
+    await writeFile(
+      tokens,
+      `${style} export {base} from "./base"; export const token=style.ref("token");`,
+    );
+    project.refreshFiles([tokens]);
+    const changed = await project.analyze(entry);
+    expect(changed.status).toBe("complete");
+    const code = (result: typeof changed) =>
+      result.graph?.modules.find((module) => module.moduleId === "entry.ts")?.code;
+    expect(code(changed)).not.toEqual(code(previous));
+    expect(project.checkerStats!.starts).toBe(starts);
+
+    // A deleted file changes import resolution.
+    await rm(tokens);
+    project.refreshFiles([tokens]);
+    expect((await project.analyze(entry)).status).toBe("incomplete");
+  } finally {
+    await project.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});

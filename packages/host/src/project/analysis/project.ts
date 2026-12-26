@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -199,8 +200,13 @@ export class AnalysisProject {
     if (previous?.source === source) {
       return;
     }
-    if (this.#compilation.source(id)?.document.code !== source) {
-      this.#compilation.invalidate(id);
+    const prepared = this.#compilation.source(id);
+    if (prepared?.document.code !== source) {
+      if (prepared || !this.reads().has(sourceKey(id))) {
+        this.#compilation.edit(id);
+      } else {
+        this.#compilation.invalidate(id);
+      }
     }
     this.#revision++;
     this.#dirty = true;
@@ -237,6 +243,30 @@ export class AnalysisProject {
       ...this.#compilation.orderingReadKeys(),
       ...[...this.#css.dependencies, ...(this.#facts?.dependencies ?? [])].map(sourceKey),
     ]);
+  }
+
+  /**
+   * Applies changes that a watch notification reported for files without an open buffer, and makes
+   * pending results stale. When every file is a prepared source that still exists, the next analysis
+   * reads only these files again. Any other file calls {@link invalidate}, because a file that
+   * appears or disappears can change import resolution.
+   *
+   * @param files - Absolute paths of changed files. An empty list has no effect.
+   */
+  refreshFiles(files: readonly string[]): void {
+    if (files.length === 0) {
+      return;
+    }
+    if (!files.every((file) => this.#compilation.source(file) && existsSync(file))) {
+      this.invalidate();
+      return;
+    }
+    for (const file of files) {
+      this.#compilation.edit(file);
+      this.#cssDirty ||= this.#css.affects(file);
+    }
+    this.#revision++;
+    this.#dirty = true;
   }
 
   /** Makes pending results stale. The next transaction rebuilds CSS and backend caches. */
@@ -304,8 +334,7 @@ export class AnalysisProject {
         return discardedResult(entry, revision, before);
       }
       const result =
-        this.#keptResult(entry, revision) ??
-        (await this.#analyzeSnapshot(entry, revision, documents));
+        this.#keptResult(entry, revision) ?? (await this.#analyzeEntry(entry, revision, documents));
       const after = this.#discardReason(revision, signal);
       return after ? discardedResult(entry, revision, after) : result;
     });
@@ -370,7 +399,10 @@ export class AnalysisProject {
           }
         }
       }
-      const missed = entries.filter((entry) => !stored.has(entry));
+      // A cache stores the entries that this transaction analyzes, so it does not skip kept results.
+      const missed = entries.filter(
+        (entry) => !stored.has(entry) && (cache || !this.#keptResult(entry, revision)),
+      );
       if (missed.length > 0) {
         if (cache) {
           this.#compilation.usePreparation((input) => cache.prepared(input, prepareSource));
@@ -558,6 +590,30 @@ export class AnalysisProject {
   }
 
   /**
+   * Analyzes one entry and keeps its editor snapshot. A script entry first goes through the shared
+   * graph, which resolves the imports of every prepared source together. {@link #analyzeSnapshot}
+   * asks the checker again for each source that it reaches, which takes many times longer in a
+   * large project. Runs inside a queued transaction.
+   *
+   * @param entry - Full resolver identity.
+   * @param revision - Revision captured with `documents`.
+   * @param documents - Original buffers captured when the transaction was queued.
+   * @returns The result of the shared graph, or of a separate analysis for a stylesheet or a script
+   * that cannot join the graph.
+   */
+  async #analyzeEntry(
+    entry: string,
+    revision: number,
+    documents: ReadonlyMap<string, string>,
+  ): Promise<AnalysisResult> {
+    if (!isStylesheet(entry)) {
+      await this.#prepareEntries([entry], revision, documents);
+      await this.#analyzeGraph([entry], revision, documents);
+    }
+    return this.#keptResult(entry, revision) ?? this.#analyzeSnapshot(entry, revision, documents);
+  }
+
+  /**
    * Analyzes the script entries in one graph and keeps their results and a shared editor snapshot.
    * Runs inside a queued transaction after {@link #prepareEntries}.
    *
@@ -677,11 +733,16 @@ export class AnalysisProject {
           }),
         });
       }
-      this.#kept = {
-        revision,
-        results,
-        sort: new Map(),
-      };
+      if (this.#kept?.revision !== revision) {
+        this.#kept = {
+          revision,
+          results: new Map(),
+          sort: new Map(),
+        };
+      }
+      for (const [entry, result] of results) {
+        this.#kept.results.set(entry, result);
+      }
     } catch {
       // Each entry is analyzed alone and reports the failure.
     }
@@ -760,7 +821,7 @@ export class AnalysisProject {
             ...editor,
           });
         } else {
-          await this.#analyzeSnapshot(entry, revision, documents);
+          await this.#analyzeEntry(entry, revision, documents);
         }
       }
       const snapshot = this.#editors.get(entry)?.snapshot;

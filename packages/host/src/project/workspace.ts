@@ -409,7 +409,7 @@ export class AnalysisWorkspace {
    *
    * @param files - File paths reported by the notification. Relative paths use the working directory.
    * @returns False when the workspace must reopen, which leaves projects unchanged. Otherwise
-   * returns true. This method does not read disk or reopen projects.
+   * returns true. This method does not read file contents or reopen projects.
    */
   refresh(files: readonly string[]): boolean {
     const reads = this.projects.map((project) => project.analysis.reads());
@@ -417,9 +417,9 @@ export class AnalysisWorkspace {
       return false;
     }
     for (const [index, project] of this.projects.entries()) {
-      if (files.some((file) => this.#stale(index, file, reads))) {
-        project.analysis.invalidate();
-      }
+      project.analysis.refreshFiles(
+        files.filter((file) => this.#stale(index, file, reads)).map((file) => path.resolve(file)),
+      );
     }
     return true;
   }

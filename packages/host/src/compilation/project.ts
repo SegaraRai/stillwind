@@ -136,6 +136,18 @@ export class CompilationProject {
     /** Resolved identities by authored specifier, keyed by importer resolver ID. */
     answers: ReadonlyMap<string, ReadonlyMap<string, string>>;
   };
+  /**
+   * Checker answers from the last linked revision before {@link edit} removed a source. {@link link}
+   * reuses the answers that the edited text cannot change.
+   */
+  #carried?: {
+    /** Texts of the prepared sources in that revision, keyed by normalized resolver ID. */
+    texts: ReadonlyMap<string, string>;
+    /** Resolved identities by authored specifier, keyed by importer resolver ID. */
+    answers: ReadonlyMap<string, ReadonlyMap<string, string>>;
+    /** Collected available facts keyed by normalized resolver ID. */
+    facts: ReadonlyMap<string, AvailableFacts>;
+  };
   /** Import answers cached per resolver ID for the currently installed checker inputs. */
   #resolutions?: Map<string, ImportAnswers>;
   /**
@@ -634,6 +646,7 @@ export class CompilationProject {
    */
   invalidate(ids?: string | Iterable<string>): void {
     this.#revision++;
+    this.#carried = undefined;
     this.#facts?.clear();
     this.#availableFacts?.clear();
     this.#compiledOutputs = undefined;
@@ -684,6 +697,46 @@ export class CompilationProject {
     for (const id of removed) {
       this.#interfaces.set(id, this.#imported(id) ? this.#describe(id) : undefined);
     }
+    this.#carried = undefined;
+    this.#removeChanged(key, removed);
+  }
+
+  /**
+   * Removes every source read from a file whose text changed in a buffer or on disk, and keeps the
+   * import links of the other sources. The next {@link link} call reuses the import answers of
+   * unchanged sources, and the facts of sources that do not import the file directly or indirectly.
+   * The reused facts do not cover global declarations and module augmentations in the file.
+   *
+   * Call it only when no file was added or removed since the last invalidation, because the reused
+   * answers assume that unchanged imports resolve to the same files.
+   *
+   * @param file - Absolute path of a prepared source, or of a file that no analysis has read. Pass
+   * any other file to {@link invalidate}, because the facts of every source can depend on it, for
+   * example on an ambient declaration file.
+   */
+  edit(file: string): void {
+    const key = sourceKey(file);
+    const removed = this.sourceKeys().filter((id) => id === key || id.startsWith(`${key}?`));
+    // An edit can arrive before the previous edit is linked. The older answers then stay, because
+    // link compares their texts with the texts of its own revision.
+    if (this.#availableFacts && this.#linked?.revision === this.#revision) {
+      this.#carried = {
+        texts: new Map([...this.#sources].map(([id, record]) => [id, record.source.document.code])),
+        answers: this.#linked.answers,
+        facts: new Map(this.#availableFacts),
+      };
+    }
+    this.#interfaces.clear();
+    this.#removeChanged(key, removed);
+  }
+
+  /**
+   * Removes the sources of a changed file with every fact and output, and advances the revision.
+   *
+   * @param key - Normalized identity of the changed file.
+   * @param removed - Normalized resolver IDs of the prepared sources that read the file.
+   */
+  #removeChanged(key: string, removed: readonly string[]): void {
     this.#revision++;
     this.#facts?.clear();
     this.#availableFacts?.clear();
@@ -1060,7 +1113,7 @@ ${exports}`;
         if (answers.has(id) || asked.has(id)) {
           continue;
         }
-        const kept = known?.(record.source);
+        const kept = known?.(record.source) ?? this.#carriedImports(record.source);
         if (kept) {
           answers.set(id, kept);
           continue;
@@ -1098,6 +1151,7 @@ ${exports}`;
       }
       if (targets.size === 0) {
         this.#linked = { revision, answers };
+        this.#restoreFacts();
         return;
       }
       for (const id of targets) {
@@ -1106,6 +1160,64 @@ ${exports}`;
       await Promise.allSettled([...targets].map((id) => this.#load(id, host, session, revision)));
       if (revision !== this.#revision) {
         return;
+      }
+    }
+  }
+
+  /**
+   * Finds the import answers that {@link edit} kept for a source with the same text.
+   *
+   * @param source - Prepared source.
+   * @returns Resolved identities keyed by authored specifier, or undefined without kept answers.
+   */
+  #carriedImports(source: PreparedSource): ReadonlyMap<string, string> | undefined {
+    const carried = this.#carried;
+    return carried?.texts.get(sourceKey(source.resolverId)) === source.document.code
+      ? carried.answers.get(source.resolverId)
+      : undefined;
+  }
+
+  /**
+   * Restores the facts that {@link edit} kept for each source whose import closure is unchanged.
+   * The checker types of a source can depend on every source in its closure, so a changed source,
+   * and a source whose imports have no answers, also exclude each source that imports them.
+   * Call it when {@link link} has answered the current revision.
+   */
+  #restoreFacts(): void {
+    const carried = this.#carried;
+    if (!carried || !this.#availableFacts || !this.#linked) {
+      return;
+    }
+    const importers = new Map<string, string[]>();
+    const pending: string[] = [];
+    for (const [key, record] of this.#sources) {
+      const answers = this.#linked.answers.get(record.source.resolverId);
+      if (!answers || carried.texts.get(key) !== record.source.document.code) {
+        pending.push(key);
+      }
+      for (const target of [
+        ...(answers?.values() ?? []),
+        ...record.resolutions.map((resolution) => resolution.id),
+      ]) {
+        const id = sourceKey(target);
+        const list = importers.get(id);
+        if (list) {
+          list.push(key);
+        } else {
+          importers.set(id, [key]);
+        }
+      }
+    }
+    const changed = new Set<string>();
+    for (let key = pending.pop(); key !== undefined; key = pending.pop()) {
+      if (!changed.has(key)) {
+        changed.add(key);
+        pending.push(...(importers.get(key) ?? []));
+      }
+    }
+    for (const [key, facts] of carried.facts) {
+      if (this.#sources.has(key) && !changed.has(key) && !this.#availableFacts.has(key)) {
+        this.#availableFacts.set(key, facts);
       }
     }
   }
@@ -1145,7 +1257,7 @@ ${exports}`;
           continue;
         }
         visited.add(importer);
-        const answers = known?.(source);
+        const answers = known?.(source) ?? this.#carriedImports(source);
         if (answers) {
           for (const id of answers.values()) {
             targets.add(id);
