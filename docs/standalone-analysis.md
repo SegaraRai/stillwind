@@ -640,9 +640,10 @@ export default defineConfig({
 });
 ```
 
-Omitting `lint` selects `recommended`. An explicit `lint: false` or `lint: {}` disables
-every lint rule. An explicit object with only `rules` enables only those rules. Compiler
-errors are reported independently of lint settings.
+Omitting `lint` or its `extends` selects `recommended`, and the project's rules apply after
+it. `extends: []` selects no preset, so only the project's rules apply. This default belongs
+to project settings: a preset that omits `extends` adds no other preset. `lint: false`
+disables every lint rule. Compiler errors are reported independently of lint settings.
 
 Each rule has a category in `lintRules`: `input` reports input that lowers as empty or
 false, `contract` reports a violation of the macro contract, `hazard` reports valid output
@@ -669,10 +670,10 @@ Required options are validated after composition.
 Inline build overrides preserve the selected project's preset list when they omit
 `extends`. A supplied list replaces it, including an empty list. Inline rules merge
 with the project's rules. Without a configuration file, inline lint settings form the
-project configuration and use the same omission and empty-object behavior.
+project configuration and use the same default.
 
 An inline `lint: false` disables all rules from the selected project. An object override
-of a project's `lint: false` enables only the override's rules and presets.
+of a project's `lint: false` applies as if the project had no lint settings.
 
 `resolveLintConfig` returns a `rules` object with explicit severities and default
 options for every rule. Node and browser hosts use the same resolver, and native

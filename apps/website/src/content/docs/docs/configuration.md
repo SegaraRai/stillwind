@@ -219,11 +219,13 @@ Each rule has one of three severities:
 
 ### How the settings combine
 
-| `lint` value                | Result                               |
-| --------------------------- | ------------------------------------ |
-| Not set                     | The `recommended` preset             |
-| An object without `extends` | No preset; only the rules in `rules` |
-| `false` or `{}`             | No rules and no fixes                |
+| `lint` value                | Result                                         |
+| --------------------------- | ---------------------------------------------- |
+| Not set                     | The `recommended` preset                       |
+| An object without `extends` | The `recommended` preset, and then `rules`     |
+| An object with `extends`    | Only the presets in the list, and then `rules` |
+| `extends: []`               | No preset; only the rules in `rules`           |
+| `false`                     | No rules and no fixes                          |
 
 Stillwind applies the presets in `extends` in order, and then `rules`. A later
 setting replaces the severity of an earlier one. Options in objects merge, and

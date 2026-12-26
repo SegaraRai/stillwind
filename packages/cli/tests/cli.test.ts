@@ -316,7 +316,7 @@ test("fmt saves healthy targets around failures and check mode reports every out
     expect(await readFile(invalid)).toEqual(Buffer.from([0xff]));
     await writeFile(
       path.join(root, "stillwind.config.ts"),
-      'export default {projects:[{css:"root.css",files:["*.tsx","*.txt"],typeFacts:false,lint:{rules:{"prefer-sorted-utilities":"deny"}}}]}',
+      'export default {projects:[{css:"root.css",files:["*.tsx","*.txt"],typeFacts:false,lint:{extends:[],rules:{"prefer-sorted-utilities":"deny"}}}]}',
     );
     await writeFile(file, source);
     const fixed = await run(root, ["lint", "--fix", "--format", "json"]);

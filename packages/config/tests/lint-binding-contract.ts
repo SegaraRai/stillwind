@@ -51,7 +51,8 @@ export function registerLintBindingContract(target: "native" | "wasm32-wasi") {
       [undefined, "error"],
       [{ rules: { "unknown-utility": "warn" } }, "warning"],
       [{ extends: [lintPresets.strict] }, "error"],
-      [{}, undefined],
+      [{}, "error"],
+      [{ extends: [] }, undefined],
       [false, undefined],
     ] as const) {
       const { rules } = resolveLintConfig(config);

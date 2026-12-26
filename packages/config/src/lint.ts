@@ -45,7 +45,10 @@ export type LintRules = Partial<Record<SimpleLintRule, LintSeverity | undefined>
 export interface LintPreset {
   /** Optional display name used to identify this preset in configuration errors. */
   readonly name?: string | undefined;
-  /** Earlier entries apply first. Omission adds no presets. Cycles are invalid. */
+  /**
+   * Earlier entries apply first. Cycles are invalid. Omission adds no presets to a preset, and
+   * selects the recommended preset in project settings.
+   */
   readonly extends?: readonly LintPreset[] | undefined;
   /** Rule overrides. Severity-only overrides preserve inherited detection options. */
   readonly rules?: LintRules | undefined;
@@ -75,7 +78,8 @@ export interface LintScope {
 }
 
 /**
- * Project lint configuration. False disables all rules. An object with omitted extends uses no presets.
+ * Project lint configuration. False disables all rules. An object with omitted extends applies its
+ * rules after the recommended preset, and an empty extends list selects no preset.
  */
 export type LintConfig = (LintPreset & LintScope) | false;
 
@@ -276,12 +280,12 @@ export type VariantDirectiveOptions = {
 
 /**
  * Applies an inline override to project lint settings without expanding presets.
- * Omitted extends preserves the project's list; a supplied list replaces it.
- * Omitted project settings select recommended. Rule fields merge and arrays replace.
- * False replaces all settings. An object override of false enables only its own rules and presets.
- * Neither input is modified.
+ * Omitted extends preserves the project's list; a supplied list replaces it. When both omit it,
+ * the result omits it too. Rule fields merge and arrays replace.
+ * False replaces all settings. An object override of false applies as if the project had no
+ * settings. Neither input is modified.
  *
- * @param base - Project settings, or undefined to use recommended.
+ * @param base - Project settings, or undefined when the project has none.
  * @param override - Inline settings; undefined preserves the project settings.
  * @returns False when lint remains disabled, or settings with inherited rule options preserved.
  */
@@ -290,22 +294,13 @@ export function mergeLintConfig(
   override: LintConfig | undefined,
 ): LintConfig {
   if (override === undefined) {
-    return (
-      base ?? {
-        extends: [lintPresets.recommended],
-      }
-    );
+    return base ?? {};
   }
   if (override === false) {
     return false;
   }
 
-  const previous: LintPreset & LintScope =
-    base === false
-      ? {}
-      : (base ?? {
-          extends: [lintPresets.recommended],
-        });
+  const previous: LintPreset & LintScope = base || {};
   return {
     ...previous,
     ...(override.name === undefined ? {} : { name: override.name }),
@@ -319,7 +314,8 @@ export function mergeLintConfig(
 /**
  * Expands presets in order and applies rule defaults without modifying the input.
  *
- * @param config - Project lint settings. Undefined selects recommended; false or an empty object disables all rules.
+ * @param config - Project lint settings. Undefined and an object that omits extends select the
+ * recommended preset. False and an object with an empty extends list and no rules disable all rules.
  * @param location - Field path used in configuration errors.
  * @returns Every rule's severity and detection options, wrapped in rules for repeatable normalization.
  * @throws If a preset has a cycle, an unknown field, or invalid effective rule options.
@@ -335,15 +331,13 @@ export function resolveLintConfig(
   /** Plugins whose utility definitions lint checks. */
   checkPlugins: DefinitionScope;
 } {
-  const value =
-    config === false
-      ? {}
-      : (config ?? {
-          extends: [lintPresets.recommended],
-        });
+  const value = config === false ? { extends: [] } : (config ?? {});
   const preset = validateScope(value, location);
   validatePreset(preset, location, new Set());
-  const rules = resolvedRules(preset);
+  const rules = resolvedRules({
+    ...preset,
+    extends: preset.extends ?? [lintPresets.recommended],
+  });
   validateResolvedRules(rules, `${location}.rules`);
   return {
     rules,

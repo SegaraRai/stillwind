@@ -352,7 +352,9 @@ test("Node and browser compose imported presets and keep project defaults throug
     {
       configFile: false,
       css: "theme.css",
-      lint: {},
+      lint: {
+        extends: [],
+      },
     },
     root,
   );
@@ -554,7 +556,8 @@ test("Node and browser preserve disabling and reenable explicit lint and sort op
     );
     expect(node.config.sort).toEqual(sort);
     expect(node.config.lint.rules["unknown-utility"]).toBe(unknownUtility);
-    expect(node.config.lint.rules["mutating-macro-argument"]).toBe("off");
+    // An object override of false starts from the recommended preset.
+    expect(node.config.lint.rules["mutating-macro-argument"]).toBe(unknownUtility);
     expect(browser.config.sort).toEqual(node.config.sort);
     expect(browser.config.lint).toEqual(node.config.lint);
   }

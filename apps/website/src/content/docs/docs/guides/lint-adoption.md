@@ -62,8 +62,9 @@ export default defineConfig({
 });
 ```
 
-When you write a `lint` setting, list `lintPresets.recommended` in `extends`.
-A `lint` setting without `extends` uses no preset.
+A `lint` setting without `extends` keeps the `recommended` preset. When you write
+`extends`, only the presets in the list apply, so include
+`lintPresets.recommended`. Write `extends: []` to use only your own rules.
 
 | Preset        | Contents                                                               |
 | ------------- | ---------------------------------------------------------------------- |

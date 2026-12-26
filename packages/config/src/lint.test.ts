@@ -12,24 +12,28 @@ import {
   type LintRules,
 } from "./lint.ts";
 
-test("omission selects recommended and explicit configurations enable only their own rules", () => {
+test("omitted extends selects recommended and an empty list enables only the project's rules", () => {
   const recommended = resolveLintConfig({
     extends: [lintPresets.recommended],
   });
-  expect(resolveLintConfig()).toEqual(recommended);
+  for (const config of [undefined, {}, { extends: undefined }]) {
+    expect(resolveLintConfig(config)).toEqual(recommended);
+  }
   expect(recommended.rules["unknown-utility"]).toBe("deny");
   expect(recommended.rules["mutating-macro-argument"]).toBe("deny");
-  for (const setting of Object.values(resolveLintConfig({}).rules)) {
+  for (const setting of Object.values(resolveLintConfig({ extends: [] }).rules)) {
     expect(typeof setting === "string" ? setting : setting.severity).toBe("off");
   }
-  const explicit = resolveLintConfig({
-    rules: {
-      "prefer-sorted-utilities": "warn",
-      "prefer-canonical-utilities": {
-        pxToRem: false,
-      },
+  const rules = {
+    "prefer-sorted-utilities": "warn",
+    "prefer-canonical-utilities": {
+      pxToRem: false,
     },
-  });
+  } as const;
+  expect(resolveLintConfig({ rules })).toEqual(
+    resolveLintConfig({ extends: [lintPresets.recommended], rules }),
+  );
+  const explicit = resolveLintConfig({ extends: [], rules });
   expect(explicit.rules["prefer-sorted-utilities"]).toBe("warn");
   expect(explicit.rules["prefer-canonical-utilities"]).toEqual({
     severity: "warn",
@@ -39,31 +43,29 @@ test("omission selects recommended and explicit configurations enable only their
     preserveSpecificity: true,
   });
   expect(explicit.rules["unknown-utility"]).toBe("off");
-  expect(
-    normalizeCompilerConfig(
-      normalizeCompilerConfig({
-        lint: {},
-      }),
-    ).lint,
-  ).toEqual(resolveLintConfig({}));
+  for (const lint of [{}, { extends: [] }, false] as const) {
+    expect(normalizeCompilerConfig(normalizeCompilerConfig({ lint })).lint).toEqual(
+      resolveLintConfig(lint),
+    );
+  }
 });
 
-test("false disables inherited lint and object overrides enable only their own rules", () => {
+test("false disables inherited lint and object overrides start from the default again", () => {
   const base = {
     extends: [lintPresets.strict],
   };
   expect(mergeLintConfig(base, false)).toBe(false);
   expect(mergeLintConfig(false, undefined)).toBe(false);
-  expect(resolveLintConfig(false)).toEqual(resolveLintConfig({}));
-  const enabled = resolveLintConfig(
-    mergeLintConfig(false, {
-      rules: {
-        "unknown-utility": "deny",
-      },
-    }),
-  );
-  expect(enabled.rules["unknown-utility"]).toBe("deny");
-  expect(enabled.rules["mutating-macro-argument"]).toBe("off");
+  expect(resolveLintConfig(false)).toEqual(resolveLintConfig({ extends: [] }));
+  const rules = { "unknown-utility": "warn" } as const;
+  for (const previous of [undefined, false, {}] as const) {
+    expect(resolveLintConfig(mergeLintConfig(previous, { rules }))).toEqual(
+      resolveLintConfig({ rules }),
+    );
+    expect(resolveLintConfig(mergeLintConfig(previous, { extends: [], rules }))).toEqual(
+      resolveLintConfig({ extends: [], rules }),
+    );
+  }
 });
 
 test("strict denies recommended checks and stylistic adds independent conventions", () => {
