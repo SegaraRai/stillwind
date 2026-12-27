@@ -1,5 +1,28 @@
 # @stillwind/cli
 
+## 0.20.0
+
+### Minor Changes
+
+- `conflicting-utilities` names the utility that has no effect when the other one overrides everything that it sets, as in "`mb-2` has no effect, because `heading-row` overrides it". A note describes how to remove it or how to let it override the other utility. When both utilities have an effect, the message names only the overlapping properties, as before.
+
+- A `lint` setting without `extends` keeps the `recommended` preset and applies its `rules` after it. Before, such a setting turned off every rule that `rules` did not list, so `lint: { checkPlugins: true }` disabled the recommended checks. Projects whose `lint` setting has no `extends` can now see new findings, and errors among them fail `stillwind lint` and `stillwind check`. To use only your own rules as before, write `extends: []`. To turn off lint, write `lint: false`.
+
+### Patch Changes
+
+- The fix of `prefer-canonical-utilities` no longer removes a utility that another one overrides with a different value. Before, `stillwind lint --fix` changed `mb-2 mb-4` to `mb-4`, which also removed the `conflicting-utilities` finding. Now both utilities stay, and `conflicting-utilities` reports them. Utilities that do not conflict are still combined, such as `w-4 h-4` into `size-4`.
+
+- `conflicting-utilities` compares the declarations that a `@utility` adds with `@apply` and `@variant`. For example, it reports `style("heading-row mb-2")` when `heading-row` contains `@apply mb-4`. Before, it compared only the declarations written directly in the definition. In stylesheets, the rule also compares the nested rules of the utilities in an `@apply` statement. Projects can see new findings.
+
+  `missing-view-transition-name` no longer reports a style whose `view-transition-name` comes from a utility that a `@utility` applies.
+
+- The `preview` setting of a project in `stillwind.config.ts` now takes effect. Previously, configuration loading rejected every value with `Invalid key`. Use it to select the comments that CSS previews show after values in editors and in the output of the `inspect`, `utilities`, and `variants` commands.
+
+- Updated dependencies:
+  - @stillwind/analysis@0.20.0
+  - @stillwind/language-server@0.20.0
+  - @stillwind/native@0.20.0
+
 ## 0.19.1
 
 ### Patch Changes

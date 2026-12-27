@@ -1,5 +1,13 @@
 # @stillwind/config
 
+## 0.20.0
+
+### Patch Changes
+
+- Updated dependencies:
+  - @stillwind/native@0.20.0
+  - @stillwind/projection@0.20.0
+
 ## 0.19.1
 
 ### Patch Changes

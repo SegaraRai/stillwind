@@ -1,6 +1,6 @@
 {
   "name": "@stillwind/language-server",
-  "version": "0.19.1",
+  "version": "0.20.0",
   "description": "Stillwind Language Server Protocol handlers with Node and browser transports",
   "keywords": [
     "language-server",

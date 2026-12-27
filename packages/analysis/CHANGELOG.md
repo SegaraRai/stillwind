@@ -1,5 +1,14 @@
 # @stillwind/analysis
 
+## 0.20.0
+
+### Patch Changes
+
+- Updated dependencies:
+  - @stillwind/config@0.20.0
+  - @stillwind/host@0.20.0
+  - @stillwind/native@0.20.0
+
 ## 0.19.1
 
 ### Patch Changes
