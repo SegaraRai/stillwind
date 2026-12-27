@@ -49,15 +49,30 @@ export default defineConfig({
       "fmt:stillwind": {
         command: "stillwind fmt",
         cache: false,
-        dependsOn: ["@stillwind/cli#build", "@stillwind/plugin-iconify#build", "stillwind#build"],
+        dependsOn: [
+          "@stillwind/cli#build",
+          "@stillwind/plugin-iconify#build",
+          "stillwind#build",
+          "generate:types",
+        ],
       },
       "fmt:stillwind:check": {
         command: "stillwind fmt --check",
-        dependsOn: ["@stillwind/cli#build", "@stillwind/plugin-iconify#build", "stillwind#build"],
+        dependsOn: [
+          "@stillwind/cli#build",
+          "@stillwind/plugin-iconify#build",
+          "stillwind#build",
+          "generate:types",
+        ],
       },
       "lint:stillwind": {
         command: "stillwind lint --max-warnings=0",
-        dependsOn: ["@stillwind/cli#build", "@stillwind/plugin-iconify#build", "stillwind#build"],
+        dependsOn: [
+          "@stillwind/cli#build",
+          "@stillwind/plugin-iconify#build",
+          "stillwind#build",
+          "generate:types",
+        ],
       },
       "generate:types": {
         command: "astro sync",
