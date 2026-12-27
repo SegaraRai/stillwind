@@ -1,5 +1,44 @@
 # stillwind
 
+## 0.20.0
+
+### Minor Changes
+
+- `conflicting-utilities` names the utility that has no effect when the other one overrides everything that it sets, as in "`mb-2` has no effect, because `heading-row` overrides it". A note describes how to remove it or how to let it override the other utility. When both utilities have an effect, the message names only the overlapping properties, as before.
+
+- A `lint` setting without `extends` keeps the `recommended` preset and applies its `rules` after it. Before, such a setting turned off every rule that `rules` did not list, so `lint: { checkPlugins: true }` disabled the recommended checks. Projects whose `lint` setting has no `extends` can now see new findings, and errors among them fail `stillwind lint` and `stillwind check`. To use only your own rules as before, write `extends: []`. To turn off lint, write `lint: false`.
+
+- Custom properties in `style()` and `style.recipe()` accept `null` and `undefined`, which do not set the property. You can pass an optional value directly, as in `style("w-(--size)", { "--size": size })`. When a later input omits a property, the value of an earlier input stays. An omitted property can inherit a value from an ancestor, so pass `false` to use the fallback of `var()` in any case.
+
+  In development, a custom property with the value `NaN` now throws an error, because it usually comes from a failed calculation.
+
+### Patch Changes
+
+- The fix of `prefer-canonical-utilities` no longer removes a utility that another one overrides with a different value. Before, `stillwind lint --fix` changed `mb-2 mb-4` to `mb-4`, which also removed the `conflicting-utilities` finding. Now both utilities stay, and `conflicting-utilities` reports them. Utilities that do not conflict are still combined, such as `w-4 h-4` into `size-4`.
+
+- `conflicting-utilities` compares the declarations that a `@utility` adds with `@apply` and `@variant`. For example, it reports `style("heading-row mb-2")` when `heading-row` contains `@apply mb-4`. Before, it compared only the declarations written directly in the definition. In stylesheets, the rule also compares the nested rules of the utilities in an `@apply` statement. Projects can see new findings.
+
+  `missing-view-transition-name` no longer reports a style whose `view-transition-name` comes from a utility that a `@utility` applies.
+
+- `style.forward()` accepts `false` and `undefined` for `style`. Vue components can forward their props without a type error or a development error when `style` is `false`. In projects that enable the TypeScript option `exactOptionalPropertyTypes`, you can pass optional props directly, as in `style.forward({ className, style })`.
+
+- `!` on a `@utility` now also applies to the utilities that its body adds with `@apply`, as in Tailwind CSS. For example, `heading-row!` makes the margin of `@apply mb-4` in `heading-row` `!important`. Before, only the declarations written directly in the definition received `!important`. The `important: true` setting of a Tailwind configuration has the same effect on generated classes. These declarations can now override styles that they did not override before.
+
+  `no-important` also reports `!` on a utility whose definition contains only `@apply`.
+
+- The `preview` setting of a project in `stillwind.config.ts` now takes effect. Previously, configuration loading rejected every value with `Invalid key`. Use it to select the comments that CSS previews show after values in editors and in the output of the `inspect`, `utilities`, and `variants` commands.
+
+- With `utilityOrder: "tailwind"`, a `@utility` that contains `@apply` has the same place in the generated CSS as in Tailwind CSS. Before, the applied utilities did not count, so `heading-row` overrode `mb-2` when `heading-row` contained `@apply mb-4 flex`, although `mb-2` wins in Tailwind CSS. The generated CSS of such projects can change.
+
+- Projects that enable the TypeScript option `exactOptionalPropertyTypes` can pass `undefined` for optional settings in `stillwind.config.ts` and in the options of the build integrations and `@stillwind/plugin-iconify`, as in `important: production ? "#app" : undefined`. An `undefined` setting has the same effect as an omitted one. In these projects, webpack and Rspack configurations also accept `StillwindPlugin` without a type error.
+
+  The functions in `naming` can return `undefined` to keep the default name without a type error. `withStillwind` from `@stillwind/integration/next` and `stillwindRules` from `@stillwind/integration/turbopack` omit `undefined` settings from the loader options, because Next.js rejects options that contain them.
+
+- Updated dependencies:
+  - @stillwind/config@0.20.0
+  - @stillwind/native@0.20.0
+  - @stillwind/projection@0.20.0
+
 ## 0.19.1
 
 ### Patch Changes

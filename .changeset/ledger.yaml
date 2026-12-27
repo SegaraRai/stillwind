@@ -121,6 +121,14 @@
     - angry-tables-rescue
     - old-libs-load
     - quick-owls-whisper
+"@stillwind/cli@0.20.0":
+  dir: packages/cli
+  intents:
+    - canonical-keeps-conflicts
+    - conflicts-name-ineffective-utility
+    - conflicts-through-apply
+    - lint-extends-default
+    - preview-settings-accepted
 "@stillwind/cli@0.4.0":
   dir: packages/cli
   intents:
@@ -259,6 +267,10 @@
   dir: packages/integration
   intents:
     - plugin-builds-reload-once
+"@stillwind/integration@0.20.0":
+  dir: packages/integration
+  intents:
+    - undefined-optional-settings
 "@stillwind/integration@0.5.0":
   dir: packages/integration
   intents:
@@ -370,6 +382,10 @@
   dir: plugins/iconify
   intents:
     - dynamic-candidates-from-style-inputs
+"@stillwind/plugin-iconify@0.20.0":
+  dir: plugins/iconify
+  intents:
+    - undefined-optional-settings
 "@stillwind/plugin-iconify@0.6.0":
   dir: plugins/iconify
   intents:
@@ -412,6 +428,13 @@
     - angry-tables-rescue
     - old-libs-load
     - quick-owls-whisper
+"@stillwind/vscode-extension@0.20.0":
+  dir: packages/vscode-extension
+  intents:
+    - canonical-keeps-conflicts
+    - conflicts-name-ineffective-utility
+    - conflicts-through-apply
+    - preview-settings-accepted
 "@stillwind/vscode-extension@0.4.0":
   dir: packages/vscode-extension
   intents:
@@ -602,6 +625,19 @@ stillwind@0.2.0:
     - tidy-grids-hold
     - weak-moose-fail
     - wide-axes-flow
+stillwind@0.20.0:
+  dir: packages/core
+  intents:
+    - canonical-keeps-conflicts
+    - conflicts-name-ineffective-utility
+    - conflicts-through-apply
+    - forward-undefined-style
+    - important-through-apply
+    - lint-extends-default
+    - omit-custom-properties
+    - preview-settings-accepted
+    - tailwind-order-through-apply
+    - undefined-optional-settings
 stillwind@0.3.0:
   dir: packages/core
   intents:
