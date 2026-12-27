@@ -147,7 +147,17 @@ fn untyped_variables_receive_the_hint_of_the_selected_definition() {
         assert_eq!(found[0].1, covered, "{utilities}");
         assert_eq!(found[0].2.as_deref(), Some(fixed), "{utilities}");
     }
-    for utilities in ["w-(--x)", "text-(color:--x)", "text-red-500"] {
+    // `bg-size-*` and `mask-radial-*` accept values of one type, although `bg-*` and
+    // `mask-*` accept several.
+    for utilities in [
+        "w-(--x)",
+        "text-(color:--x)",
+        "text-red-500",
+        "bg-size-(--x)",
+        "bg-size-[var(--x)]",
+        "mask-radial-(--x)",
+        "-translate-z-(--x)",
+    ] {
         assert_eq!(
             findings(utilities, &options, LintKind::PreferTypedVariables),
             [],
@@ -398,6 +408,10 @@ fn untyped_values_are_reported_by_what_rejects_them() {
     assert_eq!(
         messages("blur-[5%]"),
         ["no value type of `blur-[5%]` accepts `5%`, so it is emitted as written"]
+    );
+    assert_eq!(
+        messages("bg-size-[red]"),
+        ["`background-size` does not accept `red`"]
     );
     assert_eq!(
         messages("translate-x-[foo]"),

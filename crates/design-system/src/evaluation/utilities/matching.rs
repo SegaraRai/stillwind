@@ -1126,15 +1126,17 @@ fn declared_value_types(utility: &CustomUtility, theme: &ThemeIndex) -> Vec<Valu
     types
 }
 
-/// Returns the type hints of the value types that the definitions matching `lookup`
-/// accept in brackets, when there are at least two of them. Project definitions come
-/// first in authored order, followed by `@stillwind-utility` definitions in registry
-/// order. The `[type]` hints anywhere in the definitions come first. A type declared
-/// for the theme namespace of a `--value(--namespace-*)` domain follows when no hinted
-/// definition sets any property of its definition: the color namespace of `shadow-*`
-/// adds `color`, but the font-size namespace of `text-*` adds nothing beside
-/// `[length]`. An empty list means the utility accepts values of one type, so the
-/// property that receives an untyped value is not a fallback between types.
+/// Returns the type hints of the value types that the definitions of the family of
+/// `lookup` accept in brackets, when there are at least two of them. The family is the
+/// name before the brackets or parentheses, so `bg-size-(--x)` reads the `bg-size-*`
+/// definitions and not the `bg-*` definitions. Project definitions come first in
+/// authored order, followed by `@stillwind-utility` definitions in registry order. The
+/// `[type]` hints anywhere in the definitions come first. A type declared for the theme
+/// namespace of a `--value(--namespace-*)` domain follows when no hinted definition sets
+/// any property of its definition: the color namespace of `shadow-*` adds `color`, but
+/// the font-size namespace of `text-*` adds nothing beside `[length]`. An empty list
+/// means the utility accepts values of one type, so the property that receives an
+/// untyped value is not a fallback between types.
 fn fallback_type_hints(lookup: &str, theme: &ThemeIndex) -> Vec<LeanStr> {
     // Registries list matching definitions newest first.
     let mut definitions = theme.matching_utilities(lookup);
@@ -1142,6 +1144,9 @@ fn fallback_type_hints(lookup: &str, theme: &ThemeIndex) -> Vec<LeanStr> {
     let mut stillwind = theme.registry().matching_utilities(lookup);
     stillwind.sort_by_key(|definition| definition.position);
     definitions.extend(stillwind);
+    // Matching by prefix also returns shorter families, which cannot receive the value.
+    let family = lookup.find(['[', '(']).map(|open| &lookup[..open]);
+    definitions.retain(|definition| definition.name.strip_suffix('*') == family);
     let mut hinted = Vec::new();
     let mut hinted_properties = HashSet::new();
     let mut namespaced = Vec::new();
