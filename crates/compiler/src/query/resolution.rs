@@ -18,7 +18,7 @@ use stillwind_syntax::{Candidate, parse_candidate};
 
 use super::{DesignSystemQuery, QueryContext};
 use crate::compiler::{
-    RuleBoundaries, emit_utility_rules, lower_conditionals, preview_resource_urls,
+    CompiledUtility, RuleBoundaries, emit_utility_rules, lower_conditionals, preview_resource_urls,
     resolve_utility_targets, rewrite_generated_css,
 };
 use crate::identifiers::{ClassContext, DEFAULT_HASH_LENGTH, IdentifierContext, PreviewNames};
@@ -61,6 +61,10 @@ pub struct CandidateResolution {
     pub required_properties: Vec<LeanStr>,
     /// Theme tokens the rendered CSS references.
     pub referenced_tokens: Vec<LeanStr>,
+    /// Custom-property names that the utility definitions select for the declarations of
+    /// the candidate, including unresolved runtime references, before inline values
+    /// replace them. A name can occur more than once.
+    pub selected_tokens: Vec<LeanStr>,
     /// Resolution and rendering failures, in detection order. Empty means that the
     /// candidate is valid.
     pub failures: Vec<CandidateFailure>,
@@ -229,8 +233,15 @@ impl QueryContext {
         let theme = self.design_system.theme();
         let targets = resolve_utility_targets(candidate, theme, VariantContext::Element)?;
         let mut contributions = Vec::new();
+        let mut selected_tokens = Vec::new();
         let mut failures = match targets {
             Ok(targets) => {
+                selected_tokens.extend(
+                    targets
+                        .iter()
+                        .flat_map(CompiledUtility::selected_tokens)
+                        .cloned(),
+                );
                 let identifiers = candidate_identifiers(preview_selector.is_some());
                 let emission = emit_utility_rules::<FLAGS>(
                     &mut contributions,
@@ -303,6 +314,7 @@ impl QueryContext {
             generated_rules,
             required_properties,
             referenced_tokens,
+            selected_tokens,
             failures,
         })
     }

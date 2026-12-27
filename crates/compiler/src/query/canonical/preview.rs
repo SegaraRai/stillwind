@@ -46,6 +46,10 @@ pub(in crate::query) struct CanonicalPreview {
     pub(super) resolved_css: Option<LeanStr>,
     /// Registration dependencies compared alongside CSS before accepting a replacement.
     pub(super) required_properties: Vec<LeanStr>,
+    /// Custom-property names that the utility definitions select for the declarations of
+    /// the candidate, as [`CandidateResolution`](crate::query::CandidateResolution)
+    /// describes.
+    pub(super) selected_tokens: Vec<LeanStr>,
     /// Successful and failed normalizations keyed by their spacing transformations.
     /// Query clones share this cache across threads.
     pub(super) signatures: Mutex<BTreeMap<Normalization, Option<LeanStr>>>,
@@ -408,6 +412,7 @@ impl QueryContext {
                 resolved_css,
                 css: (css).into(),
                 required_properties,
+                selected_tokens: result.selected_tokens,
                 preserve_specificity: self.canonical_options().preserve_specificity,
                 composition,
                 signatures: Mutex::new(BTreeMap::new()),

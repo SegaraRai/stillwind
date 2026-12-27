@@ -11,6 +11,7 @@ use stillwind_design_system::{
     MarkerUse, ThemeIndex, UtilityOrder, UtilityResolutionError, VariantSequenceOrder, marker_use,
     resolve_utility, resolve_variant,
 };
+use stillwind_syntax::Variant;
 
 use super::DesignSystemQuery;
 
@@ -82,6 +83,9 @@ impl DesignSystemQuery {
 #[derive(Clone, Debug, Default)]
 pub(super) struct CandidateOrdering {
     keys: RefCell<HashMap<LeanStr, Option<Arc<CandidateOrder>>>>,
+    /// Keys of variant prefixes, such as `md:hover:`. The value is `None` when a variant
+    /// does not resolve. Many candidates of one batch share a prefix.
+    variants: RefCell<HashMap<LeanStr, Option<Arc<VariantSequenceOrder>>>>,
 }
 
 impl CandidateOrdering {
@@ -95,18 +99,14 @@ impl CandidateOrdering {
         }
         let key = resolve_utility(raw, theme)?
             .ok()
-            .filter(|resolved| {
-                resolved
-                    .candidate
-                    .variants
-                    .iter()
-                    .all(|variant| resolve_variant(variant, theme).is_ok())
-            })
-            .map(|resolved| {
-                Arc::new(CandidateOrder::Utility {
-                    variants: VariantSequenceOrder::new(&resolved.candidate.variants, theme),
+            .and_then(|resolved| {
+                let variants = &resolved.candidate.variants;
+                // Each variant is followed by `:`.
+                let end = variants.iter().map(|variant| variant.raw.len() + 1).sum();
+                Some(Arc::new(CandidateOrder::Utility {
+                    variants: self.variants(raw.get(..end)?, variants, theme)?,
                     utility: resolved.order,
-                })
+                }))
             })
             .or_else(|| {
                 matches!(marker_use(raw, theme), Some(MarkerUse::Class(_)))
@@ -116,6 +116,27 @@ impl CandidateOrdering {
             .borrow_mut()
             .insert(raw.to_lean_str(), key.clone());
         Ok(key)
+    }
+
+    /// Returns the key of `variants`, or `None` when one of them does not resolve.
+    /// `prefix` must be the text that `variants` were parsed from.
+    fn variants(
+        &self,
+        prefix: &str,
+        variants: &[Variant],
+        theme: &ThemeIndex,
+    ) -> Option<Arc<VariantSequenceOrder>> {
+        if let Some(key) = self.variants.borrow().get(prefix) {
+            return key.clone();
+        }
+        let key = variants
+            .iter()
+            .all(|variant| resolve_variant(variant, theme).is_ok())
+            .then(|| Arc::new(VariantSequenceOrder::new(variants, theme)));
+        self.variants
+            .borrow_mut()
+            .insert(prefix.to_lean_str(), key.clone());
+        key
     }
 }
 
@@ -127,7 +148,7 @@ enum CandidateOrder {
     Marker,
     /// The candidate resolves a utility, and all its variants resolve.
     Utility {
-        variants: VariantSequenceOrder,
+        variants: Arc<VariantSequenceOrder>,
         utility: UtilityOrder,
     },
 }
@@ -316,5 +337,45 @@ mod tests {
             query.compare_candidates("flex", "card").unwrap(),
             Some(std::cmp::Ordering::Greater)
         );
+    }
+
+    /// Candidates share the prepared key of their variant prefix, so a rank must not
+    /// depend on which candidate with the prefix came first.
+    #[test]
+    fn candidates_with_one_variant_prefix_are_ordered_like_separate_queries() {
+        let source = css_source(FileId(1), "@import 'stillwind';").unwrap();
+        let snapshot = DesignSystemSnapshot::from_source(
+            &source,
+            CssSourceName::from("theme.css"),
+            DesignSystemOptions::default(),
+        )
+        .unwrap();
+        let query = || DesignSystemQuery::new(snapshot.clone(), CompilerOptions::default());
+        let candidates = [
+            "md:hover:p-4",
+            "unknown:p-4",
+            "md:hover:unknown",
+            "md:hover:p-2",
+            "hover:md:p-3",
+            "unknown:flex",
+            "p-4",
+            "lg:p-1",
+        ];
+        let shared = query();
+        for left in candidates {
+            for right in candidates {
+                assert_eq!(
+                    shared.compare_candidates(left, right).unwrap(),
+                    query().compare_candidates(left, right).unwrap(),
+                    "{left} {right}"
+                );
+            }
+        }
+        let ranks = shared.candidate_ranks(&candidates).unwrap();
+        assert_eq!(
+            ranks.iter().map(Option::is_some).collect::<Vec<_>>(),
+            [true, false, false, true, true, false, true, true]
+        );
+        assert!(ranks[3] < ranks[0]);
     }
 }

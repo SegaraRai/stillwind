@@ -36,20 +36,14 @@ impl DesignSystemQuery {
         }
         if matches!(&parsed.utility, Utility::Named { name, .. } if !name.contains(['[', '(']))
             && !parsed.negative
-            && let Ok(resolved) = resolve_utility(raw, self.context.design_system.theme())?
+            && let Some(original) = self.context.canonical_preview(raw)?
         {
             let scales = self.context.theme_scales();
-            if resolved
-                .diagnostic_data
-                .token_uses
-                .iter()
-                .flat_map(|usage| &usage.tokens)
-                .any(|token| {
-                    !scales
-                        .iter()
-                        .any(|scale| scale.reference == format!("var({token})"))
-                })
-            {
+            if original.selected_tokens.iter().any(|token| {
+                !scales
+                    .iter()
+                    .any(|scale| scale.reference == format!("var({token})"))
+            }) {
                 return Ok(None);
             }
         }

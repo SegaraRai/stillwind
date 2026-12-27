@@ -33,7 +33,7 @@ The test metadata records the median, maximum, and both limits. `budgets.ts` def
 
 | Canonical scenario                             | Soft / hard (ms) |
 | ---------------------------------------------- | ---------------: |
-| Named utility                                  |       0.01 / 0.1 |
+| Named utility                                  |          0.1 / 1 |
 | Arbitrary spacing, color, property, or variant |          0.1 / 1 |
 | Color with a numeric opacity modifier          |          0.1 / 1 |
 | CSS revision loading and index preparation     |        200 / 500 |
@@ -45,7 +45,7 @@ The test metadata records the median, maximum, and both limits. `budgets.ts` def
 
 Canonical cases create a fresh query before each sample. The loader prepares the shared indexes when it completes the CSS revision. Candidate results and previews remain uncached in each measured query. The preparation case measures a fresh loader, CSS parsing, and index preparation together. The cached case reuses one query and measures 2000 calls.
 
-The arbitrary-query target allocates about 10ms to 100 queries within a document's 25ms diagnosis target. The named-query target allocates a tenth of that per-call time to the early eligibility check. The 1ms arbitrary-query ceiling bounds an individual expensive lookup; the document check bounds their combined cost. The 2000 cached calls may consume up to 5ms, one tenth of the document's hard limit. Increasing the palette size keeps the same lookup budget.
+The query target allocates about 10ms to 100 queries within a document's 25ms diagnosis target. A named utility such as `p-4` has the same target as an arbitrary one, because the query also renders its CSS and searches for a shorter name with the same CSS. The 1ms ceiling bounds an individual expensive lookup; the document check bounds their combined cost. The 2000 cached calls may consume up to 5ms, one tenth of the document's hard limit. Increasing the palette size keeps the same lookup budget.
 
 Canonical module cases diagnose 100 independent style calls with one arbitrary color each. They produce no pairwise findings. Repeated and distinct colors share the document budget. Separate pairwise cases put the same 100 colors in one style and require all 4950 duplicate or conflict diagnostics, including their locations and JavaScript conversion. The pairwise hard limit is 100ms, approximately 20 microseconds per complete report. Each sample creates a new project session before the timer, so it cannot reuse compiled module results. Palette cases search for `bg-[rgb(171_205_239)]` without a matching theme value. They check that a miss stays fast as the palette grows. These measurements use the native release addon and exclude LSP transport and browser WASM execution.
 

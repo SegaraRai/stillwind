@@ -28,7 +28,7 @@ export const budgets = {
     construction1000: { soft: 25, hard: 100 },
   },
   canonical: {
-    named: { soft: 0.01, hard: 0.1 },
+    named: { soft: 0.1, hard: 1 },
     "named-variants": { soft: 0.1, hard: 1 },
     spacing: { soft: 0.1, hard: 1 },
     "color-match": { soft: 0.1, hard: 1 },

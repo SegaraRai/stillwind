@@ -57,6 +57,17 @@ pub(crate) struct CompiledUtility {
     pub(in crate::compiler) candidate: LeanStr,
 }
 
+impl CompiledUtility {
+    /// Returns the custom-property names that the definitions of the utility select,
+    /// before inline theme values expand.
+    pub(crate) fn selected_tokens(&self) -> impl Iterator<Item = &LeanStr> {
+        self.diagnostic_data
+            .token_uses
+            .iter()
+            .flat_map(|usage| &usage.tokens)
+    }
+}
+
 /// Source occurrences and policy records attached to one compiled utility target.
 #[derive(Clone, Debug, Default)]
 pub(in crate::compiler) struct CompiledUtilityDiagnosticData {
