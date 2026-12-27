@@ -1,5 +1,26 @@
 # stillwind
 
+## 0.20.1
+
+### Patch Changes
+
+- Compilation, lint, and class sorting are faster in projects whose `@utility` definitions use `@apply`. Since 0.20.0, each use of such a utility resolved the utilities that it applies again to find its order. They are now resolved once for each stylesheet version.
+
+- Class sorting is faster when many classes share variants, such as `md:hover:p-4` and `md:hover:flex`. `prefer-canonical-utilities` checks named utilities such as `p-4` faster.
+
+- `space-x-*` and `space-y-*` with a custom property, such as `space-x-(--gap)` or `space-y-[var(--gap)]`, now add the margin on one side of each child, and `space-x-reverse` and `space-y-reverse` move it to the other side, as in Tailwind CSS. Before, both sides received the margin, and the reverse utilities had no effect.
+
+- `prefer-typed-variables` no longer reports a custom property in a utility that accepts values of only one type, such as `bg-size-(--size)`, `mask-position-(--position)`, or `outline-offset-(--offset)`. Before, the rule also counted the types of a utility with a shorter name, such as `bg-*`, and its fix changed `bg-size-(--size)` to `bg-size-(bg-size:--size)`. When both rules are enabled, `prefer-canonical-utilities` now removes such an unnecessary type hint, so its fix changes `bg-size-(bg-size:--size)` back to `bg-size-(--size)`. The message for a rejected value such as `bg-size-[red]` also no longer suggests types that the utility does not accept, such as `color`.
+
+- `prefer-typed-variables` reports a custom property only when a type hint can change the CSS of the utility. It no longer reports utilities such as `col-start-(--start)`, `row-end-(--end)`, `columns-(--columns)`, or `tab-(--size)`, whose type hints all give the same CSS. Before, its fix changed `col-start-(--start)` to `col-start-(integer:--start)`, although the property can also hold a value such as `span 2`.
+
+  Messages about arbitrary values that contain nested brackets, such as `bg-[foo-[b]]`, now point at the complete value.
+
+- Updated dependencies:
+  - @stillwind/config@0.20.1
+  - @stillwind/native@0.20.1
+  - @stillwind/projection@0.20.1
+
 ## 0.20.0
 
 ### Minor Changes

@@ -638,6 +638,14 @@ stillwind@0.20.0:
     - preview-settings-accepted
     - tailwind-order-through-apply
     - undefined-optional-settings
+stillwind@0.20.1:
+  dir: packages/core
+  intents:
+    - faster-applied-utilities
+    - faster-class-sorting
+    - space-variables-reverse
+    - typed-variables-one-type
+    - typed-variables-same-css
 stillwind@0.3.0:
   dir: packages/core
   intents:
