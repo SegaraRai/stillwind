@@ -68,6 +68,52 @@ pub struct ResolvedUtility {
 }
 
 impl ResolvedUtility {
+    /// Returns the `var()` value without a type hint when a type hint of the utility
+    /// gives other CSS than this resolution. For example, `length` changes `text-(--x)`
+    /// from a color to a font size, but every hint of `col-start-(--x)` sets
+    /// `grid-column-start` to the variable. A hint with which the candidate does not
+    /// resolve also counts: in `text-(--x)/50`, only a color accepts the modifier.
+    ///
+    /// `theme` must be the index that resolved this utility. The method resolves the
+    /// candidate again with the type hints until one of them gives other CSS.
+    ///
+    /// # Errors
+    ///
+    /// Returns a malformed property requirement from a matching utility definition.
+    pub fn ambiguous_variable(
+        &self,
+        theme: &ThemeIndex,
+    ) -> Result<Option<&UntypedVariable>, UtilityResolutionError> {
+        let Some(variable) = &self.diagnostic_data.untyped_variable else {
+            return Ok(None);
+        };
+        let (before, value) = self.candidate.raw.split_at(variable.range.start + 1);
+        for hint in &variable.type_hints {
+            let hinted = format_args!("{before}{hint}:{value}").to_lean_string();
+            if resolve_candidate(&hinted, theme)?.is_none_or(|hinted| !self.has_same_css(&hinted)) {
+                return Ok(Some(variable));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Whether `other` has the same declarations, selectors, and conditional rules.
+    fn has_same_css(&self, other: &Self) -> bool {
+        self.declaration == other.declaration
+            && self.selector == other.selector
+            && self.nested == other.nested
+            && self.additional.len() == other.additional.len()
+            && self
+                .additional
+                .iter()
+                .zip(&other.additional)
+                .all(|(left, right)| {
+                    left.declaration == right.declaration
+                        && left.selector == right.selector
+                        && left.nested == right.nested
+                })
+    }
+
     /// Returns the declaration list of every target in output order, or `None` when the
     /// utility writes anything other than base declarations on its own class.
     #[must_use]
@@ -100,8 +146,10 @@ pub struct UtilityDiagnosticData {
     /// A value that its property rejects. The declarations contain it as written. See
     /// [`InvalidValueReason`] for the kinds of values.
     pub invalid_value: Option<InvalidPropertyValue>,
-    /// A `var()` value without a type hint for a utility whose CSS depends on the type
-    /// hint. `None` when `invalid_value` records the variable's type as rejected.
+    /// A `var()` value without a type hint for a utility that accepts values of several
+    /// types. `None` when `invalid_value` records the variable's type as rejected. The
+    /// type hints can all give the same CSS; see
+    /// [`ResolvedUtility::ambiguous_variable`].
     pub untyped_variable: Option<UntypedVariable>,
 }
 
@@ -169,8 +217,8 @@ pub enum InvalidValueReason {
     OpacityModifier,
 }
 
-/// A `var()` value written without a type hint for a utility in which some type hint
-/// selects other CSS, such as `length` in `text-(--x)`.
+/// A `var()` value written without a type hint for a utility whose definitions accept
+/// values of several types.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UntypedVariable {
     /// Byte range of the value within the candidate text, such as `(--x)` or
@@ -178,6 +226,8 @@ pub struct UntypedVariable {
     pub range: Range<usize>,
     /// Type hint of the definition that receives the value, such as `color`.
     pub hint: LeanStr,
+    /// Type hints that the utility accepts, in the order of its definitions.
+    pub type_hints: Vec<LeanStr>,
 }
 
 /// Direct token selections and custom-property references of one retained declaration
@@ -419,13 +469,15 @@ fn resolve_candidate(
                 reason: InvalidValueReason::OpacityModifier,
             })
         });
-    let untyped_variable = resolution
-        .diagnostic_data
-        .untyped_variable_hint
-        .map(|hint| UntypedVariable {
-            range: value_range,
-            hint,
-        });
+    let untyped_variable =
+        resolution
+            .diagnostic_data
+            .untyped_variable_hints
+            .map(|(hint, type_hints)| UntypedVariable {
+                range: value_range,
+                hint,
+                type_hints,
+            });
     Ok(Some(ResolvedUtility {
         policy_declarations: resolution.policy_declarations,
         diagnostic_data: UtilityDiagnosticData {

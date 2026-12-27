@@ -46,8 +46,9 @@ impl DesignSystemQuery {
             let theme = self.context.design_system.theme();
             let before = resolve_utility(left, theme)?.ok();
             let after = resolve_utility(right, theme)?.ok();
-            if before.is_some_and(|value| value.diagnostic_data.untyped_variable.is_none())
-                && after.is_some_and(|value| value.diagnostic_data.untyped_variable.is_some())
+            if let (Some(before), Some(after)) = (before, after)
+                && before.ambiguous_variable(theme)?.is_none()
+                && after.ambiguous_variable(theme)?.is_some()
             {
                 return Ok(false);
             }

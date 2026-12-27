@@ -238,8 +238,11 @@ mod tests {
             ("md:text-(--x)/50", "(--x)", "color"),
         ] {
             let resolved = resolve_utility(raw, &theme).unwrap().unwrap();
-            let untyped = resolved.diagnostic_data.untyped_variable.expect(raw);
-            assert_eq!((&raw[untyped.range], untyped.hint.as_str()), (value, hint));
+            let untyped = resolved.ambiguous_variable(&theme).unwrap().expect(raw);
+            assert_eq!(
+                (&raw[untyped.range.clone()], untyped.hint.as_str()),
+                (value, hint)
+            );
         }
         for raw in [
             "w-(--x)",
@@ -252,7 +255,7 @@ mod tests {
             "mask-conic-(--x)",
         ] {
             let resolved = resolve_utility(raw, &theme).unwrap().unwrap();
-            assert_eq!(resolved.diagnostic_data.untyped_variable, None, "{raw}");
+            assert_eq!(resolved.ambiguous_variable(&theme).unwrap(), None, "{raw}");
         }
     }
 
@@ -270,7 +273,7 @@ mod tests {
         )
         .unwrap();
         let resolved = resolve_utility("foo(a)-(--x)", &theme).unwrap().unwrap();
-        let untyped = resolved.diagnostic_data.untyped_variable.unwrap();
+        let untyped = resolved.ambiguous_variable(&theme).unwrap().unwrap();
         assert_eq!(untyped.hint, "color");
     }
 

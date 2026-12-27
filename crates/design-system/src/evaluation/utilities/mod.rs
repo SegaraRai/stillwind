@@ -57,5 +57,7 @@ pub use resolve::{
 };
 pub use variables::{VariableMismatch, VariableTypeSource};
 
+pub(crate) use order::AppliedSorts;
+
 pub(super) use body::PreparedUtilityBody;
 pub(super) use declarations::PreparedDeclarations;

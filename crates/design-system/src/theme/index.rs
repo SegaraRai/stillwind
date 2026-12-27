@@ -21,7 +21,7 @@ use super::namespace::namespace_key_names;
 use super::parser::{DynamicFamily, UtilityImportance};
 use super::references::{ReferenceContext, resolve_css_functions, resolve_theme_references};
 use super::tokens::TokenLookup;
-use crate::evaluation::{UtilityPrograms, color_fallback};
+use crate::evaluation::{AppliedSorts, UtilityPrograms, color_fallback};
 use crate::registry::{
     ArbitraryPropertyRule, RegistryContext, RegistryStatements, UtilityLookup,
     accepts_arbitrary_property,
@@ -73,6 +73,8 @@ struct ThemeData {
     utilities: UtilityLookup,
     /// Prepared utility bodies, built once when the index is created.
     programs: OnceLock<UtilityPrograms>,
+    /// Sort keys of the `@apply` statements in the utility definitions, filled on use.
+    applied_sorts: AppliedSorts,
     /// The context whose definitions this index holds, or `None` for the default
     /// definitions.
     context: Option<RegistryContext>,
@@ -166,6 +168,7 @@ impl ThemeIndex {
                 tokens,
                 utilities,
                 programs: OnceLock::new(),
+                applied_sorts: AppliedSorts::default(),
                 context,
                 contexts: Default::default(),
             }),
@@ -251,6 +254,12 @@ impl ThemeIndex {
     /// with these definitions.
     pub(crate) fn accepts_arbitrary_property(&self, property: &str) -> bool {
         accepts_arbitrary_property(&self.inner.declarations.arbitrary_property_rules, property)
+    }
+
+    /// Returns the stored sort keys of `@apply` statements, shared by every clone of
+    /// this index.
+    pub(crate) fn applied_sorts(&self) -> &AppliedSorts {
+        &self.inner.applied_sorts
     }
 
     /// Returns the prepared bodies of the Tailwind-style and Stillwind utilities,

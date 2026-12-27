@@ -30,7 +30,10 @@ use super::super::context::ArbitraryValueCheck;
 use super::super::values::{
     body_token, expand_placeholder, named_value_source, theme_domain_pattern,
 };
-use super::body::{UtilityResolution, UtilityResolutionError, resolve_css_utility_body};
+use super::body::{
+    UtilityResolution, UtilityResolutionDiagnosticData, UtilityResolutionError,
+    resolve_css_utility_body,
+};
 use super::nested::{NestedUtilityRule, contains_selector};
 use super::order::{UtilityOrder, UtilityPropertySort, applied_sorts};
 use super::ranges::arbitrary_value_start;
@@ -133,7 +136,11 @@ pub(in crate::evaluation) fn resolve_named_utility(
     let check = ArbitraryValueCheck::Grammar;
     let lookup = negative.then(|| format_args!("-{name}").to_lean_string());
     if let Some(mut resolution) = resolve_registry_layers(name, modifier, negative, theme, check)? {
-        check_variable(&mut resolution, name, modifier, negative, theme)?;
+        check_variable(
+            &mut resolution.diagnostic_data,
+            lookup.as_deref().unwrap_or(name),
+            theme,
+        );
         return Ok(Some(resolution));
     }
     if let Some((_, true)) = theme.dynamic_family(name) {
@@ -236,96 +243,38 @@ fn emitted_value_verdict(
     property_accepts(&usage.property, declared_value(&declaration.value))
 }
 
-/// Records the type hint of the selected definition and a type mismatch when the value
-/// of `name` is one `var()` reference without a type hint. `resolution` must be the
-/// result for the candidate that `name`, `modifier`, and `negative` describe.
+/// Records the type hints of the utility and a type mismatch when the value of `lookup`
+/// is one `var()` reference without a type hint.
 ///
-/// A mismatch is recorded only when no other invalid value is recorded. The hint is
-/// recorded only when [`hint_changes_css`] is true for a type hint of the utility and no
-/// mismatch is recorded, because the hint of the selected definition would state the
-/// type that the property rejects.
-///
-/// # Errors
-///
-/// Returns a malformed requirement from a matching utility definition.
+/// A mismatch is recorded only when no other invalid value is recorded. The hints are
+/// recorded only when the utility accepts values of several types and no mismatch is
+/// recorded, because the hint of the selected definition would state the type that the
+/// property rejects.
 fn check_variable(
-    resolution: &mut UtilityResolution,
-    name: &str,
-    modifier: Option<&Value>,
-    negative: bool,
+    diagnostic_data: &mut UtilityResolutionDiagnosticData,
+    lookup: &str,
     theme: &ThemeIndex,
-) -> Result<(), UtilityResolutionError> {
-    let Some(value) = unhinted_arbitrary_value(name) else {
-        return Ok(());
+) {
+    let Some(value) = unhinted_arbitrary_value(lookup) else {
+        return;
     };
     let Some(variable) = single_variable(&value) else {
-        return Ok(());
+        return;
     };
-    let lookup = negative.then(|| format_args!("-{name}").to_lean_string());
-    let hints = fallback_type_hints(lookup.as_deref().unwrap_or(name), theme);
-    let diagnostic_data = &mut resolution.diagnostic_data;
+    let hints = fallback_type_hints(lookup, theme);
     if diagnostic_data.invalid_value.is_none()
         && let Some((usage, mismatch)) =
             variable_mismatch(variable, &diagnostic_data.token_uses, &hints, theme)
     {
         diagnostic_data.invalid_value = Some(usage);
         diagnostic_data.variable_mismatch = Some(mismatch);
-        return Ok(());
+        return;
     }
-    let Some(selected) = diagnostic_data
-        .variable_value_types
-        .first()
-        .map(|value_type| value_type.hint().to_lean_str())
-    else {
-        return Ok(());
-    };
-    let Some(start) = arbitrary_value_start(name) else {
-        return Ok(());
-    };
-    for hint in &hints {
-        let hinted = format_args!("{}({hint}:{variable})", &name[..start]).to_lean_string();
-        if hint_changes_css(resolution, &hinted, modifier, negative, theme)? {
-            resolution.diagnostic_data.untyped_variable_hint = Some(selected);
-            break;
-        }
+    if !hints.is_empty()
+        && let Some(selected) = diagnostic_data.variable_value_types.first()
+    {
+        diagnostic_data.untyped_variable_hints = Some((selected.hint().to_lean_str(), hints));
     }
-    Ok(())
-}
-
-/// Whether the utility name `hinted`, which adds a type hint to the variable of
-/// `resolution`, resolves to other CSS than `resolution`. For example, `length` changes
-/// `text-(--x)` from a color to a font size, but every hint of `col-start-(--x)` sets
-/// `grid-column-start` to the variable. A name that does not resolve also gives true: in
-/// `text-(--x)/50`, only a color accepts the modifier.
-///
-/// # Errors
-///
-/// Returns a malformed requirement from a matching utility definition.
-fn hint_changes_css(
-    resolution: &UtilityResolution,
-    hinted: &str,
-    modifier: Option<&Value>,
-    negative: bool,
-    theme: &ThemeIndex,
-) -> Result<bool, UtilityResolutionError> {
-    let check = ArbitraryValueCheck::Grammar;
-    let Some(hinted) = resolve_registry_layers(hinted, modifier, negative, theme, check)? else {
-        return Ok(true);
-    };
-    let same_targets = resolution.additional.len() == hinted.additional.len()
-        && resolution
-            .additional
-            .iter()
-            .zip(&hinted.additional)
-            .all(|(left, right)| {
-                left.declaration == right.declaration
-                    && left.selector == right.selector
-                    && left.nested == right.nested
-            });
-    Ok(!same_targets
-        || resolution.declaration != hinted.declaration
-        || resolution.selector != hinted.selector
-        || resolution.nested != hinted.nested)
 }
 
 /// Resolves a named candidate with every definition of its name and combines the ones

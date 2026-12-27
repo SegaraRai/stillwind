@@ -86,7 +86,7 @@ pub(crate) fn detect(
     }
     if untyped
         && let Ok(Ok(resolved)) = resolve_utility(&raw, theme)
-        && let Some(variable) = resolved.diagnostic_data.untyped_variable
+        && let Ok(Some(variable)) = resolved.ambiguous_variable(theme)
         && let Some(range) = written_range(&variable.range, prefix.len())
         && let Some(replacement) =
             with_type_hint(&raw, prefix.len(), &variable.range, &variable.hint)
@@ -96,7 +96,7 @@ pub(crate) fn detect(
         findings.push(finding(
             LintDiagnostic::UntypedVariable {
                 utility: written.to_lean_str(),
-                hint: variable.hint,
+                hint: variable.hint.clone(),
                 replacement,
             },
             range.clone(),

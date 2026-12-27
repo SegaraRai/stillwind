@@ -125,9 +125,10 @@ pub(in crate::evaluation) struct UtilityResolutionDiagnosticData {
     /// Value types that a definition selected for a `var()` value names in `[type]`
     /// hints or, without hints, declares for its theme namespaces.
     pub(in crate::evaluation) variable_value_types: Vec<ValueType>,
-    /// Type hint of the selected definition, when the value is one `var()` reference
-    /// without a type hint and some type hint of the utility changes its CSS.
-    pub(in crate::evaluation) untyped_variable_hint: Option<LeanStr>,
+    /// Type hint of the selected definition and every type hint of the utility, when the
+    /// value is one `var()` reference without a type hint and the utility accepts values
+    /// of several types.
+    pub(in crate::evaluation) untyped_variable_hints: Option<(LeanStr, Vec<LeanStr>)>,
     /// The known type of the `var()` value that `invalid_value` records, when the
     /// receiving property rejects that type.
     pub(in crate::evaluation) variable_mismatch: Option<VariableMismatch>,

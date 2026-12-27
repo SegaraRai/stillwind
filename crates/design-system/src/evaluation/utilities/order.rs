@@ -6,9 +6,10 @@
 //! Property metadata follows Tailwind's `src/property-order.ts`; comparison follows
 //! `compile.ts` and `utils/compare.ts`. The adjacent data file retains upstream order.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use cssparser::Parser;
 use lean_string::{LeanStr, LeanString, ToLeanStr};
@@ -117,7 +118,7 @@ impl UtilityPropertySort {
     pub(in crate::evaluation) fn from_groups<'a>(
         groups: impl IntoIterator<Item = &'a str>,
         tw_sort: Option<&str>,
-        applied: impl Fn(&str) -> Vec<AppliedSort>,
+        applied: impl Fn(&str) -> Arc<[AppliedSort]>,
     ) -> Self {
         let mut collector = PropertyCollector::default();
         if let Some(value) = tw_sort {
@@ -156,7 +157,37 @@ impl UtilityPropertySort {
     }
 }
 
+/// Sort keys of the `@apply` statements in the definitions of one [`ThemeIndex`], by the
+/// prelude of the statement.
+///
+/// Every resolution of a utility with `@apply` reads these keys, and computing them
+/// resolves the applied utilities, so each prelude is computed once.
+#[derive(Debug, Default)]
+pub(crate) struct AppliedSorts {
+    entries: Mutex<HashMap<LeanStr, Arc<[AppliedSort]>>>,
+}
+
+impl AppliedSorts {
+    /// Returns the stored keys of `prelude`.
+    fn get(&self, prelude: &str) -> Option<Arc<[AppliedSort]>> {
+        self.entries
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(prelude)
+            .cloned()
+    }
+
+    /// Stores the complete keys of `prelude`.
+    fn insert(&self, prelude: &str, sorts: Arc<[AppliedSort]>) {
+        self.entries
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(prelude.to_lean_str(), sorts);
+    }
+}
+
 /// The sort key of one utility that an `@apply` statement applies.
+#[derive(Clone, Debug)]
 pub(in crate::evaluation) struct AppliedSort {
     /// Whether the candidate has variants, so that its declarations are in a nested
     /// rule.
@@ -170,15 +201,23 @@ pub(in crate::evaluation) struct AppliedSort {
 ///
 /// A candidate that does not resolve adds nothing, as in expansion. A candidate that is
 /// already being expanded adds nothing either, so a circular application ends here;
-/// compilation reports it.
-pub(super) fn applied_sorts(prelude: &str, theme: &ThemeIndex) -> Vec<AppliedSort> {
+/// compilation reports it. The result is then incomplete and depends on the candidates
+/// being expanded, so only complete results are stored in [`AppliedSorts`].
+pub(super) fn applied_sorts(prelude: &str, theme: &ThemeIndex) -> Arc<[AppliedSort]> {
     thread_local! {
         /// Applied candidates whose keys are being computed, outermost first.
         static ACTIVE: RefCell<Vec<LeanStr>> = const { RefCell::new(Vec::new()) };
+        /// Whether the current computation left out a circular application.
+        static INCOMPLETE: Cell<bool> = const { Cell::new(false) };
     }
+    if let Some(sorts) = theme.applied_sorts().get(prelude) {
+        return sorts;
+    }
+    let outer_incomplete = INCOMPLETE.replace(false);
     let mut sorts = Vec::new();
     for raw in prelude.split_whitespace() {
         if ACTIVE.with_borrow(|active| active.iter().any(|candidate| candidate == raw)) {
+            INCOMPLETE.set(true);
             continue;
         }
         ACTIVE.with_borrow_mut(|active| active.push(raw.to_lean_str()));
@@ -219,7 +258,12 @@ pub(super) fn applied_sorts(prelude: &str, theme: &ThemeIndex) -> Vec<AppliedSor
             .then_with(|| a.sort.compare(&b.sort))
             .then_with(|| compare_candidates(left, right))
     });
-    sorts.into_iter().map(|(_, _, sort)| sort).collect()
+    let sorts: Arc<[AppliedSort]> = sorts.into_iter().map(|(_, _, sort)| sort).collect();
+    if !INCOMPLETE.get() {
+        theme.applied_sorts().insert(prelude, Arc::clone(&sorts));
+    }
+    INCOMPLETE.set(INCOMPLETE.get() || outer_incomplete);
+    sorts
 }
 
 /// Collects the parts of a [`UtilityPropertySort`].
@@ -243,7 +287,7 @@ impl PropertyCollector {
     fn collect(
         &mut self,
         groups: &[(&str, Vec<CssNode>)],
-        applied: &impl Fn(&str) -> Vec<AppliedSort>,
+        applied: &impl Fn(&str) -> Arc<[AppliedSort]>,
     ) {
         enum Pending<'n> {
             Nodes(&'n str, &'n [CssNode]),
@@ -271,11 +315,11 @@ impl PropertyCollector {
                         prelude,
                         block: None,
                     } if name == "apply" => {
-                        for AppliedSort { nested, sort } in applied(&css[prelude.clone()]) {
-                            if nested {
-                                pending.push_back(Pending::Applied(sort));
+                        for AppliedSort { nested, sort } in applied(&css[prelude.clone()]).iter() {
+                            if *nested {
+                                pending.push_back(Pending::Applied(sort.clone()));
                             } else {
-                                self.merge(&sort);
+                                self.merge(sort);
                             }
                         }
                     }
@@ -359,14 +403,17 @@ fn compare_candidates(left: &str, right: &str) -> Ordering {
 
 #[cfg(test)]
 mod tests {
+    use stillwind_source::{FileId, SourceFile};
+
     use super::*;
+    use crate::test_support::parse_fixture_theme;
 
     /// Returns the sort key of `groups` without applied utilities.
     fn sort_key<'a>(
         groups: impl IntoIterator<Item = &'a str>,
         tw_sort: Option<&str>,
     ) -> UtilityPropertySort {
-        UtilityPropertySort::from_groups(groups, tw_sort, |_| Vec::new())
+        UtilityPropertySort::from_groups(groups, tw_sort, |_| Arc::default())
     }
 
     #[test]
@@ -411,6 +458,28 @@ mod tests {
         let unknown = sort_key(["color:red"], Some("unknown"));
         assert_eq!(unknown.properties, key("color:red").properties);
         assert_eq!(unknown.count, 2);
+    }
+
+    /// The stored keys of `@apply` statements must not contain a result that a circular
+    /// application cut short, because it depends on the utility that was resolved first.
+    #[test]
+    fn circular_applications_give_the_same_order_in_any_resolution_order() {
+        let css = "@utility a { color: red; @apply b; } @utility b { display: block; @apply c; } @utility c { width: 1px; @apply a; }";
+        let orders = |names: [&str; 3]| {
+            let theme =
+                parse_fixture_theme(&SourceFile::new(FileId(1), None, None, css).unwrap()).unwrap();
+            let mut orders = names.map(|name| {
+                (
+                    name.to_owned(),
+                    resolve_utility(name, &theme).unwrap().unwrap().order,
+                )
+            });
+            orders.sort_by(|(left, _), (right, _)| left.cmp(right));
+            orders
+        };
+        let expected = orders(["a", "b", "c"]);
+        assert_eq!(orders(["c", "b", "a"]), expected);
+        assert_eq!(orders(["b", "a", "c"]), expected);
     }
 
     #[test]

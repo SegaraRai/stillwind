@@ -122,7 +122,7 @@ for (const independent of [true, false]) {
       const source = canonicalSource(100, unique, independent);
       task.meta.notes = independent
         ? "100 independent style calls with canonical diagnostics enabled; no utility pairs share a call."
-        : "One style call with 100 utilities; returns 4950 pairwise diagnostics and one canonical suggestion, with source locations.";
+        : "One style call with 100 utilities; returns 4950 pairwise diagnostics, and one canonical suggestion when the utilities repeat, with source locations.";
       let session = new NativeProjectSession(loader, false);
       let reports: ReturnType<NativeProjectSession["diagnose"]>;
       task.meta.measurement = options;
@@ -143,7 +143,8 @@ for (const independent of [true, false]) {
         independent
           ? []
           : [
-              "prefer-canonical-utilities",
+              // Canonical suggestions keep utilities that conflict with another one.
+              ...(unique ? [] : ["prefer-canonical-utilities"]),
               ...Array.from({ length: (100 * 99) / 2 }, () =>
                 unique ? "conflicting-utilities" : "duplicate-utility",
               ),
