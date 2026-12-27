@@ -61,21 +61,34 @@ impl CandidateLayout {
 /// Returns the byte range of the arbitrary value of `candidate` in `raw`. `raw` must be
 /// the text that `candidate` was parsed from.
 ///
-/// For a named utility, the range covers the last value in brackets or parentheses,
-/// such as `[1/2]` in `md:w-[1/2]` or `(--x)` in `bg-(--x)`. For an arbitrary property,
-/// it covers the text after the colon, such as `1/2` in `[width:1/2]`. When there is no
+/// For a named utility, the range covers the value in brackets or parentheses, such as
+/// `[1/2]` in `md:w-[1/2]` or `(--x)` in `bg-(--x)`. For an arbitrary property, it
+/// covers the text after the colon, such as `1/2` in `[width:1/2]`. When there is no
 /// such value, the range covers the whole utility.
 pub(super) fn arbitrary_value_range(raw: &str, candidate: &Candidate) -> Range<usize> {
     let name = CandidateLayout::new(raw, candidate).name;
     let text = &raw[name.clone()];
     let start = match candidate.utility {
         Utility::ArbitraryProperty { .. } => text.find(':').map(|colon| (colon + 1, 1)),
-        Utility::Named { .. } if text.ends_with(')') => text.rfind("-(").map(|dash| (dash + 1, 0)),
-        Utility::Named { .. } => text.rfind("-[").map(|dash| (dash + 1, 0)),
+        Utility::Named { .. } => arbitrary_value_start(text).map(|start| (start, 0)),
     };
     start.map_or(name.clone(), |(start, trailing)| {
         name.start + start..name.end - trailing
     })
+}
+
+/// Returns the byte offset of the bracket or parenthesis that opens the arbitrary value
+/// of the utility name `name`, or `None` when no `-[` or `-(` occurs in it. The value
+/// starts at the first of them, because it can contain others, such as `-[b]` in
+/// `bg-[foo-[b]]` and in `bg-(--x,foo-[b])`.
+pub(super) fn arbitrary_value_start(name: &str) -> Option<usize> {
+    let bracket = name.find("-[");
+    let parenthesis = name.find("-(");
+    bracket
+        .into_iter()
+        .chain(parenthesis)
+        .min()
+        .map(|dash| dash + 1)
 }
 
 /// Returns the byte range of the value of the utility `raw`.
@@ -105,4 +118,21 @@ pub fn utility_value_range(raw: &str) -> Option<Range<usize>> {
 pub(super) fn modifier_value_range(raw: &str, candidate: &Candidate) -> Option<Range<usize>> {
     let modifier = CandidateLayout::new(raw, candidate).modifier?;
     Some(modifier.start + 1..modifier.end)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn value_ranges_cover_nested_brackets() {
+        for (raw, value) in [
+            ("md:bg-[foo-[b]]/50", "[foo-[b]]"),
+            ("bg-[foo-(b)]", "[foo-(b)]"),
+            ("bg-(--x,foo-[b])", "(--x,foo-[b])"),
+            ("bg-(--x,foo-(b))", "(--x,foo-(b))"),
+        ] {
+            assert_eq!(&raw[utility_value_range(raw).unwrap()], value, "{raw}");
+        }
+    }
 }

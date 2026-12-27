@@ -157,9 +157,10 @@ Other rules report emitted values and variants without changing the output:
   `@min-*`, and `@max-*`. The finding covers the redundant variant, and its fix removes
   it. This rule is separate from `prefer-canonical-utilities`.
 - `prefer-typed-variables` (style, default `off`, enabled by `stylistic`) reports a
-  `var()` value without a type hint for a utility whose definitions accept several
-  types, such as `text-(--x)`, `bg-(--x)`, `border-(--x)`, `shadow-(--x)`, or
-  `text-[var(--x)]`. The finding covers the value, and its fix adds the type hint of the
+  `var()` value without a type hint for a utility in which a type hint can select other
+  CSS, such as `text-(--x)`, `bg-(--x)`, `border-(--x)`, `shadow-(--x)`, or
+  `text-[var(--x)]`. A utility such as `col-start-(--x)` is not reported, because each of
+  its type hints gives the same CSS. The finding covers the value, and its fix adds the type hint of the
   definition that receives the value: `text-(--x)` becomes `text-(color:--x)`.
 
 The fixes edit only the utility literal. A variant in an enclosing variant key is

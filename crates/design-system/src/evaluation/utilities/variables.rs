@@ -246,10 +246,32 @@ mod tests {
             "text-(color:--x)",
             "text-[var(--x),red]",
             "bg-red-500",
+            // Every type hint of these utilities gives the same CSS.
+            "col-start-(--x)",
+            "columns-[var(--x)]",
+            "mask-conic-(--x)",
         ] {
             let resolved = resolve_utility(raw, &theme).unwrap().unwrap();
             assert_eq!(resolved.diagnostic_data.untyped_variable, None, "{raw}");
         }
+    }
+
+    #[test]
+    fn family_names_with_parentheses_record_the_hint_of_the_selected_definition() {
+        let theme = parse_fixture_theme(
+            &SourceFile::new(
+                FileId(1),
+                None,
+                None,
+                r"@stillwind-utility foo\(a\)-* { color: --value([color]); }
+@stillwind-utility foo\(a\)-* { width: --value([length]); }",
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let resolved = resolve_utility("foo(a)-(--x)", &theme).unwrap().unwrap();
+        let untyped = resolved.diagnostic_data.untyped_variable.unwrap();
+        assert_eq!(untyped.hint, "color");
     }
 
     /// A variable whose known type the receiving property rejects records the mismatch

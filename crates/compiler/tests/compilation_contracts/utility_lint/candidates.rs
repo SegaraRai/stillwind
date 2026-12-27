@@ -158,6 +158,7 @@ fn untyped_variables_receive_the_hint_of_the_selected_definition() {
         "mask-radial-(--x)",
         "-translate-z-(--x)",
         "space-x-(--x)",
+        "col-start-(--x)",
     ] {
         assert_eq!(
             findings(utilities, &options, LintKind::PreferTypedVariables),

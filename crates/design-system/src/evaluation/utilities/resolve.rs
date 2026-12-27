@@ -100,8 +100,8 @@ pub struct UtilityDiagnosticData {
     /// A value that its property rejects. The declarations contain it as written. See
     /// [`InvalidValueReason`] for the kinds of values.
     pub invalid_value: Option<InvalidPropertyValue>,
-    /// A `var()` value without a type hint for a utility that accepts values of several
-    /// types. `None` when `invalid_value` records the variable's type as rejected.
+    /// A `var()` value without a type hint for a utility whose CSS depends on the type
+    /// hint. `None` when `invalid_value` records the variable's type as rejected.
     pub untyped_variable: Option<UntypedVariable>,
 }
 
@@ -169,8 +169,8 @@ pub enum InvalidValueReason {
     OpacityModifier,
 }
 
-/// A `var()` value written without a type hint for a utility whose definitions accept
-/// values of several types.
+/// A `var()` value written without a type hint for a utility in which some type hint
+/// selects other CSS, such as `length` in `text-(--x)`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UntypedVariable {
     /// Byte range of the value within the candidate text, such as `(--x)` or

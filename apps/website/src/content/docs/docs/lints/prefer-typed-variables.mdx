@@ -1,11 +1,11 @@
 ---
 title: prefer-typed-variables
-description: Reports a custom property without a type in a utility that accepts several types.
+description: Reports a custom property without a type in a utility whose meaning depends on the type.
 slug: docs/lints/prefer-typed-variables
 ---
 
-This rule reports a custom property without a type in a utility that accepts
-several types. For example, `text-*` sets a color or a font size, so
+This rule reports a custom property without a type in a utility whose meaning
+depends on the type. For example, `text-*` sets a color or a font size, so
 `text-(--brand)` does not show which one you mean. The `stylistic` preset enables
 this rule.
 
