@@ -18,11 +18,12 @@ use lean_string::{LeanStr, LeanString, ToLeanString};
 
 use stillwind_css::{
     CssBanner, CssNode, CssNodeKind, PREVIEW_SLOT, PREVIEW_SLOT_RULE, fold_nested_host_conditions,
-    hoist_pseudo_element_conditions, important_declarations, normalize_scopes, parse_structure,
-    selector_selects_host, split_top_level, whitespace_separated_ranges,
+    hoist_pseudo_element_conditions, normalize_scopes, parse_structure, selector_selects_host,
+    split_top_level,
 };
 use stillwind_design_system::{
-    RuntimeCondition, ThemeIndex, VariantApplication, VariantContext, resolve_variant,
+    RuntimeCondition, ThemeIndex, VariantApplication, VariantContext, apply_candidates,
+    resolve_variant,
 };
 use stillwind_diagnostics::CompileDiagnostic;
 use stillwind_syntax::{Variant, parse_candidate};
@@ -217,32 +218,6 @@ fn expand_applications(
     Ok(output)
 }
 
-/// Returns the candidate ranges of an `@apply` statement that applies utilities. Returns
-/// `None` for another node and for a statement whose names all start with `--`, such as
-/// `@apply --card;`, which applies CSS mixins that browsers resolve.
-pub(crate) fn apply_candidates(css: &str, node: &CssNode) -> Option<Vec<Range<usize>>> {
-    let CssNodeKind::AtRule {
-        name,
-        prelude,
-        block: None,
-    } = &node.kind
-    else {
-        return None;
-    };
-    if name != "apply" {
-        return None;
-    }
-    let candidates = whitespace_separated_ranges(&css[prelude.clone()])
-        .into_iter()
-        .map(|range| prelude.start + range.start..prelude.start + range.end)
-        .collect::<Vec<_>>();
-    let mixins = !candidates.is_empty()
-        && candidates
-            .iter()
-            .all(|name| css[name.clone()].starts_with("--"));
-    (!mixins).then_some(candidates)
-}
-
 /// Appends the range and candidate ranges of every `@apply` statement in `nodes` that
 /// applies utilities, in authored order.
 fn collect_applications(
@@ -331,15 +306,7 @@ fn expand_application<'a>(
         stack.push(utility.candidate.clone());
         let expanded = expand_applications(&body, theme, required_properties, identifiers, stack);
         stack.pop();
-        let mut expanded = expanded?;
-        // The priority of the candidate also applies to the declarations of the utilities
-        // that its body applies.
-        if expanded != body
-            && parse_candidate(&utility.candidate).is_some_and(|candidate| candidate.important)
-        {
-            expanded = important_declarations(&expanded);
-        }
-        let body = expanded;
+        let body = expanded?;
         let body = if let Some(selector) = &utility.selector {
             format_args!("{selector}{{{body}}}").to_lean_string()
         } else {

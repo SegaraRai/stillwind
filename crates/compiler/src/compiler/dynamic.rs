@@ -15,7 +15,7 @@ use lean_string::{LeanStr, LeanString, ToLeanStr};
 
 use stillwind_css::{CssNode, CssNodeKind, parse_structure};
 use stillwind_design_system::{
-    DynamicFamilyKind, ThemeIndex, compound_variant_inner, resolve_utility,
+    DynamicFamilyKind, ThemeIndex, apply_candidates, compound_variant_inner, resolve_utility,
 };
 use stillwind_ir::{
     ClassExpression, CssCall, CssInput, GroupEntry, KeyframesBody, KeyframesDefinition, MediaCall,
@@ -26,8 +26,6 @@ use stillwind_source::Spanned;
 use stillwind_syntax::{
     Utility, lex_utilities, parse_candidate, parse_variant_prefix, utility_registration_key,
 };
-
-use crate::compiler::apply_candidates;
 
 /// Returns sorted, unique requests for host plugin families among `candidates`.
 ///

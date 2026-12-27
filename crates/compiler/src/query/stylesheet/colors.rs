@@ -9,9 +9,8 @@ use stillwind_css::{
     ColorScheme, CssNode, color_rgba, find_css_functions, parse_structure, select_color_scheme,
     split_once_top_level,
 };
-use stillwind_design_system::{ThemeValueRole, UtilityResolutionError};
+use stillwind_design_system::{ThemeValueRole, UtilityResolutionError, apply_candidates};
 
-use crate::compiler::apply_candidates;
 use crate::query::DesignSystemQuery;
 use crate::query::theme::scheme_colors;
 

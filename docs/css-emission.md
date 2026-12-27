@@ -447,7 +447,8 @@ applies CSS mixins and stays in the output unchanged. `@apply` also works in an 
 
 A `@utility` body can contain nested rules, `@apply`, `@keyframes`, and `@property`, as in
 Tailwind. Nested selectors can omit `&`: `[data-icon]` means `& [data-icon]`. Bodies
-with several selectors keep their declarations and rules in source order.
+with several selectors keep their declarations and rules in source order. A `!` on the
+utility makes all its declarations important, including those that `@apply` adds.
 
 The `(implementation)` header descriptor classifies fixed declarations for lint rules
 that expose `checkImplementation`. For example, `@utility icon (implementation) {

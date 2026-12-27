@@ -12,11 +12,9 @@ use std::ops::Range;
 
 use lean_string::{LeanString, ToLeanString};
 
-use stillwind_css::{
-    CssNode, CssNodeKind, declaration_ranges, important_declarations, parse_structure,
-};
+use stillwind_css::{CssNode, CssNodeKind, declaration_ranges, parse_structure};
 use stillwind_design_system::{
-    NestedUtilityAtRule, NestedUtilityRule, ThemeIndex, UtilityImportance,
+    NestedUtilityAtRule, NestedUtilityRule, ThemeIndex, UtilityImportance, important_css,
 };
 use stillwind_diagnostics::CompileDiagnostic;
 
@@ -195,13 +193,13 @@ fn hoist_definitions(css: &str) -> (LeanString, LeanString) {
     (remaining, definitions)
 }
 
-/// Returns a copy of `utility` whose declarations, including those in conditional
-/// rules, are `!important`.
+/// Returns a copy of `utility` whose declarations are `!important`, including those in
+/// conditional rules and those of the utilities that it applies.
 fn important_utility(utility: &CompiledUtility) -> CompiledUtility {
     let mut utility = utility.clone();
-    utility.declaration = important_declarations(&utility.declaration).into();
+    utility.declaration = important_css(&utility.declaration).into();
     for nested in &mut utility.nested {
-        nested.declaration = important_declarations(&nested.declaration).into();
+        nested.declaration = important_css(&nested.declaration).into();
     }
     utility
 }

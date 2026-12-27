@@ -561,6 +561,26 @@ fn declaration_restrictions_and_importance_follow_resolved_utility_bodies() {
 }
 
 #[test]
+fn an_important_utility_that_only_applies_others_is_reported() {
+    let options = policy_options(LintOverrides {
+        no_important: Some(ImportantOverride {
+            severity: Some(LintSeverity::Warn),
+            ..ImportantOverride::default()
+        }),
+        ..LintOverrides::default()
+    });
+    let css = "@utility leaf { color:red; } @utility only { @apply leaf; }";
+    assert_eq!(
+        kinds("const x=style('only!');", css, &options),
+        [LintKind::NoImportant]
+    );
+    assert_eq!(
+        kinds("const x=style('only');", css, &options),
+        [] as [LintKind; 0]
+    );
+}
+
+#[test]
 fn canonical_suggestions_do_not_introduce_restricted_utility_names() {
     let options = CompilerOptions {
         lint: LintOverrides {

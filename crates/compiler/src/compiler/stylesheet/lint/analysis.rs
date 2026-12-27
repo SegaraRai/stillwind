@@ -7,7 +7,7 @@ use std::sync::Arc;
 use lean_string::{LeanString, ToLeanString};
 
 use stillwind_css::{CssNode, CssNodeKind, css_comment_ranges, parse_structure};
-use stillwind_design_system::{DesignSystemSnapshot, ThemeIndex};
+use stillwind_design_system::{DesignSystemSnapshot, ThemeIndex, apply_candidates};
 use stillwind_diagnostics::{
     FixAction, LintDiagnostic, LintFinding, LintKind, LintSettings, LintSurface, SourceEdit,
     SourceRange, finish_lint_findings, lint_directives_in_comments,
@@ -27,7 +27,6 @@ use super::theme_references::{check_theme_references, check_utility_namespaces};
 use super::theme_values::check_theme_values;
 use super::variant::check_variant_block;
 use super::variant_directive::check_variant_directives;
-use crate::compiler::apply_candidates;
 use crate::{CompilerOptions, DesignSystemQuery};
 
 /// Lint findings in the stylesheets that the host marked for linting.

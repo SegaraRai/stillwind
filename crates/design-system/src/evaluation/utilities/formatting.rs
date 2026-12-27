@@ -2,14 +2,14 @@
 
 use lean_string::{LeanStr, LeanString, ToLeanString};
 
-use stillwind_css::{
-    declaration_ranges, find_css_functions, format_numeric_zero, important_declarations,
-};
+use stillwind_css::{declaration_ranges, find_css_functions, format_numeric_zero};
 
 use super::super::stillwind::stillwind_declaration_formats;
+use super::application::important_css;
 use crate::{ThemeIndex, declaration_format};
 
-/// Emits resolved declarations with candidate priority and spaces in empty `var()`
+/// Emits resolved declarations with candidate priority, which also reaches the utilities
+/// that the declarations apply with `@apply`, and spaces in empty `var()`
 /// fallbacks, without optimizing values.
 pub(in crate::evaluation) fn finalize_declaration(
     declaration: LeanStr,
@@ -32,7 +32,7 @@ pub(in crate::evaluation) fn finalize_declaration(
     }
     let declaration = spaced.map_or(declaration, Into::into);
     if is_important {
-        important_declarations(&declaration).into()
+        important_css(&declaration).into()
     } else {
         declaration
     }

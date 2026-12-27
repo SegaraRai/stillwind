@@ -689,3 +689,35 @@ fn class_names_follow_the_call_key_instead_of_its_offset() {
     let renamed = names(&call.replace("Card", "Panel"));
     assert_ne!(renamed.0, original.0);
 }
+
+#[test]
+fn the_priority_of_a_utility_reaches_the_utilities_that_it_applies() {
+    let css = "@utility mb4 { margin-bottom:1rem; } @utility outer { @apply row; } \
+               @utility row { @apply mb4 hover:mb4; opacity:.8; @variant hover { @apply mb4; } } \
+               @variant hover { &:hover { @slot; } }";
+    for (utility, setting, priorities) in [
+        ("row", "", 0),
+        ("row!", "", 4),
+        ("outer!", "", 4),
+        ("hover:row!", "", 4),
+        ("row", "@stillwind-plugin-important;", 4),
+    ] {
+        let (_, result) = compile(
+            &format!("export const x = style('{utility}');"),
+            &format!("{css} {setting}"),
+        );
+        assert!(result.diagnostics.is_empty(), "{result:#?}");
+        assert_eq!(
+            result.css.matches("margin-bottom:1rem").count(),
+            3,
+            "{utility}: {}",
+            result.css
+        );
+        assert_eq!(
+            result.css.matches("!important").count(),
+            priorities,
+            "{utility}: {}",
+            result.css
+        );
+    }
+}

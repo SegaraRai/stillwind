@@ -425,7 +425,8 @@ fn check_property_length_units(
 /// `utility` supplies the authored candidate. `supplies` must include its complete
 /// resolved CSS effects with candidate importance applied. `definition_supplies`
 /// contains the declarations retained by the rule's implementation policy. A source
-/// `!` modifier reports once when `supplies` contains an important CSS declaration.
+/// `!` modifier reports once when `supplies` contains an important CSS declaration, or
+/// when the definition applies other utilities, which receive the priority too.
 /// Otherwise, each important property in `definition_supplies` reports once.
 fn check_importance(
     utility: &CompiledUtility,
@@ -438,17 +439,23 @@ fn check_importance(
         return Vec::new();
     }
     let modifier = parse_candidate(&utility.candidate).is_some_and(|candidate| candidate.important);
+    let applies = || {
+        std::iter::once(&utility.declaration)
+            .chain(utility.nested.iter().map(|nested| &nested.declaration))
+            .any(|css| css.contains("@apply"))
+    };
     if modifier
-        && supplies.iter().any(|supply| {
-            matches!(
-                supply,
-                SupplyKind::Declaration {
-                    value: DeclarationValue::Css(_),
-                    important: true,
-                    ..
-                }
-            )
-        })
+        && (applies()
+            || supplies.iter().any(|supply| {
+                matches!(
+                    supply,
+                    SupplyKind::Declaration {
+                        value: DeclarationValue::Css(_),
+                        important: true,
+                        ..
+                    }
+                )
+            }))
     {
         return vec![LintFinding::new(LintDiagnostic::ImportantUtility, span)];
     }

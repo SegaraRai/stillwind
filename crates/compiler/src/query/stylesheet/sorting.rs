@@ -8,9 +8,11 @@ use lean_string::{LeanStr, LeanString, ToLeanString};
 use serde::{Deserialize, Serialize};
 
 use stillwind_css::{CssNode, CssNodeKind, parse_structure, properties_interfere};
-use stillwind_design_system::{UtilityResolutionError, VariantSequenceOrder, resolve_variant};
+use stillwind_design_system::{
+    UtilityResolutionError, VariantSequenceOrder, apply_candidates, resolve_variant,
+};
 
-use crate::compiler::{apply_candidates, expand_prefix, parse_variant_sequence, variant_sequences};
+use crate::compiler::{expand_prefix, parse_variant_sequence, variant_sequences};
 use crate::query::{CandidateContext, DesignSystemQuery};
 
 /// Independent targets for CSS sorting. These settings also control sorting lint.

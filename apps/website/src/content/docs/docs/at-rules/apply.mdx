@@ -41,7 +41,8 @@ applied utilities need, as it does for [`style()`](/docs/macros/style).
 - An applied utility can apply other utilities. A circular application is a
   compilation error.
 - In a utility definition, `@apply` expands after the variants of the utility
-  apply, so the applied declarations stay under them.
+  apply, so the applied declarations stay under them. A `!` on the utility also
+  makes the applied declarations `!important`.
 - `@apply` adds no class to any element. `@apply group` does not make the
   element a `group` for `group-hover:`.
 

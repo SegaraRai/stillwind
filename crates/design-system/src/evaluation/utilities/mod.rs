@@ -11,6 +11,8 @@
 //!
 //! Modules:
 //!
+//! - [`application`] finds the candidates of `@apply` statements and passes the priority
+//!   of a utility on to them.
 //! - [`body`] splits a definition body into its selector, its declarations, and its
 //!   conditional rules.
 //! - [`declarations`] replaces the placeholders in each declaration.
@@ -28,6 +30,7 @@
 //! - [`variables`] checks a `var()` value without a type hint against the known type of
 //!   its variable.
 
+mod application;
 mod body;
 mod declarations;
 mod diagnosis;
@@ -40,6 +43,7 @@ mod resolve;
 mod tailwind_property_order;
 mod variables;
 
+pub use application::{apply_candidates, important_css};
 pub use body::UtilityResolutionError;
 pub use diagnosis::{UtilityFailure, UtilityFailureReason, check_candidate_variants};
 pub use matching::{OverriddenUtility, dynamic_named_spelling, overridden_utility, utility_family};

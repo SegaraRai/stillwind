@@ -9,9 +9,10 @@ use std::ops::Range;
 use cssparser::{ParseError, Parser, Token};
 
 use stillwind_css::{CssNode, CssNodeKind, find_css_functions, literal_closed, parse_structure};
+use stillwind_design_system::apply_candidates;
 
 use super::directives::Positions;
-use crate::compiler::{apply_candidates, variant_sequences};
+use crate::compiler::variant_sequences;
 
 /// The syntax at a cursor, with the complete text range that a completion replaces.
 #[derive(Debug, Eq, PartialEq)]

@@ -33,9 +33,9 @@ pub use utilities::{
     OverriddenUtility, ResolvedUtility, ResolvedUtilityTarget, UntypedVariable,
     UtilityArbitraryUse, UtilityDeclaration, UtilityDiagnosticData, UtilityFailure,
     UtilityFailureReason, UtilityOrder, UtilityPropertySort, UtilityResolutionError,
-    UtilityTokenUse, VariableMismatch, VariableTypeSource, check_candidate_variants,
-    dynamic_named_spelling, overridden_utility, resolve_utility, utility_family,
-    utility_value_range,
+    UtilityTokenUse, VariableMismatch, VariableTypeSource, apply_candidates,
+    check_candidate_variants, dynamic_named_spelling, important_css, overridden_utility,
+    resolve_utility, utility_family, utility_value_range,
 };
 pub use values::{
     NumericDomain, NumericKind, ThemeValueMismatch, functional_domain_shapes, named_domain_values,
