@@ -35,7 +35,7 @@ use super::body::{
     resolve_css_utility_body,
 };
 use super::nested::{NestedUtilityRule, contains_selector};
-use super::order::{UtilityOrder, UtilityPropertySort};
+use super::order::{UtilityOrder, UtilityPropertySort, applied_sorts};
 use super::resolve::{
     ResolvedUtilityTarget, UtilityArbitraryUse, UtilityDeclaration, declared_value,
     diagnostic_property, property_accepts,
@@ -557,7 +557,10 @@ pub(super) fn utility_order(resolution: &UtilityResolution, theme: &ThemeIndex) 
             .filter(|target| target.order.is_none())
             .flat_map(|target| declarations(&target.declaration, &target.nested)),
     );
-    let properties = UtilityPropertySort::from_groups(groups, resolution.tw_sort.as_deref());
+    let properties =
+        UtilityPropertySort::from_groups(groups, resolution.tw_sort.as_deref(), |prelude| {
+            applied_sorts(prelude, theme)
+        });
     match theme.utility_order() {
         UtilityOrderMode::Authored => UtilityOrder::Authored {
             position: resolution.position,

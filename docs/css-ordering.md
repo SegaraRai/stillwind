@@ -55,7 +55,8 @@ counterpart, so they are specified here instead of matched.
 The default is definition-position ordering (`utilityOrder: "authored"`).
 Project configuration with `utilityOrder: "tailwind"` explicitly selects Tailwind
 property metadata ordering: property indices, descending declaration count, then
-numeric-aware candidate spelling.
+numeric-aware candidate spelling. The declarations that a `@utility` body adds with
+`@apply` count as if the body contained them, as in Tailwind.
 
 Rule:
 

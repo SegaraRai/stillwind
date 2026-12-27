@@ -31,6 +31,18 @@ const css = `
 @utility order-invalid-sort { --tw-sort:invalid; color:red; }
 @utility order-sort-important { --tw-sort:margin!important; color:red; }
 @utility order-nested { color:red; @media (width > 1px) { display:block; --extra:; } }
+@utility order-apply { @apply flex mb-4; opacity:.8; }
+@utility order-apply-only { @apply mb-4; }
+@utility order-apply-last { opacity:.8; @apply mb-4; }
+@utility order-apply-chain { @apply order-apply p-2; }
+@utility order-apply-variant { @apply hover:mb-4 flex; }
+@utility order-apply-important { @apply mb-4! flex; }
+@utility order-apply-nested { color:red; &:hover { @apply mb-4 flex; } }
+@utility order-apply-sort { @apply flex size-4; opacity:.8; }
+@utility order-apply-sort-chain { @apply order-apply-sort mb-4; }
+@utility order-apply-sort-variant { @apply hover:size-4 opacity-50; }
+@utility order-apply-custom-sort { @apply order-sort p-2; }
+@utility order-apply-shadow { @apply shadow-md text-sm border-t; }
 @utility rank-2 { color:red; }
 @utility rank-02 { color:red; }
 @utility rank-10 { color:red; }

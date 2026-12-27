@@ -6,15 +6,20 @@
 //! Property metadata follows Tailwind's `src/property-order.ts`; comparison follows
 //! `compile.ts` and `utils/compare.ts`. The adjacent data file retains upstream order.
 
+use std::cell::RefCell;
 use std::cmp::Ordering;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 
 use cssparser::Parser;
-use lean_string::LeanString;
+use lean_string::{LeanStr, LeanString, ToLeanStr};
 
 use stillwind_css::{CssNode, CssNodeKind, parse_structure};
 
+use super::super::variants::{VariantContext, VariantSequenceOrder};
+use super::diagnosis::check_candidate_variants;
+use super::resolve::resolve_utility;
 use super::tailwind_property_order::PROPERTIES;
+use crate::ThemeIndex;
 
 /// Utility precedence within a variant context, pinned to the snapshot's ordering mode.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -72,6 +77,13 @@ impl UtilityOrder {
             (Self::Tailwind(_), Self::Authored { .. }) => Ordering::Greater,
         }
     }
+
+    /// Returns the declaration metadata of the key.
+    fn properties(&self) -> &UtilityPropertySort {
+        match self {
+            Self::Authored { properties, .. } | Self::Tailwind(properties) => properties,
+        }
+    }
 }
 
 /// Tailwind's sorted unique property indices and total declaration count.
@@ -83,6 +95,10 @@ pub struct UtilityPropertySort {
     /// Tailwind AST-equivalent count, including duplicates, empty values, and the
     /// header sort marker.
     pub count: usize,
+    /// Whether a `tw_sort` property that the property table knows ended the collection
+    /// of indices. A utility that applies this one then adds no index after it, as in
+    /// Tailwind, where `@apply` copies the `--tw-sort` declaration.
+    fixed: bool,
 }
 
 impl UtilityPropertySort {
@@ -94,22 +110,32 @@ impl UtilityPropertySort {
     /// property definitions are excluded. Every declaration counts, including
     /// duplicates and empty values. A `tw_sort` property counts once and replaces the
     /// collected indices when the property table knows it.
+    ///
+    /// `applied` returns the keys of the utilities in the prelude of an `@apply`
+    /// statement, as [`applied_sorts`] describes. They count as if the declarations
+    /// were written in place of the statement.
     pub(in crate::evaluation) fn from_groups<'a>(
         groups: impl IntoIterator<Item = &'a str>,
         tw_sort: Option<&str>,
+        applied: impl Fn(&str) -> Vec<AppliedSort>,
     ) -> Self {
-        let mut properties = BTreeSet::new();
-        let mut count = usize::from(tw_sort.is_some());
-        let override_index = tw_sort.and_then(|value| PROPERTIES.get_index(value));
-        for group in groups {
-            collect_properties(group, &parse_structure(group), &mut properties, &mut count);
+        let mut collector = PropertyCollector::default();
+        if let Some(value) = tw_sort {
+            collector.count = 1;
+            if let Some(index) = PROPERTIES.get_index(value) {
+                collector.indices.insert(index);
+                collector.fixed = true;
+            }
         }
-        if let Some(index) = override_index {
-            properties = BTreeSet::from([index]);
-        }
+        let groups: Vec<_> = groups
+            .into_iter()
+            .map(|group| (group, parse_structure(group)))
+            .collect();
+        collector.collect(&groups, &applied);
         Self {
-            properties: properties.into_iter().collect(),
-            count,
+            properties: collector.indices.into_iter().collect(),
+            count: collector.count,
+            fixed: collector.fixed,
         }
     }
 
@@ -130,36 +156,156 @@ impl UtilityPropertySort {
     }
 }
 
-/// Counts declarations of utility rules and conditions, excluding definitions that
-/// emission moves outside those rules.
+/// The sort key of one utility that an `@apply` statement applies.
+pub(in crate::evaluation) struct AppliedSort {
+    /// Whether the candidate has variants, so that its declarations are in a nested
+    /// rule.
+    nested: bool,
+    sort: UtilityPropertySort,
+}
+
+/// Returns the sort keys of the candidates in `prelude`, the prelude of an `@apply`
+/// statement, in the order in which Tailwind expands them: by variants, and then by
+/// declaration metadata.
 ///
-/// All ranges in `nodes` and their descendants must address `css`. The function adds
-/// known property indices to `properties` and increments `count` for each declaration
-/// with a property identifier, including duplicates, unknown properties, and empty
-/// values. It retains existing accumulator contents and skips keyframe and `@property`
-/// definitions with their descendants.
-fn collect_properties(
-    css: &str,
-    nodes: &[CssNode],
-    properties: &mut BTreeSet<usize>,
-    count: &mut usize,
-) {
-    for node in nodes {
-        match &node.kind {
-            CssNodeKind::Declaration { property, .. } => {
-                let property = &css[property.clone()];
-                let mut parser = Parser::new(property);
-                if parser.expect_ident().is_err() {
+/// A candidate that does not resolve adds nothing, as in expansion. A candidate that is
+/// already being expanded adds nothing either, so a circular application ends here;
+/// compilation reports it.
+pub(super) fn applied_sorts(prelude: &str, theme: &ThemeIndex) -> Vec<AppliedSort> {
+    thread_local! {
+        /// Applied candidates whose keys are being computed, outermost first.
+        static ACTIVE: RefCell<Vec<LeanStr>> = const { RefCell::new(Vec::new()) };
+    }
+    let mut sorts = Vec::new();
+    for raw in prelude.split_whitespace() {
+        if ACTIVE.with_borrow(|active| active.iter().any(|candidate| candidate == raw)) {
+            continue;
+        }
+        ACTIVE.with_borrow_mut(|active| active.push(raw.to_lean_str()));
+        let resolved = resolve_utility(raw, theme);
+        ACTIVE.with_borrow_mut(Vec::pop);
+        let Ok(Ok(resolved)) = resolved else {
+            continue;
+        };
+        if check_candidate_variants(&resolved.candidate, theme, VariantContext::Element).is_err() {
+            continue;
+        }
+        let variants = VariantSequenceOrder::new(&resolved.candidate.variants, theme);
+        // The targets of one definition share one order, so each order counts once.
+        let mut orders = vec![&resolved.order];
+        for order in resolved
+            .additional
+            .iter()
+            .filter_map(|target| target.order.as_ref())
+        {
+            if orders.last() != Some(&order) {
+                orders.push(order);
+            }
+        }
+        for order in orders {
+            sorts.push((
+                variants.clone(),
+                raw,
+                AppliedSort {
+                    nested: !resolved.candidate.variants.is_empty(),
+                    sort: order.properties().clone(),
+                },
+            ));
+        }
+    }
+    sorts.sort_by(|(left_variants, left, a), (right_variants, right, b)| {
+        left_variants
+            .compare(right_variants)
+            .then_with(|| a.sort.compare(&b.sort))
+            .then_with(|| compare_candidates(left, right))
+    });
+    sorts.into_iter().map(|(_, _, sort)| sort).collect()
+}
+
+/// Collects the parts of a [`UtilityPropertySort`].
+#[derive(Default)]
+struct PropertyCollector {
+    /// Indices of the known properties.
+    indices: BTreeSet<usize>,
+    /// Number of declarations.
+    count: usize,
+    /// Whether later declarations add no index.
+    fixed: bool,
+}
+
+impl PropertyCollector {
+    /// Adds the declarations of `groups`, pairs of CSS text and its structure.
+    ///
+    /// The method visits the declarations of a rule before the rules nested in it, as
+    /// Tailwind does. It counts each declaration with a property identifier, including
+    /// duplicates, unknown properties, and empty values, and skips keyframe and
+    /// `@property` definitions, which emission moves outside the rules of the utility.
+    fn collect(
+        &mut self,
+        groups: &[(&str, Vec<CssNode>)],
+        applied: &impl Fn(&str) -> Vec<AppliedSort>,
+    ) {
+        enum Pending<'n> {
+            Nodes(&'n str, &'n [CssNode]),
+            Applied(UtilityPropertySort),
+        }
+        let mut pending: VecDeque<_> = groups
+            .iter()
+            .map(|(css, nodes)| Pending::Nodes(css, nodes))
+            .collect();
+        while let Some(next) = pending.pop_front() {
+            let (css, nodes) = match next {
+                Pending::Nodes(css, nodes) => (css, nodes),
+                Pending::Applied(sort) => {
+                    self.merge(&sort);
                     continue;
                 }
-                *count += 1;
-                if let Some(index) = PROPERTIES.get_index(property) {
-                    properties.insert(index);
+            };
+            for node in nodes {
+                match &node.kind {
+                    CssNodeKind::Declaration { property, .. } => {
+                        self.declare(&css[property.clone()]);
+                    }
+                    CssNodeKind::AtRule {
+                        name,
+                        prelude,
+                        block: None,
+                    } if name == "apply" => {
+                        for AppliedSort { nested, sort } in applied(&css[prelude.clone()]) {
+                            if nested {
+                                pending.push_back(Pending::Applied(sort));
+                            } else {
+                                self.merge(&sort);
+                            }
+                        }
+                    }
+                    CssNodeKind::AtRule { name, .. }
+                        if name.ends_with("keyframes") || name == "property" => {}
+                    _ => pending.push_back(Pending::Nodes(css, node.children())),
                 }
             }
-            CssNodeKind::AtRule { name, .. }
-                if name.ends_with("keyframes") || name == "property" => {}
-            _ => collect_properties(css, node.children(), properties, count),
+        }
+    }
+
+    /// Adds one declaration of `property`.
+    fn declare(&mut self, property: &str) {
+        if Parser::new(property).expect_ident().is_err() {
+            return;
+        }
+        self.count += 1;
+        if !self.fixed
+            && let Some(index) = PROPERTIES.get_index(property)
+        {
+            self.indices.insert(index);
+        }
+    }
+
+    /// Adds the declarations of an applied utility with the key `sort`.
+    fn merge(&mut self, sort: &UtilityPropertySort) {
+        self.count += sort.count;
+        if !self.fixed {
+            self.indices.extend(&sort.properties);
+            self.fixed = sort.fixed;
         }
     }
 }
@@ -215,18 +361,25 @@ fn compare_candidates(left: &str, right: &str) -> Ordering {
 mod tests {
     use super::*;
 
+    /// Returns the sort key of `groups` without applied utilities.
+    fn sort_key<'a>(
+        groups: impl IntoIterator<Item = &'a str>,
+        tw_sort: Option<&str>,
+    ) -> UtilityPropertySort {
+        UtilityPropertySort::from_groups(groups, tw_sort, |_| Vec::new())
+    }
+
     #[test]
     fn properties_and_sort_overrides_keep_their_tailwind_indices() {
         for (index, &property) in PROPERTIES.iter().enumerate() {
             let declaration = format!("{property}:initial;");
             assert_eq!(
-                UtilityPropertySort::from_groups([declaration.as_str()], None).properties,
+                sort_key([declaration.as_str()], None).properties,
                 [index],
                 "{property}"
             );
             assert_eq!(
-                UtilityPropertySort::from_groups(["unregistered:initial;"], Some(property))
-                    .properties,
+                sort_key(["unregistered:initial;"], Some(property)).properties,
                 [index],
                 "{property}"
             );
@@ -236,7 +389,7 @@ mod tests {
     #[test]
     fn property_sequences_use_infinity_and_counts_include_unknown_empty_and_repeated_declarations()
     {
-        let key = |css| UtilityPropertySort::from_groups([css], None);
+        let key = |css| sort_key([css], None);
         assert_eq!(key("color:red;--x:;color:blue").count, 3);
         assert_eq!(
             key("color:red;display:block").compare(&key("display:block")),
@@ -252,11 +405,10 @@ mod tests {
             key("--tw-sort:margin;color:red").properties,
             key("color:red").properties
         );
-        let overridden =
-            UtilityPropertySort::from_groups(["color:red;display:block;"], Some("margin"));
+        let overridden = sort_key(["color:red;display:block;"], Some("margin"));
         assert_eq!(overridden.properties, key("margin:0").properties);
         assert_eq!(overridden.count, 3);
-        let unknown = UtilityPropertySort::from_groups(["color:red"], Some("unknown"));
+        let unknown = sort_key(["color:red"], Some("unknown"));
         assert_eq!(unknown.properties, key("color:red").properties);
         assert_eq!(unknown.count, 2);
     }
@@ -264,11 +416,8 @@ mod tests {
     #[test]
     fn nested_rules_contribute_to_property_order() {
         assert_eq!(
-            UtilityPropertySort::from_groups(
-                ["[data-icon]{opacity:.7;}@media print{color:red;}"],
-                None
-            ),
-            UtilityPropertySort::from_groups(["opacity:.7;color:red;"], None)
+            sort_key(["[data-icon]{opacity:.7;}@media print{color:red;}"], None),
+            sort_key(["opacity:.7;color:red;"], None)
         );
     }
 

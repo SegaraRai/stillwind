@@ -1,7 +1,7 @@
 {
   "version": "4.3.5",
-  "css": "\n@utility order-many { color:red; color:blue; --extra:; }\n@utility order-one { color:red; }\n@utility order-second { color:red; background-color:blue; }\n@utility order-unknown { unknown:1; }\n@utility order-empty { --empty:; }\n@utility order-sort { --tw-sort:margin; color:red; display:block; }\n@utility order-invalid-sort { --tw-sort:invalid; color:red; }\n@utility order-sort-important { --tw-sort:margin!important; color:red; }\n@utility order-nested { color:red; @media (width > 1px) { display:block; --extra:; } }\n@utility rank-2 { color:red; }\n@utility rank-02 { color:red; }\n@utility rank-10 { color:red; }\n",
-  "stillwindCss": "\n@utility order-many { color:red; color:blue; --extra:; }\n@utility order-one { color:red; }\n@utility order-second { color:red; background-color:blue; }\n@utility order-unknown { unknown:1; }\n@utility order-empty { --empty:; }\n@utility order-sort (tw-sort: margin) { color:red; display:block; }\n@utility order-invalid-sort (tw-sort: invalid) { color:red; }\n@utility order-sort-important (tw-sort: margin) { color:red; }\n@utility order-nested { color:red; @media (width > 1px) { display:block; --extra:; } }\n@utility rank-2 { color:red; }\n@utility rank-02 { color:red; }\n@utility rank-10 { color:red; }\n",
+  "css": "\n@utility order-many { color:red; color:blue; --extra:; }\n@utility order-one { color:red; }\n@utility order-second { color:red; background-color:blue; }\n@utility order-unknown { unknown:1; }\n@utility order-empty { --empty:; }\n@utility order-sort { --tw-sort:margin; color:red; display:block; }\n@utility order-invalid-sort { --tw-sort:invalid; color:red; }\n@utility order-sort-important { --tw-sort:margin!important; color:red; }\n@utility order-nested { color:red; @media (width > 1px) { display:block; --extra:; } }\n@utility order-apply { @apply flex mb-4; opacity:.8; }\n@utility order-apply-only { @apply mb-4; }\n@utility order-apply-last { opacity:.8; @apply mb-4; }\n@utility order-apply-chain { @apply order-apply p-2; }\n@utility order-apply-variant { @apply hover:mb-4 flex; }\n@utility order-apply-important { @apply mb-4! flex; }\n@utility order-apply-nested { color:red; &:hover { @apply mb-4 flex; } }\n@utility order-apply-sort { @apply flex size-4; opacity:.8; }\n@utility order-apply-sort-chain { @apply order-apply-sort mb-4; }\n@utility order-apply-sort-variant { @apply hover:size-4 opacity-50; }\n@utility order-apply-custom-sort { @apply order-sort p-2; }\n@utility order-apply-shadow { @apply shadow-md text-sm border-t; }\n@utility rank-2 { color:red; }\n@utility rank-02 { color:red; }\n@utility rank-10 { color:red; }\n",
+  "stillwindCss": "\n@utility order-many { color:red; color:blue; --extra:; }\n@utility order-one { color:red; }\n@utility order-second { color:red; background-color:blue; }\n@utility order-unknown { unknown:1; }\n@utility order-empty { --empty:; }\n@utility order-sort (tw-sort: margin) { color:red; display:block; }\n@utility order-invalid-sort (tw-sort: invalid) { color:red; }\n@utility order-sort-important (tw-sort: margin) { color:red; }\n@utility order-nested { color:red; @media (width > 1px) { display:block; --extra:; } }\n@utility order-apply { @apply flex mb-4; opacity:.8; }\n@utility order-apply-only { @apply mb-4; }\n@utility order-apply-last { opacity:.8; @apply mb-4; }\n@utility order-apply-chain { @apply order-apply p-2; }\n@utility order-apply-variant { @apply hover:mb-4 flex; }\n@utility order-apply-important { @apply mb-4! flex; }\n@utility order-apply-nested { color:red; &:hover { @apply mb-4 flex; } }\n@utility order-apply-sort { @apply flex size-4; opacity:.8; }\n@utility order-apply-sort-chain { @apply order-apply-sort mb-4; }\n@utility order-apply-sort-variant { @apply hover:size-4 opacity-50; }\n@utility order-apply-custom-sort { @apply order-sort p-2; }\n@utility order-apply-shadow { @apply shadow-md text-sm border-t; }\n@utility rank-2 { color:red; }\n@utility rank-02 { color:red; }\n@utility rank-10 { color:red; }\n",
   "keys": [
     {
       "candidate": "-bg-conic-0",
@@ -6839,6 +6839,66 @@
       "count": 1
     },
     {
+      "candidate": "order-apply",
+      "order": [36, 39, 312],
+      "count": 3
+    },
+    {
+      "candidate": "order-apply-chain",
+      "order": [36, 39, 270, 312],
+      "count": 4
+    },
+    {
+      "candidate": "order-apply-custom-sort",
+      "order": [27],
+      "count": 4
+    },
+    {
+      "candidate": "order-apply-important",
+      "order": [36, 39],
+      "count": 2
+    },
+    {
+      "candidate": "order-apply-last",
+      "order": [36, 312],
+      "count": 2
+    },
+    {
+      "candidate": "order-apply-nested",
+      "order": [36, 39, 297],
+      "count": 3
+    },
+    {
+      "candidate": "order-apply-only",
+      "order": [36],
+      "count": 1
+    },
+    {
+      "candidate": "order-apply-shadow",
+      "order": [172, 183, 286, 287, 315, 316],
+      "count": 6
+    },
+    {
+      "candidate": "order-apply-sort",
+      "order": [39, 42, 45, 312],
+      "count": 5
+    },
+    {
+      "candidate": "order-apply-sort-chain",
+      "order": [36, 39, 42, 45, 312],
+      "count": 6
+    },
+    {
+      "candidate": "order-apply-sort-variant",
+      "order": [42, 45, 312],
+      "count": 4
+    },
+    {
+      "candidate": "order-apply-variant",
+      "order": [36, 39],
+      "count": 2
+    },
+    {
       "candidate": "order-empty",
       "order": [],
       "count": 1
@@ -10331,6 +10391,7 @@
     "clear-right",
     "clear-start",
     "container",
+    "order-apply-custom-sort",
     "order-sort",
     "order-sort-important",
     "-m-0",
@@ -10379,11 +10440,19 @@
     "mr-0",
     "mr-auto",
     "mr-px",
+    "order-apply-sort-chain",
+    "order-apply-chain",
+    "order-apply-nested",
+    "order-apply",
+    "order-apply-important",
+    "order-apply-variant",
+    "order-apply-last",
     "-mb-0",
     "-mb-px",
     "mb-0",
     "mb-auto",
     "mb-px",
+    "order-apply-only",
     "-ml-0",
     "-ml-px",
     "ml-0",
@@ -10391,6 +10460,7 @@
     "ml-px",
     "box-border",
     "box-content",
+    "order-apply-sort",
     "line-clamp-1",
     "line-clamp-none",
     "order-nested",
@@ -10420,6 +10490,7 @@
     "aspect-auto",
     "aspect-square",
     "aspect-video",
+    "order-apply-sort-variant",
     "size-0",
     "size-auto",
     "size-dvh",
@@ -11109,6 +11180,7 @@
     "border-bs-0",
     "border-be",
     "border-be-0",
+    "order-apply-shadow",
     "border-t",
     "border-t-0",
     "border-r",
