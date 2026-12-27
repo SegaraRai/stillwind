@@ -23,6 +23,7 @@ mod style_input;
 mod variables;
 mod variants;
 
+pub use candidate::ConflictSide;
 pub use cause::LintDiagnostic;
 pub use marker::MarkerUseErrorKind;
 pub use rule_group::RuleGroupInputErrorKind;

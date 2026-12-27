@@ -218,12 +218,58 @@ fn candidates_of_one_application_are_compared() {
             .map(|(kind, covered, _)| (*kind, covered.as_str()))
             .collect::<Vec<_>>(),
         [
-            (LintKind::PreferCanonicalUtilities, "flex flex block"),
             (LintKind::DuplicateUtility, "flex"),
             (LintKind::ConflictingUtilities, "block"),
             (LintKind::ConflictingUtilities, "block"),
         ],
         "each earlier `flex` conflicts with `block`"
+    );
+}
+
+#[test]
+fn applied_utilities_compete_through_their_own_applications_and_nested_rules() {
+    let definitions = "@utility row { @apply mb-4; opacity: 0.9; }
+        @utility nested { &:hover { margin-bottom: 1rem; } }
+        @utility varied { @variant focus { margin-bottom: 1rem; } }";
+    for (application, conflicts) in [
+        ("row mb-2", true),
+        ("hover:row hover:mb-2", true),
+        ("varied focus:mb-2", true),
+        ("nested [&:hover]:mb-2", true),
+        ("row hover:mb-2", false),
+        ("row mb-4", false),
+    ] {
+        let found = default_findings(&format!("{definitions} .a {{ @apply {application}; }}"));
+        assert_eq!(
+            found
+                .iter()
+                .any(|(kind, _, _)| *kind == LintKind::ConflictingUtilities),
+            conflicts,
+            "{application}: {found:?}"
+        );
+    }
+}
+
+#[test]
+fn conflict_findings_of_an_application_name_the_utility_without_an_effect() {
+    let options = CompilerOptions::default();
+    let snapshot = snapshot(
+        "@utility row { @apply mb-4; opacity: 0.9; } .a { @apply row mb-2; }",
+        &options,
+    );
+    let lint = lint_stylesheets(&snapshot, &options);
+    let [finding] = lint.findings.as_slice() else {
+        panic!("{:?}", lint.findings);
+    };
+    assert_eq!(
+        finding.diagnostic.to_string(),
+        "`mb-2` has no effect, because `row` overrides it; they overlap `margin-bottom`"
+    );
+    assert_eq!(
+        finding.info.notes,
+        [
+            "remove `mb-2` if you do not need it; to override `row`, write the declarations of `mb-2` after the `@apply` statement"
+        ]
     );
 }
 

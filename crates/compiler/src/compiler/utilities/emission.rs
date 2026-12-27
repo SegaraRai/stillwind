@@ -16,13 +16,15 @@ use stillwind_css::{
     CssNode, CssNodeKind, declaration_ranges, important_declarations, parse_structure,
 };
 use stillwind_design_system::{
-    NestedUtilityAtRule, NestedUtilityRule, ThemeIndex, UtilityImportance, VariantSequenceOrder,
+    NestedUtilityAtRule, NestedUtilityRule, ThemeIndex, UtilityImportance,
 };
 use stillwind_diagnostics::CompileDiagnostic;
 
 use super::super::CssContribution;
 use super::super::stylesheet::{applied_banners, expand_authored_directives};
-use super::declaration_order::{combine_declarations, order_utilities};
+use super::declaration_order::{
+    UtilityPrecedence, combine_declarations, has_separate_blocks, order_utilities,
+};
 use super::render::render_utility_rule;
 use super::resolve::CompiledUtility;
 use crate::identifiers::IdentifierContext;
@@ -212,16 +214,10 @@ fn emit_utility_css<const FLAGS: u8>(
     identifiers: &IdentifierContext,
 ) -> Result<(), CompileDiagnostic> {
     let utilities = order_utilities(utilities.iter().collect());
-    let base = utilities
+    let (separate, base): (Vec<_>, Vec<_>) = utilities
         .iter()
         .copied()
-        .filter(|utility| {
-            utility.variants.is_empty()
-                && utility.variant_applications.is_empty()
-                && utility.selector.is_none()
-                && utility.container.is_none()
-        })
-        .collect::<Vec<_>>();
+        .partition(|utility| has_separate_blocks(utility));
     let mut plain = Vec::new();
     for utility in base {
         if utility.nested.iter().any(|nested| nested.inside) {
@@ -233,23 +229,11 @@ fn emit_utility_css<const FLAGS: u8>(
         }
     }
     emit_base_utility_group::<FLAGS>(output, class_selector, &plain);
-    let mut variant_utilities = utilities
-        .iter()
-        .copied()
-        .filter(|utility| {
-            !utility.variants.is_empty()
-                || !utility.variant_applications.is_empty()
-                || utility.selector.is_some()
-                || utility.container.is_some()
-        })
-        .map(|utility| (VariantSequenceOrder::new(&utility.variants, theme), utility))
+    let mut variant_utilities = separate
+        .into_iter()
+        .map(|utility| (UtilityPrecedence::in_class_unit(utility, theme), utility))
         .collect::<Vec<_>>();
-    variant_utilities.sort_by(|(left_variants, left), (right_variants, right)| {
-        left_variants.compare(right_variants).then_with(|| {
-            left.order
-                .compare(&left.candidate, &right.order, &right.candidate)
-        })
-    });
+    variant_utilities.sort_by(|(left, _), (right, _)| left.compare(right));
     for (_, utility) in variant_utilities {
         let declaration = assemble_nested_declarations::<FLAGS>(
             &combine_declarations(&[utility]),

@@ -28,7 +28,7 @@ pub use config::{
     RestrictedUtilityRule, VariantDirectiveConfig, VariantDirectiveOverride,
 };
 pub use diagnostic::{
-    LintDiagnostic, MarkerUseErrorKind, RuleGroupInputErrorKind, StyleInputErrorKind,
+    ConflictSide, LintDiagnostic, MarkerUseErrorKind, RuleGroupInputErrorKind, StyleInputErrorKind,
 };
 pub use finding::LintFinding;
 pub use suppression::{

@@ -9,7 +9,8 @@ use stillwind_source::ModuleId;
 
 use super::super::LintKind;
 use super::candidate::{
-    DidYouMean, DocumentScopedMessage, PropertyValueMessage, UtilityValueMessage,
+    ConflictMessage, ConflictSide, DidYouMean, DocumentScopedMessage, PropertyValueMessage,
+    UtilityValueMessage,
 };
 use super::style_input::StyleKeyMessage;
 use super::variables::VariableTypeMessage;
@@ -410,7 +411,7 @@ pub enum LintDiagnostic {
         utility: LeanStr,
     },
     /// Distinct utility candidates write competing declarations.
-    #[error("utilities `{previous}` and `{utility}` overlap `{properties}`")]
+    #[error("{}", ConflictMessage { previous, utility, properties, overridden: *overridden })]
     ConflictingUtilities {
         /// Candidate at the earlier source occurrence.
         previous: LeanStr,
@@ -418,6 +419,9 @@ pub enum LintDiagnostic {
         utility: LeanStr,
         /// Competing property names and shorthand relationships.
         properties: LeanStr,
+        /// The candidate whose declarations are all overridden by the other one, when
+        /// the output order proves it.
+        overridden: Option<ConflictSide>,
     },
     /// A utility overrides an earlier utility of the same family, but the earlier
     /// utility also sets properties that the later one does not set, so their values

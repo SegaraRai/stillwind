@@ -28,7 +28,7 @@ pub fn compare_variant_sequences(
 /// Prepared registry positions and theme values for a variant stack in one snapshot.
 /// Keys can be compared repeatedly without consulting the theme. Callers must prepare
 /// both keys from the same theme revision.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct VariantSequenceOrder {
     /// The distinct variants of the stack, last in variant order first.
     variants: Vec<VariantPosition>,
@@ -66,7 +66,7 @@ impl VariantSequenceOrder {
 }
 
 /// The place of one variant in the variant order.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 struct VariantPosition {
     /// [`variant_order`] of the variant.
     registry: usize,
@@ -95,7 +95,7 @@ impl VariantPosition {
 /// the exact members of the group, which keep the order of their definitions. Arbitrary
 /// values follow named values, as in Tailwind. The text decides last, which keeps the
 /// comparison deterministic.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 struct VariantGroupOrder {
     /// [`variant_tie_text`] for groups without comparable sort values.
     tie: LeanStr,

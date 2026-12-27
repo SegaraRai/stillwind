@@ -137,7 +137,8 @@ test("lint fixes report final findings and conflicting projects cannot write", a
     expect((await run(root, ["lint"])).code).toBe(1);
     const fixed = await run(root, ["lint", "--fix", "--format", "json"]);
     expect(fixed.code, fixed.stderr).toBe(0);
-    expect(await readFile(file, "utf8")).toContain('style("flex p-4")');
+    // The fix keeps both competing utilities, so the conflict is still reported.
+    expect(await readFile(file, "utf8")).toContain('style("block flex p-4")');
     expect(
       JSON.parse(fixed.stdout).diagnostics.map(
         ({
@@ -148,7 +149,7 @@ test("lint fixes report final findings and conflicting projects cannot write", a
           };
         }) => report.code,
       ),
-    ).toEqual([]);
+    ).toEqual(["conflicting-utilities"]);
     await writeFile(
       config,
       'export default {projects:[{css:"root.css",files:["*.tsx"],typeFacts:false},{css:"root.css",files:["*.tsx"],typeFacts:false,sort:{stringLiterals:false}}]}',

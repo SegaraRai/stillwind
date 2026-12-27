@@ -8,11 +8,12 @@
 
 use lean_string::LeanStr;
 
-use stillwind_design_system::UtilityOrder;
 use stillwind_diagnostics::LintSettings;
 use stillwind_ir::ConditionalBranches;
 use stillwind_semantic::IdentityId;
 use stillwind_source::{ModuleId, Span};
+
+use crate::compiler::UtilityPrecedence;
 
 /// The direct supplies and base references of one compiled style call.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -138,8 +139,9 @@ pub(crate) enum SupplyKind {
         /// [`utility_family`](stillwind_design_system::utility_family). `None` for an
         /// arbitrary property.
         family: Option<LeanStr>,
-        /// Precedence among the utilities of one call that share their conditions.
-        order: UtilityOrder,
+        /// Place of its CSS among the utilities of one call that share their JavaScript
+        /// conditions.
+        precedence: UtilityPrecedence,
     },
     /// A resolved CSS or inline declaration.
     Declaration {

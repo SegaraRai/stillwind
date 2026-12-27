@@ -5,10 +5,13 @@ use std::sync::PoisonError;
 
 use lean_string::{LeanStr, ToLeanStr};
 
-use stillwind_design_system::UtilityResolutionError;
+use stillwind_design_system::{UtilityResolutionError, VariantContext};
+use stillwind_diagnostics::ConflictingUtilitiesConfig;
 use stillwind_syntax::{CandidatePrefix, parse_candidate};
 
+use crate::compiler::resolve_utility_targets;
 use crate::query::DesignSystemQuery;
+use crate::utility_conflicts::{ComparedCandidate, conflict_policy};
 
 /// Candidates of one source container that have the same variants and the same `!`.
 pub(super) struct Group {
@@ -138,6 +141,57 @@ impl DesignSystemQuery {
             .unwrap_or_else(PoisonError::into_inner)
             .insert(candidates.to_vec(), output.clone());
         Ok(output)
+    }
+
+    /// Returns the result of [`Self::canonical_candidates`] when it has fewer utilities
+    /// than `candidates`, for a lint fix that replaces the whole container.
+    ///
+    /// Returns `None` otherwise, and also when the result drops a utility that competes
+    /// with another candidate and sets another value, such as `mb-2` in `mb-2 mb-4`. The
+    /// CSS stays the same without that utility, but the author may have written it to
+    /// override the other one. `conflicting-utilities` reports the pair, and a fix would
+    /// remove this finding without a decision.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as `canonical_candidates`.
+    pub(crate) fn collapsed_candidates(
+        &self,
+        candidates: &[LeanStr],
+    ) -> Result<Option<Vec<LeanStr>>, UtilityResolutionError> {
+        let output = self.canonical_candidates(candidates)?;
+        if output.len() >= candidates.len() {
+            return Ok(None);
+        }
+        let theme = self.context.design_system.theme();
+        let policy = ConflictingUtilitiesConfig {
+            allow_shorthand_overrides: false,
+            ..conflict_policy(&self.context.options.lint_settings())
+        };
+        let mut inputs: Vec<(ComparedCandidate, bool)> = Vec::new();
+        let mut unique = BTreeSet::new();
+        for raw in candidates {
+            if !unique.insert(raw) {
+                continue;
+            }
+            let Ok(utilities) = resolve_utility_targets(raw, theme, VariantContext::Element)?
+            else {
+                continue;
+            };
+            let canonical = self.canonical_candidate(raw)?;
+            let dropped = !output.contains(canonical.as_ref().unwrap_or(raw));
+            let current = ComparedCandidate::new(&utilities, theme);
+            if inputs.iter().any(|(previous, previous_dropped)| {
+                (dropped || *previous_dropped)
+                    && current
+                        .compare(previous, &policy)
+                        .is_some_and(|conflict| !conflict.same_values)
+            }) {
+                return Ok(None);
+            }
+            inputs.push((current, dropped));
+        }
+        Ok(Some(output))
     }
 
     /// Computes the result of `canonical_candidates` without reading or writing the

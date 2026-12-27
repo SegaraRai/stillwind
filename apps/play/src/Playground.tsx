@@ -20,6 +20,8 @@ import { encodeState } from "./workspace/permalink.ts";
 import { presets } from "./workspace/presets.ts";
 import { captureState, resolveStart, type Start } from "./workspace/start.ts";
 
+const workbenchTab = style("workbench-tab");
+
 const navLink = style(
   "inline-flex items-center text-muted whitespace-nowrap rounded-control hover:text-foreground",
 );
@@ -635,7 +637,7 @@ export default function Playground() {
                   <span aria-hidden="true" {...style("icon-control icon-lucide--folder-tree")} />
                 </button>
                 <div {...style("flex items-stretch select-none")}>
-                  <div data-active {...style("cursor-default workbench-tab")}>
+                  <div data-active {...style(workbenchTab, "cursor-default")}>
                     <span
                       aria-hidden="true"
                       data-type={getFileInfo(active).type}

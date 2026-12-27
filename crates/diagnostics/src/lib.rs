@@ -59,17 +59,17 @@ pub use compilation::{
 pub use label::{DiagnosticInfo, FixAction, Label, LabelScope, Labels, SourceEdit, SourceRange};
 pub use lint::{
     ArbitrarySpacingConfig, ArbitrarySpacingOverride, CanonicalUtilitiesConfig,
-    CanonicalUtilitiesOverride, ConflictingUtilitiesConfig, ConflictingUtilitiesOverride,
-    DefinitionScope, ImportantConfig, ImportantOverride, LintCategory, LintConfig, LintDiagnostic,
-    LintDirective, LintDirectiveKind, LintDirectiveRules, LintFinding, LintKind, LintOverrides,
-    LintPreset, LintSettings, LintSeverity, LintSurface, LogicalPropertiesConfig,
-    LogicalPropertiesOverride, MarkerUseConfig, MarkerUseErrorKind, MarkerUseOverride,
-    RestrictedDeclarationRule, RestrictedDeclarationsConfig, RestrictedDeclarationsOverride,
-    RestrictedLengthUnitRule, RestrictedLengthUnitsConfig, RestrictedLengthUnitsOverride,
-    RestrictedThemeTokensConfig, RestrictedThemeTokensOverride, RestrictedUtilitiesConfig,
-    RestrictedUtilitiesOverride, RestrictedUtilityRule, RuleGroupInputErrorKind,
-    StyleInputErrorKind, VariantDirectiveConfig, VariantDirectiveOverride, filter_lint_findings,
-    finish_lint_findings, lint_directives_in_comments,
+    CanonicalUtilitiesOverride, ConflictSide, ConflictingUtilitiesConfig,
+    ConflictingUtilitiesOverride, DefinitionScope, ImportantConfig, ImportantOverride,
+    LintCategory, LintConfig, LintDiagnostic, LintDirective, LintDirectiveKind, LintDirectiveRules,
+    LintFinding, LintKind, LintOverrides, LintPreset, LintSettings, LintSeverity, LintSurface,
+    LogicalPropertiesConfig, LogicalPropertiesOverride, MarkerUseConfig, MarkerUseErrorKind,
+    MarkerUseOverride, RestrictedDeclarationRule, RestrictedDeclarationsConfig,
+    RestrictedDeclarationsOverride, RestrictedLengthUnitRule, RestrictedLengthUnitsConfig,
+    RestrictedLengthUnitsOverride, RestrictedThemeTokensConfig, RestrictedThemeTokensOverride,
+    RestrictedUtilitiesConfig, RestrictedUtilitiesOverride, RestrictedUtilityRule,
+    RuleGroupInputErrorKind, StyleInputErrorKind, VariantDirectiveConfig, VariantDirectiveOverride,
+    filter_lint_findings, finish_lint_findings, lint_directives_in_comments,
 };
 pub use report::{
     AggregateError, DiagnosticBatch, DiagnosticCause, DiagnosticSeverity, LocatedDiagnostic,

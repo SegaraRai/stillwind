@@ -15,19 +15,21 @@ use stillwind_css::{
     arbitrary_value_flags, declaration_ranges, inspect_css_value, instantiate_selector,
     property_value_domains, selector_is_element_condition,
 };
-use stillwind_design_system::utility_family;
-use stillwind_diagnostics::{LintConfig, LintDiagnostic, LintFinding, LintKind};
+use stillwind_design_system::{ThemeIndex, UtilityImportance, utility_family};
+use stillwind_diagnostics::{CompileDiagnostic, LintConfig, LintDiagnostic, LintFinding, LintKind};
 use stillwind_ir::ConditionalBranches;
 use stillwind_semantic::IdentityId;
 use stillwind_source::Span;
 
 use super::super::literal::LiteralContribution;
 use super::super::props::GuardStep;
-use super::super::utilities::CompiledUtility;
-use super::super::utilities::render_utility_rule;
-use super::super::utilities::{check, spacing_property};
+use super::super::stylesheet::expand_authored_directives;
+use super::super::utilities::{
+    CompiledUtility, UtilityPrecedence, check, render_utility_rule, spacing_property,
+};
 use super::CallEmitter;
 use super::ref_projection::rule_contribution;
+use crate::identifiers::IdentifierContext;
 use crate::style_analysis::{
     DeclarationValue, RuleContext, RuleSubject, StyleEffect, StyleSupply, SupplyKind, UseId,
 };
@@ -61,39 +63,20 @@ impl CallEmitter<'_> {
             } else {
                 utility.diagnostic_data.span.unwrap_or(span)
             };
+            // Value policies check the declarations as the definition writes them, because
+            // stylesheet lint checks the utilities that the definition applies.
+            let mut written = Vec::new();
             let mut supplies = Vec::new();
-            let rendered = render_utility_rule(
-                "&",
+            if let Err(kind) = collect_utility_declarations(
                 utility,
                 self.theme,
-                &utility.declaration,
-                None,
                 self.identifiers,
-            );
-            match rendered {
-                Ok(css) => {
-                    collect_declarations(&css, "", &[], provider, gate, &mut supplies);
-                }
-                Err(kind) => {
-                    self.reject_name(kind, span);
-                }
-            }
-            for nested in &utility.nested {
-                match render_utility_rule(
-                    "&",
-                    utility,
-                    self.theme,
-                    &nested.declaration,
-                    Some(nested),
-                    self.identifiers,
-                ) {
-                    Ok(css) => {
-                        collect_declarations(&css, "", &[], provider, gate, &mut supplies);
-                    }
-                    Err(kind) => {
-                        self.reject_name(kind, span);
-                    }
-                }
+                provider,
+                gate,
+                &mut written,
+                &mut supplies,
+            ) {
+                self.reject_name(kind, span);
             }
             if !provider && utility.diagnostic_data.span.is_some() {
                 let contexts = supplies
@@ -107,9 +90,9 @@ impl CallEmitter<'_> {
                     candidate: utility.candidate.clone(),
                     contexts,
                     family: utility_family(&utility.candidate, self.theme),
-                    order: utility.order.clone(),
+                    precedence: UtilityPrecedence::in_class_unit(utility, self.theme),
                 });
-                for finding in check(utility, &supplies, self.theme, &self.lint_settings, span) {
+                for finding in check(utility, &written, self.theme, &self.lint_settings, span) {
                     if !policy_findings.contains(&finding) {
                         policy_findings.push(finding);
                     }
@@ -117,6 +100,14 @@ impl CallEmitter<'_> {
                 for finding in self.check_inline_values(utility) {
                     if !policy_findings.contains(&finding) {
                         policy_findings.push(finding);
+                    }
+                }
+            }
+            if self.theme.important() == Some(&UtilityImportance::Declarations) {
+                // Class emission adds the priority of the project configuration.
+                for supply in &mut supplies {
+                    if let SupplyKind::Declaration { important, .. } = supply {
+                        *important = true;
                     }
                 }
             }
@@ -384,6 +375,53 @@ impl CallEmitter<'_> {
         }
         self.record_supplies(span, guard, supplies, choice);
     }
+}
+
+/// Appends the declarations of `utility`, including its nested rules, with `&` as the
+/// generated class.
+///
+/// `written` receives the declarations of the definition. `emitted` receives the
+/// declarations of the generated CSS, in which the utilities that the definition applies
+/// with `@apply` and the `@variant` blocks are expanded. `theme` must be the design
+/// system that resolved `utility`. `provider` and `gate` have the meaning of the fields
+/// of [`SupplyKind::Declaration`].
+///
+/// Directives that fail to expand add nothing to `emitted`. Compilation expands the same
+/// directives and reports the failure.
+///
+/// # Errors
+///
+/// Returns the failure of the host generator for a name in a rendered rule. Earlier
+/// declarations stay in both lists.
+pub(crate) fn collect_utility_declarations(
+    utility: &CompiledUtility,
+    theme: &ThemeIndex,
+    identifiers: &IdentifierContext,
+    provider: bool,
+    gate: Option<&IdentityId>,
+    written: &mut Vec<SupplyKind>,
+    emitted: &mut Vec<SupplyKind>,
+) -> Result<(), CompileDiagnostic> {
+    let rules = std::iter::once((&utility.declaration, None)).chain(
+        utility
+            .nested
+            .iter()
+            .map(|nested| (&nested.declaration, Some(nested))),
+    );
+    for (declaration, nested) in rules {
+        let css = render_utility_rule("&", utility, theme, declaration, nested, identifiers)?;
+        let mut supplies = Vec::new();
+        collect_declarations(&css, "", &[], provider, gate, &mut supplies);
+        let expanded = (css.contains("@apply") || css.contains("@variant"))
+            .then(|| expand_authored_directives(&css, theme, &mut Vec::new(), identifiers).ok())
+            .flatten();
+        match expanded {
+            Some(css) => collect_declarations(&css, "", &[], provider, gate, emitted),
+            None => emitted.extend(supplies.iter().cloned()),
+        }
+        written.append(&mut supplies);
+    }
+    Ok(())
 }
 
 /// Appends declaration supplies from a rendered utility fragment in `css`.

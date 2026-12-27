@@ -312,3 +312,33 @@ fn canonical_filter_keeps_arbitrary_utilities_and_variants() {
         assert!(query.canonical_candidate(raw).unwrap().is_none(), "{raw}");
     }
 }
+
+#[test]
+fn a_collapsed_container_keeps_utilities_that_set_competing_values() {
+    let query = make_query(
+        &stillwind_test_support::with_defaults(
+            "@utility row { margin-bottom: 1rem; display: flex; } @utility only { @apply mb-4; }",
+        ),
+        CompilerOptions::default(),
+    );
+    for (input, expected) in [
+        ("mb-4 mb-2", None),
+        ("mb-2 row", None),
+        ("only mb-2", None),
+        ("md:mb-2 md:mb-4", None),
+        ("w-4 h-4 mb-4 mb-2", None),
+        ("w-4 h-4", Some("size-4")),
+        ("mb-4 mb-4", Some("mb-4")),
+        ("p-4 pt-4", Some("p-4")),
+        ("only mb-4", Some("mb-4")),
+        // Both competing utilities stay in the result.
+        ("p-4 px-2 w-4 h-4", Some("p-4 px-2 size-4")),
+    ] {
+        let candidates: Vec<_> = input.split(' ').map(ToLeanStr::to_lean_str).collect();
+        let actual = query
+            .collapsed_candidates(&candidates)
+            .unwrap()
+            .map(|output| output.join(" "));
+        assert_eq!(actual.as_deref(), expected, "{input}");
+    }
+}

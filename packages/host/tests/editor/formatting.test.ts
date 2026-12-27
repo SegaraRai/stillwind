@@ -57,7 +57,7 @@ test("sort false disables explicit and lint sorting while preserving other lint 
         kind: "fixes",
       }))!.edits!,
     );
-    expect(fixed).toContain('style([base,ref,"p-4 flex",{"--z":value}])');
+    expect(fixed).toContain('style([base,ref,"p-4 flex block",{"--z":value}])');
   } finally {
     await current.close();
   }
@@ -75,14 +75,14 @@ const escaped = style("p-\u005b16px\u005d");`;
     const graph = await current.analyze("/workspace/entry.tsx");
     const reports = graph.batches.flatMap((batch) => batch.reports);
     expect(reports.filter((report) => report.code === "prefer-canonical-utilities")).toHaveLength(
-      2,
+      3,
     );
     expect(reports.some((report) => report.code === "prefer-sorted-utilities")).toBe(false);
     const fixes = (await current.query("/workspace/entry.tsx", {
       kind: "fixes",
     }))!.edits!;
     const fixed = applyEdits(source, fixes);
-    expect(fixed).toContain('style("p-4 flex border-2")');
+    expect(fixed).toContain('style("p-4 flex block border-2")');
     expect(fixed).toContain('const ignored = style("p-[16px]")');
     expect(fixed).toContain('const escaped = style("p-4")');
     const sorted = applyEdits(
@@ -110,7 +110,7 @@ const escaped = style("p-\u005b16px\u005d");`;
 
 test("project severity supports explicit conversion options and explicit sorting ignores disabled lint", async () => {
   const source =
-    'import {style} from "stillwind/react"; const card = style("p-[16px] flex block");';
+    'import {style} from "stillwind/react"; const card = style("[display:flex] p-[16px]");';
   const current = project(
     source,
     {
@@ -131,7 +131,6 @@ test("project severity supports explicit conversion options and explicit sorting
     const graph = await current.analyze("/workspace/entry.tsx");
     expect(graph.batches.flatMap((batch) => batch.reports).map((report) => report.code)).toEqual([
       "prefer-canonical-utilities",
-      "conflicting-utilities",
     ]);
     expect(
       (await current.query("/workspace/entry.tsx", {
@@ -142,7 +141,7 @@ test("project severity supports explicit conversion options and explicit sorting
       source,
       (await current.query("/workspace/entry.tsx", { kind: "fixes" }))!.edits!,
     );
-    expect(fixed).toContain('style("p-[16px] flex")');
+    expect(fixed).toContain('style("flex p-[16px]")');
   } finally {
     await current.close();
   }

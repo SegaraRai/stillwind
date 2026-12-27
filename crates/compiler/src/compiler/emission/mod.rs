@@ -34,6 +34,8 @@ mod static_properties;
 mod style_analysis;
 mod view_transition;
 
+pub(crate) use style_analysis::collect_utility_declarations;
+
 pub(super) use asset_record::{CLASS_KEY, KEYFRAMES_KEY, VIEW_TRANSITION_CLASS_KEY};
 pub(super) use call::{CallEmitter, CallEmitterInputs};
 pub(super) use style_analysis::collect_declarations;

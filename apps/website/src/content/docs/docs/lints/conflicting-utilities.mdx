@@ -17,6 +17,15 @@ overrides. When the utility under more conditions is written first, as in
 `style(wide && "p-4", "p-2")`, the rule still reports the pair, because that
 utility wins although `p-2` is written last.
 
+The rule also compares the declarations that a [`@utility`](/docs/at-rules/utility)
+adds through [`@apply`](/docs/at-rules/apply) and
+[`@variant`](/docs/at-rules/variant). In stylesheets, it compares the utilities of
+each `@apply` statement.
+
+When one utility overrides everything that the other one sets, the message names the
+utility that has no effect. Otherwise, for example in `p-4 px-2`, both utilities have
+an effect, and the message names only the properties that overlap.
+
 ## Reported
 
 <DiagnosticExample code="conflicting-utilities">
@@ -38,8 +47,8 @@ style("p-4");
 - Keep the utility that you want, and remove the other.
 - If the values belong to different states or widths, add a variant to one of
   them, such as `p-2 md:p-4`.
-- If one utility overrides a shared style, pass the shared style as a base. See
-  [Override a style](/docs/guides/style#override-a-style).
+- If one utility must override a shared `@utility`, build a new style on it. See
+  [Override a shared utility](#override-a-shared-utility).
 - If a physical utility such as `ml-4` meets a logical utility such as `mx-auto`,
   use logical utilities for both or physical utilities for both. The writing mode
   decides how physical and logical properties overlap.
@@ -68,6 +77,48 @@ system that writes the same value, such as `pbs-2` for `pt-2`, with the sides of
 horizontal left-to-right writing modes. The finding does not prefer logical
 properties; you can also replace the logical utility with physical utilities. It
 names no utility when `writingModes` does not include `horizontal-tb`.
+
+The rule has no automatic fix, because the code does not tell whether you wrote the
+utility without an effect as an override or left it by mistake.
+[prefer-canonical-utilities](/docs/lints/prefer-canonical-utilities) does not remove
+such a utility either.
+
+### Override a shared utility
+
+In this example, `mb-2` has no effect, because the CSS of `heading-row` comes later:
+
+```css
+@utility heading-row {
+  @apply mb-4 flex items-center;
+}
+```
+
+```tsx
+style("heading-row mb-2");
+```
+
+Store the shared utility in a style, and pass that style as a base. The utilities of
+the new call then win:
+
+```tsx
+const headingRow = style("heading-row");
+
+style(headingRow, "mb-2");
+```
+
+If many callers change the same property, let the utility read a custom property
+instead, and set that property in each caller. Do not use `mb-2!` for this purpose. It
+also overrides utilities with variants, such as `hover:mb-6`.
+
+An `@apply` statement has no base. Write the overriding declaration after the
+statement:
+
+```css
+.compact-heading {
+  @apply heading-row;
+  margin-bottom: --spacing(2);
+}
+```
 
 ## Options
 

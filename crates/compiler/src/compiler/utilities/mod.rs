@@ -21,6 +21,7 @@ mod policy;
 mod render;
 mod resolve;
 
+pub(crate) use declaration_order::UtilityPrecedence;
 pub(crate) use emission::{FLATTEN_COLOR_COMPATIBILITY, emit_utility_rules};
 pub(crate) use policy::{candidate_allowed, check_candidate_name, utility_name};
 pub(crate) use resolve::{
@@ -29,9 +30,7 @@ pub(crate) use resolve::{
 };
 
 pub(super) use clamping::clamped_value;
-pub(super) use declaration_order::{
-    combine_declarations, order_utilities, prepend_missing_declarations,
-};
+pub(super) use declaration_order::{combine_declarations, prepend_missing_declarations};
 pub(super) use emission::assemble_nested_declarations;
 pub(super) use policy::{check, check_variant, spacing_property};
 pub(super) use render::render_utility_rule;

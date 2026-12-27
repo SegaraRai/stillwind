@@ -82,6 +82,7 @@ pub(crate) use definitions::{emit_view_transition_utilities, resolve_frame};
 pub(crate) use document::emit_document_style;
 pub(crate) use dynamic::{dynamic_candidates, stylesheet_dynamic_candidates};
 pub(crate) use editor::{preview_resource_urls, reserve_preview_names};
+pub(crate) use emission::collect_utility_declarations;
 pub(crate) use media::media_argument_query;
 pub(crate) use rule_boundaries::RuleBoundaries;
 pub(crate) use style_variants::expand_prefix;
@@ -91,8 +92,9 @@ pub(crate) use stylesheet::{
 };
 pub(crate) use symbols::detached_symbol;
 pub(crate) use utilities::{
-    FLATTEN_COLOR_COMPATIBILITY, candidate_allowed, check_candidate_name, emit_utility_rules,
-    resolve_utility_targets, utility_name, with_type_hint,
+    CompiledUtility, FLATTEN_COLOR_COMPATIBILITY, UtilityPrecedence, candidate_allowed,
+    check_candidate_name, emit_utility_rules, resolve_utility_targets, utility_name,
+    with_type_hint,
 };
 pub(crate) use variants::{condition_paths, utility_class_test, wrap_conditions};
 

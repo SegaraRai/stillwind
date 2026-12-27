@@ -205,6 +205,117 @@ fn a_later_utility_that_only_adjusts_a_variable_does_not_compete() {
     }
 }
 
+/// `row` sets its margin through `@apply`, and `hovered` and `nested` set it on hover.
+const APPLIED_CSS: &str = "@utility mb2 {margin-bottom:0.5rem} \
+    @utility m1 {margin:0.25rem} \
+    @utility mb4 {margin-bottom:1rem} \
+    @utility vtn {view-transition-name:card} \
+    @utility row {@apply mb4; display:flex} \
+    @utility outer {@apply row} \
+    @utility hovered {@variant hover {margin-bottom:1rem}} \
+    @utility nested {@apply hover:mb4} \
+    @utility reset {@apply mb4; margin-bottom:0.5rem} \
+    @utility named {@apply vtn} \
+    @custom-variant hover (&:hover);";
+
+#[test]
+fn utilities_compete_through_the_utilities_and_variants_that_they_apply() {
+    for (code, conflicts) in [
+        ("const x=style('row mb2');", true),
+        ("const x=style('mb2', 'outer');", true),
+        ("const x=style('hover:row hover:mb2');", true),
+        ("const x=style('hovered hover:mb2');", true),
+        ("const x=style('nested hover:mb2');", true),
+        ("const x=style('row hover:mb2');", false),
+        ("const x=style('row mb4');", false),
+        // The last declaration of `reset` has the value of `mb2`.
+        ("const x=style('reset mb2');", false),
+        (
+            "const base=style('row'); const x=style(base, 'mb2');",
+            false,
+        ),
+    ] {
+        assert_eq!(
+            kinds(code, APPLIED_CSS, &CompilerOptions::default())
+                .contains(&LintKind::ConflictingUtilities),
+            conflicts,
+            "{code}"
+        );
+    }
+}
+
+#[test]
+fn a_view_transition_uses_a_name_that_a_utility_applies() {
+    let code = "const t=style.viewTransition({old:'mb2'}); const x=style(t, 'named');";
+    assert_eq!(
+        kinds(code, APPLIED_CSS, &CompilerOptions::default()),
+        [] as [LintKind; 0]
+    );
+}
+
+#[test]
+fn conflict_messages_name_the_utility_without_an_effect_only_when_it_is_certain() {
+    for (code, expected) in [
+        ("const x=style('row mb2');", Some("mb2")),
+        ("const x=style('mb2 row');", Some("mb2")),
+        ("const x=style('row mb2!');", None),
+        ("const x=style('mb4 mb2!');", Some("mb4")),
+        // Variant blocks come after the block of the utilities without variants.
+        ("const x=style('nested hover:mb2');", Some("nested")),
+        ("const x=style('m1 mb2');", Some("mb2")),
+        // `m1` comes first with `!`, and it covers the bottom margin.
+        ("const x=style('m1! mb4');", Some("mb4")),
+        ("const x=style(flag&&'row','mb2');", None),
+        ("const x=style(flag&&'mb4','mb2!');", Some("mb4")),
+        ("const x=style(flag&&'mb4',other&&'mb2');", None),
+    ] {
+        let (_, result) = compile(code, APPLIED_CSS);
+        let messages: Vec<_> = result
+            .lint_findings
+            .iter()
+            .filter(|finding| finding.kind() == LintKind::ConflictingUtilities)
+            .map(|finding| finding.diagnostic.to_string())
+            .collect();
+        let [message] = messages.as_slice() else {
+            panic!("{code}: {messages:?}");
+        };
+        let loser = message
+            .split_once(" has no effect")
+            .map(|(loser, _)| loser.trim_matches('`'));
+        assert_eq!(loser, expected, "{code}: {message}");
+    }
+}
+
+#[test]
+fn conflict_findings_explain_how_to_override_a_utility_that_sets_more_properties() {
+    for (code, message, note) in [
+        (
+            "const x=style('row mb2');",
+            "`mb2` has no effect, because `row` overrides it; they overlap `margin-bottom`",
+            "remove `mb2` if you do not need it; to override `row`, store `style(\"row\")` in a variable, and pass the variable and `mb2` to another `style()` call",
+        ),
+        (
+            "const x=style('mb2 mb4');",
+            "`mb2` has no effect, because `mb4` overrides it; they overlap `margin-bottom`",
+            "remove `mb2`, or remove `mb4` to apply `mb2`",
+        ),
+        (
+            "const x=style('row! mb2');",
+            "`mb2` has no effect, because `row!` overrides it; they overlap `margin-bottom`",
+            "remove `mb2`, or remove `row!` to apply `mb2`",
+        ),
+    ] {
+        let (_, result) = compile(code, APPLIED_CSS);
+        let finding = result
+            .lint_findings
+            .iter()
+            .find(|finding| finding.kind() == LintKind::ConflictingUtilities)
+            .unwrap();
+        assert_eq!(finding.diagnostic.to_string(), message, "{code}");
+        assert_eq!(finding.info.notes, [note], "{code}");
+    }
+}
+
 #[test]
 fn logical_and_physical_utilities_compete_in_the_configured_writing_modes() {
     let theme = concat!(

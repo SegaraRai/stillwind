@@ -1,10 +1,12 @@
 //! Optional parts of messages about utility candidates: a spelling suggestion, the
-//! branch of a selector list that keeps it document-wide, and the type hints for a
-//! value whose property was chosen as a fallback or that no value type accepts.
+//! utility of a conflict that has no effect, the branch of a selector list that keeps it
+//! document-wide, and the type hints for a value whose property was chosen as a fallback
+//! or that no value type accepts.
 
 use std::fmt;
 
 use lean_string::LeanStr;
+use serde::{Deserialize, Serialize};
 
 /// Formats ``; did you mean `x`?`` after an unknown name, or nothing without a
 /// suggestion.
@@ -16,6 +18,51 @@ impl fmt::Display for DidYouMean<'_> {
             Some(suggestion) => write!(formatter, "; did you mean `{suggestion}`?"),
             None => Ok(()),
         }
+    }
+}
+
+/// One of the two candidates of a [`super::LintDiagnostic::ConflictingUtilities`]
+/// finding.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ConflictSide {
+    /// The candidate at the earlier source occurrence.
+    Previous,
+    /// The candidate at the current source occurrence.
+    Current,
+}
+
+/// Message of [`super::LintDiagnostic::ConflictingUtilities`], which names the candidate
+/// that has no effect when one is known.
+pub(super) struct ConflictMessage<'a> {
+    pub(super) previous: &'a str,
+    pub(super) utility: &'a str,
+    pub(super) properties: &'a str,
+    pub(super) overridden: Option<ConflictSide>,
+}
+
+impl fmt::Display for ConflictMessage<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self {
+            previous,
+            utility,
+            properties,
+            overridden,
+        } = self;
+        let (loser, winner) = match overridden {
+            Some(ConflictSide::Previous) => (previous, utility),
+            Some(ConflictSide::Current) => (utility, previous),
+            None => {
+                return write!(
+                    formatter,
+                    "utilities `{previous}` and `{utility}` overlap `{properties}`"
+                );
+            }
+        };
+        write!(
+            formatter,
+            "`{loser}` has no effect, because `{winner}` overrides it; they overlap `{properties}`"
+        )
     }
 }
 

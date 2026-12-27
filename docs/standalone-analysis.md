@@ -685,7 +685,10 @@ when `prefer-sorted-utilities` is off.
 `duplicate-utility` and `conflicting-utilities` default to `warn`. They compare
 utilities supplied directly to one `style()` call, including its arrays and
 variant wrappers. Comparisons require compatible source conditions and identical
-expanded CSS selector and at-rule contexts. Composed bases and ref providers use
+expanded CSS selector and at-rule contexts. The declarations of a utility are those of
+the generated CSS, so they include the utilities and variant blocks that a `@utility`
+body adds with `@apply` and `@variant`. When a utility sets a property several times in
+one context, only the last declaration counts. Composed bases and ref providers use
 the existing composition rules. Identical declarations shared by separate utilities
 do not conflict. A declaration whose value is one `var(--x)` reference, with or
 without a fallback, does not conflict with a utility that sets `--x` and the same or a
@@ -696,11 +699,21 @@ For example, `border-t` writes `border-top-style: var(--tw-border-style)`, and
 `--tw-leading` and `line-height` with the same value. Duplicate findings compare
 candidate spellings.
 
-A conflict finding has notes that explain the overlap from Webref property data.
-When every overlap is a shorthand and a property that it covers, and
-`allowShorthandOverrides` is `false`, a note names that option. A note names the
-Webref logical group of a physical and a logical property that overlap only in some
-writing modes, such as `padding-inline` and `padding-top`.
+When one utility overrides every declaration of the other one, the message names the
+utility without an effect. This needs a proven order: both utilities have the same source
+conditions, or the overriding one applies whenever the other one does. `!important`
+decides before the order. A note then says how to remove the utility, and, when the
+overriding utility also sets other properties, how to override it: with a base in a
+`style()` call, or with a declaration after an `@apply` statement. The rule has no fix.
+`DesignSystemQuery::collapsed_candidates` gives `prefer-canonical-utilities` no
+replacement for a container when the result drops a utility that competes with another
+one and sets a different value.
+
+A conflict finding also has notes that explain the overlap from Webref property data.
+When no utility is named as having no effect, every overlap is a shorthand and a
+property that it covers, and `allowShorthandOverrides` is `false`, a note names that
+option. A note names the Webref logical group of a physical and a logical property that
+overlap only in some writing modes, such as `padding-inline` and `padding-top`.
 
 `conflicting-utilities.writingModes` lists the CSS `writing-mode` values in which such a
 pair is checked: `horizontal-tb`, `vertical-rl`, and `vertical-lr`. It defaults to

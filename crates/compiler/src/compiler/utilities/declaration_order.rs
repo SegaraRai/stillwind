@@ -5,13 +5,15 @@
 //! a candidate-name comparison and branches of one candidate keep their resolved order,
 //! so output is stable for a given input. A caller joins the declarations of several
 //! utilities with [`combine_declarations`], which applies this order and separates them.
+//! [`UtilityPrecedence`] also covers utilities that emission writes to separate blocks.
 
+use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
-use lean_string::LeanString;
+use lean_string::{LeanStr, LeanString};
 
 use stillwind_css::{CssNodeKind, declaration_ranges, parse_structure};
-use stillwind_design_system::VariantDeclaration;
+use stillwind_design_system::{ThemeIndex, UtilityOrder, VariantDeclaration, VariantSequenceOrder};
 
 use super::resolve::CompiledUtility;
 
@@ -85,11 +87,72 @@ pub(in crate::compiler) fn order_utilities(
     utilities
 }
 
+/// The place of the CSS of one utility among the utilities that share a class unit or an
+/// `@apply` statement.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct UtilityPrecedence {
+    /// Whether the utility has its own blocks after the block of the utilities without
+    /// variants. Always false in an `@apply` statement.
+    separate: bool,
+    /// Place of the variants of the utility.
+    variants: VariantSequenceOrder,
+    /// Place among the utilities with the same variants.
+    order: UtilityOrder,
+    /// Candidate spelling, which decides between equal places.
+    candidate: LeanStr,
+}
+
+impl UtilityPrecedence {
+    /// Returns the place of `utility` in a class unit. `theme` must be the design system
+    /// that resolved `utility`.
+    pub(in crate::compiler) fn in_class_unit(
+        utility: &CompiledUtility,
+        theme: &ThemeIndex,
+    ) -> Self {
+        Self {
+            separate: has_separate_blocks(utility),
+            ..Self::in_application(utility, theme)
+        }
+    }
+
+    /// Returns the place of `utility` in the expansion of an `@apply` statement. `theme`
+    /// must be the design system that resolved `utility`.
+    pub(crate) fn in_application(utility: &CompiledUtility, theme: &ThemeIndex) -> Self {
+        Self {
+            separate: false,
+            variants: VariantSequenceOrder::new(&utility.variants, theme),
+            order: utility.order.clone(),
+            candidate: utility.candidate.clone(),
+        }
+    }
+
+    /// Returns `Greater` when the CSS of this utility comes later than the CSS of
+    /// `other`. Both keys must come from the same constructor and design system.
+    pub(crate) fn compare(&self, other: &Self) -> Ordering {
+        self.separate
+            .cmp(&other.separate)
+            .then_with(|| self.variants.compare(&other.variants))
+            .then_with(|| {
+                self.order
+                    .compare(&self.candidate, &other.order, &other.candidate)
+            })
+    }
+}
+
+/// Returns whether emission writes `utility` to its own blocks, because it has a
+/// condition or a selector.
+pub(in crate::compiler) fn has_separate_blocks(utility: &CompiledUtility) -> bool {
+    !utility.variants.is_empty()
+        || !utility.variant_applications.is_empty()
+        || utility.selector.is_some()
+        || utility.container.is_some()
+}
+
 #[cfg(test)]
 mod tests {
     use lean_string::ToLeanStr;
 
-    use stillwind_design_system::{UtilityOrder, VariantContext};
+    use stillwind_design_system::VariantContext;
 
     use super::super::resolve::CompiledUtilityDiagnosticData;
     use super::*;

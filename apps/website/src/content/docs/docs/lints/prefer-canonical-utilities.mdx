@@ -16,6 +16,11 @@ Within one string or one CSS [`@apply`](/docs/at-rules/apply) statement, it can
 combine utilities such as `w-4 h-4` into `size-4`. Utilities must have the same
 variants and importance.
 
+The rule does not combine utilities when the result would drop a utility that sets a
+different value, such as `mb-2` in `mb-2 mb-4`.
+[conflicting-utilities](/docs/lints/conflicting-utilities) reports such a pair, so that
+you can decide which utility to keep.
+
 ## Theme tokens
 
 A replacement keeps every theme token that the original utility references. For

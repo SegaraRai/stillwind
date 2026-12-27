@@ -22,8 +22,7 @@ use stillwind_css::{
     selector_selects_host, split_top_level, whitespace_separated_ranges,
 };
 use stillwind_design_system::{
-    RuntimeCondition, ThemeIndex, VariantApplication, VariantContext, VariantSequenceOrder,
-    resolve_variant,
+    RuntimeCondition, ThemeIndex, VariantApplication, VariantContext, resolve_variant,
 };
 use stillwind_diagnostics::CompileDiagnostic;
 use stillwind_syntax::{Variant, parse_candidate};
@@ -32,7 +31,7 @@ use super::super::conditionals::guard;
 use super::super::rule_boundaries::protect;
 use super::super::style_variants::expand_prefix;
 use super::super::utilities::{
-    assemble_nested_declarations, order_utilities, prepend_missing_declarations,
+    UtilityPrecedence, assemble_nested_declarations, prepend_missing_declarations,
     resolve_utility_targets,
 };
 use super::super::variants::{VariantStep, variant_paths};
@@ -317,9 +316,9 @@ fn expand_application<'a>(
     }
     // Tailwind orders applied candidates by their variant stacks before their
     // properties, so candidates without variants come first.
-    let mut ordered = order_utilities(utilities.iter().collect())
-        .into_iter()
-        .map(|utility| (VariantSequenceOrder::new(&utility.variants, theme), utility))
+    let mut ordered = utilities
+        .iter()
+        .map(|utility| (UtilityPrecedence::in_application(utility, theme), utility))
         .collect::<Vec<_>>();
     ordered.sort_by(|(left, _), (right, _)| left.compare(right));
     let mut declarations = LeanString::new();

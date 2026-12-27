@@ -7,16 +7,14 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use stillwind_css::{properties_interfere_in, property_covers, reads_written_value};
-use stillwind_diagnostics::{
-    ConflictingUtilitiesConfig, Label, LabelScope, LintDiagnostic, LintFinding, LintKind,
-};
+use stillwind_diagnostics::{LintFinding, LintKind};
 
 use super::composition::ResolvedSupply;
-use super::{DeclarationValue, ResolvedStyle, RuleContext, SupplyKind, UseId};
+use super::{ResolvedStyle, SupplyKind, UseId};
 use crate::compiler::utility_name;
 use crate::utility_conflicts::{
-    PropertyPairs, adjusts_variable, conflict_notes, conflict_policy, describe_overlaps,
+    ConflictSite, UtilityDeclarations, UtilityRelation, compare_utilities, conflict_finding,
+    conflict_policy, duplicate_finding,
 };
 
 pub(super) fn check(style: &ResolvedStyle<'_>) -> Vec<LintFinding> {
@@ -36,6 +34,15 @@ pub(super) fn check(style: &ResolvedStyle<'_>) -> Vec<LintFinding> {
         })
         .collect();
     let declarations = declarations_by_site(style);
+    let compared: Vec<_> = if conflict {
+        utilities
+            .iter()
+            .map(|utility| UtilityDeclarations::new(site_declarations(utility, &declarations)))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let targets = targets_by_site(&utilities);
     let mut findings = Vec::new();
     let mut reported = BTreeSet::new();
     for (index, current) in utilities.iter().enumerate() {
@@ -47,7 +54,7 @@ pub(super) fn check(style: &ResolvedStyle<'_>) -> Vec<LintFinding> {
         else {
             continue;
         };
-        for previous in &utilities[..index] {
+        for (previous_index, previous) in utilities[..index].iter().enumerate() {
             let SupplyKind::Utility {
                 candidate: previous_candidate,
                 contexts: previous_contexts,
@@ -64,14 +71,15 @@ pub(super) fn check(style: &ResolvedStyle<'_>) -> Vec<LintFinding> {
             {
                 continue;
             }
-            let mut notes = Vec::new();
-            let diagnostic = if candidate == previous_candidate {
+            let finding = if candidate == previous_candidate {
                 if !duplicate {
                     continue;
                 }
-                LintDiagnostic::DuplicateUtility {
-                    utility: candidate.clone(),
-                }
+                duplicate_finding(
+                    candidate,
+                    current.supply.site.span,
+                    previous.supply.site.span,
+                )
             } else {
                 // A utility under more conditions than the previous one overrides it
                 // when they apply, as in `style("p-2", wide && "p-4")`.
@@ -83,38 +91,27 @@ pub(super) fn check(style: &ResolvedStyle<'_>) -> Vec<LintFinding> {
                 {
                     continue;
                 }
-                let overlaps = overlapping_properties(
-                    declarations
-                        .get(&current.supply.site)
-                        .map_or(&[][..], Vec::as_slice),
-                    declarations
-                        .get(&previous.supply.site)
-                        .map_or(&[][..], Vec::as_slice),
-                    output_precedence(current, previous),
+                let Some(conflict) = compare_utilities(
+                    &compared[previous_index],
+                    &compared[index],
+                    relation(current, previous, &targets),
                     &policy,
-                );
-                if overlaps.is_empty() {
+                ) else {
                     continue;
-                }
-                notes = conflict_notes(&overlaps, policy.allow_shorthand_overrides);
-                LintDiagnostic::ConflictingUtilities {
-                    previous: previous_candidate.clone(),
-                    utility: candidate.clone(),
-                    properties: describe_overlaps(&overlaps),
-                }
+                };
+                conflict_finding(
+                    &conflict,
+                    (previous_candidate, previous.supply.site.span),
+                    (candidate, current.supply.site.span),
+                    ConflictSite::Style,
+                    &policy,
+                )
             };
             if reported.insert((
                 previous.supply.site.clone(),
                 current.supply.site.clone(),
-                diagnostic.kind(),
+                finding.kind(),
             )) {
-                let mut finding = LintFinding::new(diagnostic, current.supply.site.span);
-                finding.info.labels.push(Label {
-                    scope: LabelScope::Range,
-                    span: previous.supply.site.span,
-                    message: Some("previous utility".into()),
-                });
-                finding.info.notes = notes;
                 findings.push(finding);
             }
         }
@@ -145,17 +142,79 @@ fn declarations_by_site<'s, 'a>(
     declarations
 }
 
+/// Returns the declarations of the direct utility `utility` in output order.
+/// `declarations` holds the direct declarations of the call by their source occurrence.
+fn site_declarations<'s>(
+    utility: &'s ResolvedSupply<'_>,
+    declarations: &BTreeMap<&UseId, Vec<&'s ResolvedSupply<'_>>>,
+) -> impl Iterator<Item = &'s SupplyKind> {
+    declarations
+        .get(&utility.supply.site)
+        .into_iter()
+        .flatten()
+        .copied()
+        .filter(|supply| supply.shares_decisions(utility))
+        .map(|supply| &supply.supply.kind)
+}
+
+/// Groups the direct utilities of a call by their source occurrence. A candidate with
+/// several targets has one utility for each target.
+fn targets_by_site<'s, 'a>(
+    utilities: &[&'s ResolvedSupply<'a>],
+) -> BTreeMap<&'s UseId, Vec<&'s ResolvedSupply<'a>>> {
+    let mut targets = BTreeMap::new();
+    for utility in utilities {
+        targets
+            .entry(&utility.supply.site)
+            .or_insert_with(Vec::new)
+            .push(*utility);
+    }
+    targets
+}
+
+/// Returns how the CSS of the direct utilities `current` and `previous` relates.
+/// `targets` holds the result of [`targets_by_site`] for the call.
+///
+/// Several definitions of one candidate can have different places in the CSS, as
+/// `@utility p-4` and the `p-4` of the package do. When they disagree about the order of
+/// the two candidates, the relation does not claim that one candidate always applies.
+fn relation(
+    current: &ResolvedSupply<'_>,
+    previous: &ResolvedSupply<'_>,
+    targets: &BTreeMap<&UseId, Vec<&ResolvedSupply<'_>>>,
+) -> UtilityRelation {
+    let precedence = output_precedence(current, previous);
+    let targets = |utility: &ResolvedSupply<'_>| {
+        targets
+            .get(&utility.supply.site)
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|target| target.shares_decisions(utility))
+            .collect::<Vec<_>>()
+    };
+    let previous_targets = targets(previous);
+    let settled = targets(current).iter().all(|current| {
+        previous_targets
+            .iter()
+            .all(|previous| output_precedence(current, previous) == precedence)
+    });
+    let same = current.shares_decisions(previous);
+    UtilityRelation {
+        precedence,
+        current_applies: settled && (same || previous.extends(current)),
+        previous_applies: settled && (same || current.extends(previous)),
+    }
+}
+
 /// Returns `Greater` when the CSS of the utility `current` comes later than the CSS of
 /// the utility `previous`, `Less` when it comes earlier, and `Equal` when the order is
 /// unknown, as for utilities under independent conditions.
 fn output_precedence(current: &ResolvedSupply<'_>, previous: &ResolvedSupply<'_>) -> Ordering {
     let (
+        SupplyKind::Utility { precedence, .. },
         SupplyKind::Utility {
-            candidate, order, ..
-        },
-        SupplyKind::Utility {
-            candidate: previous_candidate,
-            order: previous_order,
+            precedence: previous_precedence,
             ..
         },
     ) = (&current.supply.kind, &previous.supply.kind)
@@ -163,7 +222,7 @@ fn output_precedence(current: &ResolvedSupply<'_>, previous: &ResolvedSupply<'_>
         return Ordering::Equal;
     };
     if current.shares_decisions(previous) {
-        order.compare(candidate, previous_order, previous_candidate)
+        precedence.compare(previous_precedence)
     } else if current.extends(previous) {
         Ordering::Greater
     } else if previous.extends(current) {
@@ -171,132 +230,4 @@ fn output_precedence(current: &ResolvedSupply<'_>, previous: &ResolvedSupply<'_>
     } else {
         Ordering::Equal
     }
-}
-
-/// Returns the competing properties of two utilities, as pairs of the `previous`
-/// property and the `current` property. `precedence` is the [`output_precedence`] of
-/// the two utilities.
-fn overlapping_properties(
-    current: &[&ResolvedSupply<'_>],
-    previous: &[&ResolvedSupply<'_>],
-    precedence: Ordering,
-    policy: &ConflictingUtilitiesConfig,
-) -> PropertyPairs {
-    let mut overlaps = BTreeSet::new();
-    for a in current {
-        let SupplyKind::Declaration {
-            property: ap,
-            value: av,
-            important: ai,
-            context: ac,
-            provider: false,
-            ..
-        } = &a.supply.kind
-        else {
-            continue;
-        };
-        for b in previous {
-            let SupplyKind::Declaration {
-                property: bp,
-                value: bv,
-                important: bi,
-                context: bc,
-                provider: false,
-                ..
-            } = &b.supply.kind
-            else {
-                continue;
-            };
-            if ac != bc
-                || !a.coexists(b)
-                || !properties_interfere_in(ap, bp, &policy.writing_modes)
-                || ap == bp && av == bv && ai == bi
-                || policy.allow_shorthand_overrides
-                    && (property_covers(ap, bp) || property_covers(bp, ap))
-                || reads_site_value(ap, av, bp, bv, bc, previous)
-                || reads_site_value(bp, bv, ap, av, ac, current)
-                || ap == bp
-                    && ai == bi
-                    && match precedence {
-                        Ordering::Greater => adjusts_site(ap, current, previous, ac),
-                        Ordering::Less => adjusts_site(ap, previous, current, ac),
-                        Ordering::Equal => false,
-                    }
-            {
-                continue;
-            }
-            overlaps.insert((bp.clone(), ap.clone()));
-        }
-    }
-    overlaps
-}
-
-/// Returns whether the utility of `adjuster` only adjusts the custom property `name`
-/// that the utility of `target` reads under `context`. The slices hold every declaration
-/// of their utility.
-fn adjusts_site(
-    name: &str,
-    adjuster: &[&ResolvedSupply<'_>],
-    target: &[&ResolvedSupply<'_>],
-    context: &RuleContext,
-) -> bool {
-    adjusts_variable(
-        name,
-        adjuster
-            .iter()
-            .filter_map(|supply| match &supply.supply.kind {
-                SupplyKind::Declaration { property, .. } => Some(property.as_str()),
-                _ => None,
-            }),
-        target
-            .iter()
-            .filter_map(|supply| match &supply.supply.kind {
-                SupplyKind::Declaration {
-                    property,
-                    value: DeclarationValue::Css(value),
-                    context: target_context,
-                    ..
-                } if target_context == context => Some((property.as_str(), value.as_str())),
-                _ => None,
-            }),
-    )
-}
-
-/// Returns whether the reader declaration computes the value of the writer declaration
-/// in either order, because the writer's utility also sets the custom property that the
-/// reader copies. `writer_site` holds every declaration of the writer's utility.
-fn reads_site_value(
-    reader_property: &str,
-    reader_value: &DeclarationValue,
-    writer_property: &str,
-    writer_value: &DeclarationValue,
-    writer_context: &RuleContext,
-    writer_site: &[&ResolvedSupply<'_>],
-) -> bool {
-    let (DeclarationValue::Css(reader_value), DeclarationValue::Css(writer_value)) =
-        (reader_value, writer_value)
-    else {
-        return false;
-    };
-    reads_written_value(
-        reader_property,
-        reader_value,
-        writer_property,
-        writer_value,
-        |name| {
-            writer_site
-                .iter()
-                .find_map(|supply| match &supply.supply.kind {
-                    SupplyKind::Declaration {
-                        property,
-                        value: DeclarationValue::Css(value),
-                        context,
-                        ..
-                    } if property.as_str() == name && context == writer_context => {
-                        Some(value.as_str())
-                    }
-                    _ => None,
-                })
-        },
-    )
 }

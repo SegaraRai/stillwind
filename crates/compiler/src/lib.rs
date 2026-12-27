@@ -37,7 +37,7 @@
 //!   markers.
 //! - [`stylesheet_map`] retains the origins of CSS ranges.
 //! - [`transforms`] converts source edits to UTF-16 mappings for host source maps.
-//! - [`utility_conflicts`] describes and explains competing utilities.
+//! - [`utility_conflicts`] compares utilities and explains their conflicts.
 
 #![cfg_attr(
     not(test),

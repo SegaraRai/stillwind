@@ -170,9 +170,9 @@ pub(crate) fn detect(
 /// Reports one finding that replaces all utilities of `literal` with fewer utilities
 /// that produce the same CSS, such as `size-4` for `w-4 h-4`, and appends it to
 /// `findings`. `prefix` is the variants of the surrounding style input. Returns false,
-/// and reports nothing, when the literal has fewer than two utilities, when the result
-/// has as many utilities as the input, when a result does not start with `prefix`, or
-/// when the literal cannot be mapped to the source.
+/// and reports nothing, when the literal has fewer than two utilities, when
+/// [`DesignSystemQuery::collapsed_candidates`] finds no result, when a result does not
+/// start with `prefix`, or when the literal cannot be mapped to the source.
 fn collapse_literal(
     source: &SourceFile,
     module: &ModuleAnalysis,
@@ -193,12 +193,9 @@ fn collapse_literal(
         .iter()
         .map(|token| format!("{prefix}{token}").into())
         .collect();
-    let Ok(canonical) = query.canonical_candidates(&inputs) else {
+    let Ok(Some(canonical)) = query.collapsed_candidates(&inputs) else {
         return false;
     };
-    if canonical.len() >= tokens.len() {
-        return false;
-    }
     let Some(canonical) = canonical
         .iter()
         .map(|value| value.strip_prefix(prefix))
