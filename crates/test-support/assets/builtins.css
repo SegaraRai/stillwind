@@ -1178,14 +1178,6 @@ is itself the sort key.
 @stillwind-utility space-x-* (tw-sort: row-gap) {
   :where(& > :not(:last-child)) {
     --tw-space-x-reverse: 0;
-    margin-inline-start: --value([zero]);
-    margin-inline-end: --value([zero]);
-  }
-}
-
-@stillwind-utility space-x-* (tw-sort: row-gap) {
-  :where(& > :not(:last-child)) {
-    --tw-space-x-reverse: 0;
     margin-inline-start: calc(
       --value(--space-*, --spacing-*, --spacing(), [length-percentage]) * var(--tw-space-x-reverse)
     );
@@ -1193,6 +1185,19 @@ is itself the sort key.
       --value(--space-*, --spacing-*, --spacing(), [length-percentage]) *
         calc(1 - var(--tw-space-x-reverse))
     );
+  }
+}
+
+/*
+An untyped variable selects the earliest registered branch that accepts it. Keep the zero
+branch after the branch with `calc()` so `space-x-(--x)` follows `space-x-reverse`, as in
+Tailwind. The same applies to `space-y-*`.
+*/
+@stillwind-utility space-x-* (tw-sort: row-gap) {
+  :where(& > :not(:last-child)) {
+    --tw-space-x-reverse: 0;
+    margin-inline-start: --value([zero]);
+    margin-inline-end: --value([zero]);
   }
 }
 
@@ -1252,14 +1257,6 @@ is itself the sort key.
 @stillwind-utility space-y-* (tw-sort: column-gap) {
   :where(& > :not(:last-child)) {
     --tw-space-y-reverse: 0;
-    margin-block-start: --value([zero]);
-    margin-block-end: --value([zero]);
-  }
-}
-
-@stillwind-utility space-y-* (tw-sort: column-gap) {
-  :where(& > :not(:last-child)) {
-    --tw-space-y-reverse: 0;
     margin-block-start: calc(
       --value(--space-*, --spacing-*, --spacing(), [length-percentage]) * var(--tw-space-y-reverse)
     );
@@ -1267,6 +1264,14 @@ is itself the sort key.
       --value(--space-*, --spacing-*, --spacing(), [length-percentage]) *
         calc(1 - var(--tw-space-y-reverse))
     );
+  }
+}
+
+@stillwind-utility space-y-* (tw-sort: column-gap) {
+  :where(& > :not(:last-child)) {
+    --tw-space-y-reverse: 0;
+    margin-block-start: --value([zero]);
+    margin-block-end: --value([zero]);
   }
 }
 

@@ -157,6 +157,7 @@ fn untyped_variables_receive_the_hint_of_the_selected_definition() {
         "bg-size-[var(--x)]",
         "mask-radial-(--x)",
         "-translate-z-(--x)",
+        "space-x-(--x)",
     ] {
         assert_eq!(
             findings(utilities, &options, LintKind::PreferTypedVariables),

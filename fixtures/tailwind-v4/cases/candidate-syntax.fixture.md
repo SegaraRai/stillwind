@@ -1409,3 +1409,77 @@ space-x-[0px] space-x-[-0px] space-y-[0px]
   }
 }
 ```
+
+## `candidate.variable-spacing`
+
+### Input CSS
+
+```css
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+```
+
+### Candidates
+
+```text
+space-x-(--x) space-x-[var(--x)] space-x-(length:--x) -space-x-(--x) space-x-reverse space-y-(--y)
+space-y-reverse
+```
+
+### Expected CSS
+
+```css
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer properties;
+@layer utilities {
+  :where(.space-y-\(--y\) > :not(:last-child)) {
+    --tw-space-y-reverse: 0;
+    margin-block-start: calc(var(--y) * var(--tw-space-y-reverse));
+    margin-block-end: calc(var(--y) * calc(1 - var(--tw-space-y-reverse)));
+  }
+  :where(.space-y-reverse > :not(:last-child)) {
+    --tw-space-y-reverse: 1;
+  }
+  :where(.-space-x-\(--x\) > :not(:last-child)) {
+    --tw-space-x-reverse: 0;
+    margin-inline-start: calc(calc(var(--x) * -1) * var(--tw-space-x-reverse));
+    margin-inline-end: calc(calc(var(--x) * -1) * calc(1 - var(--tw-space-x-reverse)));
+  }
+  :where(.space-x-\(--x\) > :not(:last-child)) {
+    --tw-space-x-reverse: 0;
+    margin-inline-start: calc(var(--x) * var(--tw-space-x-reverse));
+    margin-inline-end: calc(var(--x) * calc(1 - var(--tw-space-x-reverse)));
+  }
+  :where(.space-x-\(length\:--x\) > :not(:last-child)) {
+    --tw-space-x-reverse: 0;
+    margin-inline-start: calc(var(--x) * var(--tw-space-x-reverse));
+    margin-inline-end: calc(var(--x) * calc(1 - var(--tw-space-x-reverse)));
+  }
+  :where(.space-x-\[var\(--x\)\] > :not(:last-child)) {
+    --tw-space-x-reverse: 0;
+    margin-inline-start: calc(var(--x) * var(--tw-space-x-reverse));
+    margin-inline-end: calc(var(--x) * calc(1 - var(--tw-space-x-reverse)));
+  }
+  :where(.space-x-reverse > :not(:last-child)) {
+    --tw-space-x-reverse: 1;
+  }
+}
+@property --tw-space-y-reverse {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-space-x-reverse {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@layer properties {
+  @supports ((-webkit-hyphens: none) and (not (margin-trim: block))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))) {
+    *, ::before, ::after, ::backdrop {
+      --tw-space-y-reverse: 0;
+      --tw-space-x-reverse: 0;
+    }
+  }
+}
+```

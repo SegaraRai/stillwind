@@ -1131,12 +1131,13 @@ fn declared_value_types(utility: &CustomUtility, theme: &ThemeIndex) -> Vec<Valu
 /// name before the brackets or parentheses, so `bg-size-(--x)` reads the `bg-size-*`
 /// definitions and not the `bg-*` definitions. Project definitions come first in
 /// authored order, followed by `@stillwind-utility` definitions in registry order. The
-/// `[type]` hints anywhere in the definitions come first. A type declared for the theme
-/// namespace of a `--value(--namespace-*)` domain follows when no hinted definition sets
-/// any property of its definition: the color namespace of `shadow-*` adds `color`, but
-/// the font-size namespace of `text-*` adds nothing beside `[length]`. An empty list
-/// means the utility accepts values of one type, so the property that receives an
-/// untyped value is not a fallback between types.
+/// `[type]` hints anywhere in the definitions come first. `[*]` is left out because it
+/// accepts every type, and `[zero]` because it accepts only one value of the length
+/// types. A type declared for the theme namespace of a `--value(--namespace-*)` domain
+/// follows when no hinted definition sets any property of its definition: the color
+/// namespace of `shadow-*` adds `color`, but the font-size namespace of `text-*` adds
+/// nothing beside `[length]`. An empty list means the utility accepts values of one
+/// type, so the property that receives an untyped value is not a fallback between types.
 fn fallback_type_hints(lookup: &str, theme: &ThemeIndex) -> Vec<LeanStr> {
     // Registries list matching definitions newest first.
     let mut definitions = theme.matching_utilities(lookup);
@@ -1172,7 +1173,7 @@ fn fallback_type_hints(lookup: &str, theme: &ThemeIndex) -> Vec<LeanStr> {
     }
     let mut types = Vec::new();
     for value_type in hinted {
-        if value_type != ValueType::Any && !types.contains(&value_type) {
+        if !matches!(value_type, ValueType::Any | ValueType::Zero) && !types.contains(&value_type) {
             types.push(value_type);
         }
     }
