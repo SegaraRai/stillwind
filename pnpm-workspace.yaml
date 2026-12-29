@@ -48,8 +48,8 @@ catalogs:
     rolldown: ^1.5.1
     tailwindcss: 4.3.5
     typescript: ^7.1.2
-    vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
-    vite-plus: 1.11.1
+    vite: npm:@voidzero-dev/vite-plus-core@8.4.5000
+    vite-plus: 1.12.0
     vitest: 5.1.2
   # Framework fixtures whose framework packages require the TypeScript 6 API.
   typescript6:
