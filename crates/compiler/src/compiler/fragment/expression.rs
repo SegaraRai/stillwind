@@ -53,7 +53,7 @@ pub(crate) enum ValueExpr {
         key: LeanStr,
         /// Table literal mapping candidate identities to generated classes.
         table: Code,
-        /// Source span selecting the helper import realm for checked ref reads.
+        /// Source span selecting the import realm of the development helper.
         span: Span,
     },
     /// A one-entry style payload whose value a deferred expression produces.
@@ -99,16 +99,18 @@ impl ValueExpr {
                 table,
                 span,
             } => {
-                if key == CLASS_KEY && runtime.is_development() {
-                    let helper = runtime.require(RuntimeHelper::RefClassChecked, *span);
+                if runtime.is_development() {
+                    let helper = runtime.require(RuntimeHelper::SelectChecked, *span);
+                    // The parenthesis keeps a comma expression in one argument.
                     return code![
-                        "(",
-                        table.clone(),
-                        ")[",
                         helper,
-                        "(",
+                        "((",
                         value.render(runtime),
-                        ")]"
+                        "),",
+                        js_string(key),
+                        ",",
+                        table.clone(),
+                        ")"
                     ];
                 }
                 // The parenthesis keeps the object literal out of statement position and

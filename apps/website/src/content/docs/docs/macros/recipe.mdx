@@ -107,11 +107,12 @@ later option can replace them.
 
 ## Calling the factory
 
-| Option value | Result                                |
-| ------------ | ------------------------------------- |
-| `undefined`  | Uses the value from `defaultVariants` |
-| `null`       | Adds nothing for that option          |
-| A value      | Adds the style of that value          |
+| Option value     | Result                                                       |
+| ---------------- | ------------------------------------------------------------ |
+| `undefined`      | Uses the value from `defaultVariants`                        |
+| `null`           | Adds nothing for that option                                 |
+| A value          | Adds the style of that value                                 |
+| An unknown value | Adds nothing for that option, and is an error in development |
 
 The result combines, in order: the base, the selected values in the order of
 the keys of `variants`, every matching compound variant in array order, and the

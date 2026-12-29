@@ -308,6 +308,64 @@ test("checked recipe factories share production channels and validate selected i
   }
 });
 
+test("checked recipe selectors reject selections that name no option", () => {
+  const variants = {
+    size: {
+      sm: "small",
+      0: "none",
+    },
+    disabled: {
+      true: "disabled",
+    },
+  };
+  const defaultVariants = { size: "sm" };
+  for (const { recipe, recipeChecked } of outputs) {
+    for (const [base, config] of [
+      [
+        "base",
+        {
+          variants,
+          defaultVariants,
+        },
+      ],
+      [
+        {
+          base: "base",
+          variants,
+          defaultVariants,
+        },
+        undefined,
+      ],
+    ] as const) {
+      const choose = recipeChecked(base, config);
+      for (const props of [
+        undefined,
+        {},
+        { size: 0, disabled: true, unrelated: "value" },
+        { size: null, disabled: false },
+        { size: "", disabled: undefined },
+      ]) {
+        expect(choose(props)).toEqual(recipe(base, config)(props));
+      }
+      expect(() => choose({ size: "xl" })).toThrow(
+        'received "xl" for the recipe option "size", which accepts "0", "sm"',
+      );
+      expect(() => choose({ size: "toString" })).toThrow(/recipe option "size"/);
+      expect(() => choose({ size: {} })).toThrow(/a value of type object/);
+      expect(() => choose(null as never)).toThrow(/options of a recipe as an object/);
+    }
+    const slots = recipeChecked("base", {
+      slots: {
+        icon: "icon",
+      },
+      variants,
+    })() as unknown as Record<string, (props?: unknown) => unknown>;
+    expect(slots.icon({ size: "sm" })).toBeTruthy();
+    expect(() => slots.icon({ size: "xl" })).toThrow(/recipe option "size"/);
+    expect(() => slots.icon(null)).toThrow(/options of a recipe as an object/);
+  }
+});
+
 test("Recipe merges custom properties without mutating saved fragments or leaking channels", () => {
   for (const { recipe, classKey, customPropertiesKey, classProperty, stringStyle } of outputs) {
     const baseStyle = { "--tone": "blue", "--size": "4" };

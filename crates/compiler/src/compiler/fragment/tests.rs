@@ -676,7 +676,7 @@ fn ref_reads_select_validation_by_compiler_mode_and_keep_source_evaluation_once(
         (IdentifierMode::Release, "({marker:'class'})[(load()).c]"),
         (
             IdentifierMode::Development,
-            "({marker:'class'})[stillwindRefClassChecked(load())]",
+            "stillwindSelectChecked((load()),\"c\",{marker:'class'})",
         ),
     ] {
         let mut runtime = RuntimeBindings::new(&analysis).in_mode(mode);

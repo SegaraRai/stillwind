@@ -34,7 +34,13 @@ export type RecipeSelector = (
   forwarded?: unknown,
 ) => Record<string, unknown>;
 
-function optionKey(value: unknown): unknown {
+/**
+ * Converts a selected option value to the key of its option map.
+ *
+ * @param value - Variant choice or default.
+ * @returns The name of a boolean or zero, or the value unchanged.
+ */
+export function optionKey(value: unknown): unknown {
   return typeof value === "boolean" ? String(value) : value === 0 ? "0" : value;
 }
 
@@ -52,7 +58,7 @@ function isSlotMap(value: unknown): value is Readonly<Record<string, RecipeValue
  * nullish values, arrays, or fragments without string keys, and a configuration always has a
  * string key.
  */
-function isDefinition(value: RecipeValue): value is CompiledRecipeConfig {
+export function isDefinition(value: RecipeValue): value is CompiledRecipeConfig {
   return isSlotMap(value);
 }
 

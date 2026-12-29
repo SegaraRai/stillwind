@@ -51,6 +51,9 @@ pub(crate) enum RuntimeHelper {
     /// The `stillwindRefClassChecked` export, which only the development runtime
     /// provides.
     RefClassChecked,
+    /// The `stillwindSelectChecked` export, which only the development runtime provides.
+    /// Selects the class of a runtime asset value from a table of candidates.
+    SelectChecked,
     /// The fragment key for authored style payloads of one output format.
     StyleKey,
     /// Converts a style payload for one output format.
@@ -70,6 +73,7 @@ impl RuntimeHelper {
             | Self::CssValue
             | Self::CustomProperties
             | Self::RefClassChecked
+            | Self::SelectChecked
             | Self::ViewTransitionName => None,
             Self::ClassKey
             | Self::CustomPropertiesKey
@@ -99,6 +103,7 @@ impl RuntimeHelper {
             Self::ForwardArrays => "ForwardArrays",
             Self::Merge => "Merge",
             Self::RefClassChecked => "stillwindRefClassChecked",
+            Self::SelectChecked => "stillwindSelectChecked",
             Self::StyleKey => "StyleKey",
             Self::StyleValue => "StyleValue",
             Self::ToFragment => "ToFragment",

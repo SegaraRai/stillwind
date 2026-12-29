@@ -9,6 +9,7 @@ import {
   stillwindClsxChecked,
   stillwindCssValueChecked,
   stillwindRefClassChecked,
+  stillwindSelectChecked,
 } from "./checked.ts";
 import {
   stillwindClassNameObjectClassKey,
@@ -29,6 +30,46 @@ test("checked ref reads evaluate .c once and reject malformed ref records", () =
   expect(read).toHaveBeenCalledTimes(1);
   for (const value of [null, undefined, "marker", {}, { c: 7 }, { c: "" }]) {
     expect(() => stillwindRefClassChecked(value)).toThrow(/class token in .c/);
+  }
+});
+
+test("checked selection reads the token once and rejects values outside the candidates", () => {
+  const read = vi.fn(() => "enter");
+  const animation = {
+    get k() {
+      return read();
+    },
+  };
+  expect(
+    stillwindSelectChecked(animation, "k", {
+      enter: "a",
+      exit: "b",
+    }),
+  ).toBe("a");
+  expect(read).toHaveBeenCalledTimes(1);
+  for (const [key, asset] of [
+    ["c", "ref"],
+    ["k", "keyframes"],
+    ["v", "view transition"],
+  ] as const) {
+    for (const value of [null, undefined, "enter", {}, { [key]: "" }, { [key]: 7 }]) {
+      expect(() => stillwindSelectChecked(value, key, { enter: "a" })).toThrow(
+        new RegExp(`${asset} value without its .* in \\.${key}`),
+      );
+    }
+    for (const token of ["other", "toString"]) {
+      expect(() =>
+        stillwindSelectChecked(
+          {
+            [key]: token,
+          },
+          key,
+          {
+            enter: "a",
+          },
+        ),
+      ).toThrow(`${asset} value "${token}"`);
+    }
   }
 });
 
@@ -91,7 +132,14 @@ test("checked forwarding rejects values that the framework cannot apply", () => 
   ).toStrictEqual({ style: ["margin:0"] });
 });
 
-test("checked CSS values reject NaN and keep infinite numbers", () => {
+test("checked CSS values reject values without CSS text and keep infinite numbers", () => {
+  for (const value of [{}, () => "red", Symbol("red")]) {
+    expect(() => stillwindCssValueChecked(value as never)).toThrow(/custom property value/);
+  }
+  expect(stillwindCssValueChecked(new URL("https://example.com/a"))).toBe(
+    'url("https://example.com/a")',
+  );
+  expect(stillwindCssValueChecked({ toString: () => "4px" } as never)).toBe("4px");
   expect(() => stillwindCssValueChecked(Number.NaN)).toThrow(/NaN/);
   expect(stillwindCssValueChecked(Infinity)).toBe("Infinity");
   expect(stillwindCssValueChecked(undefined)).toBeUndefined();

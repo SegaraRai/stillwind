@@ -31,19 +31,28 @@ JavaScript modules have no required import side effects; CSS files retain their 
 
 `stillwind/runtime/development` exports every name of `stillwind/runtime` with the same
 symbol keys, so generated calls are the same in both modes. Its `Merge`, `ToFragment`,
-`Recipe`, `stillwindClsx`, and `stillwindViewTransitionName` exports validate their inputs.
+`Recipe`, `stillwindClsx`, `stillwindCssValue`, and `stillwindViewTransitionName` exports validate
+their inputs.
 They check fragment ownership, class contributions, and materialized props before merging
-or converting them. Dynamic ref attachments and projections that read `.c` call
+or converting them. Dynamic ref attachments that read `.c` call
 `stillwindRefClassChecked(ref)` to validate `.c`; release compilations read `ref.c` directly.
-Only the development module exports `stillwindRefClassChecked`. The generated code evaluates
-the ref expression once in either mode.
+When a ref projection, a keyframes use, or a view transition has several candidate
+declarations, development compilations select its class with
+`stillwindSelectChecked(value, key, classes)`. It rejects a value without a token and a token
+that `classes` does not contain, because the value then contradicts its type. Release
+compilations read the table directly and add no class for an unknown token. Only the
+development module exports these two functions. The generated code evaluates the asset
+expression once in either mode.
 
-A development `Recipe` factory checks external class inputs and selected fragments each time
-the factory is called.
+A development `Recipe` factory checks option values, external class inputs, and selected
+fragments each time the factory is called. It rejects a selection that is not an object, and an
+option value that the configuration does not name. Undefined, null, false, and the empty
+string need no option of that name. Release factories add nothing for an unknown value.
+Checked CSS values reject NaN, functions, symbols, and objects without their own text.
 Checked class concatenation accepts strings, numbers, bigints, nested arrays, and objects
 whose truthy values enable their keys. Booleans, null, and undefined add no class text.
-Functions and symbols are rejected. A checked ref must supply a nonempty string in `.c`. Checked view transitions require a nonempty
-string token or a record whose `.v` contains that token.
+Functions and symbols are rejected. A checked ref must supply a nonempty string in `.c`.
+Checked view transitions require a nonempty string token or a record whose `.v` contains that token.
 
 The compiler mode selects these imports. Export conditions and `NODE_ENV` do not select runtime
 validation. Production fragment operations assume the compiler's contracts and omit development
@@ -54,9 +63,10 @@ fragments must be materialized by the runtime that created them.
 ## Recipe factories
 
 `style.recipe(base?, config?)` compiles utility values and creates a selector using
-the `Recipe` export of the output representation, such as `stillwindClassNameObjectRecipe`. The configuration keeps its JavaScript
-structure. Each base, option, and compound style value becomes compiled class text
-or private fragments. Calls to the returned factory remain ordinary JavaScript.
+the `Recipe` export of the output representation, such as `stillwindClassNameObjectRecipe`.
+The configuration keeps its JavaScript structure. Each base, option, and compound style
+value becomes compiled class text or private fragments. Calls to the returned factory
+remain ordinary JavaScript.
 
 With `slots`, the factory returns an object with one selector for each slot and
 for `base`. Option values and compound `class` and `className` values may be

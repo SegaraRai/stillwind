@@ -9,7 +9,14 @@ import {
   toFragment,
   type FragmentRuntimeOptions,
 } from "./fragment.ts";
-import { createRecipe, type CompiledRecipeConfig, type RecipeValue } from "./recipe.ts";
+import {
+  createRecipe,
+  isDefinition,
+  optionKey,
+  type CompiledRecipeConfig,
+  type RecipeSelector,
+  type RecipeValue,
+} from "./recipe.ts";
 import { stillwindClsx, stillwindCssValue, stillwindViewTransitionName } from "./shared.ts";
 
 /**
@@ -25,6 +32,41 @@ export function stillwindRefClassChecked(value: unknown): string {
     throw new TypeError("Stillwind received a ref without a class token in .c.");
   }
   return token;
+}
+
+/** Names of the asset values whose token each key holds, and of the token itself. */
+const assetTokens = {
+  c: ["ref", "class token"],
+  k: ["keyframes", "animation name"],
+  v: ["view transition", "class token"],
+} as const;
+
+/**
+ * Selects the generated class of a runtime asset value after reading its token once.
+ *
+ * @param value - A ref, keyframes, or view-transition record.
+ * @param key - Property of the record that contains its token.
+ * @param classes - Generated class of each declaration that the type of `value` names, by token.
+ * @returns The class of the declaration.
+ * @throws TypeError if the token is missing, empty, or not a string, or if `classes` has no entry
+ * for it. Production code adds no class in the last case.
+ */
+export function stillwindSelectChecked(
+  value: unknown,
+  key: keyof typeof assetTokens,
+  classes: Readonly<Record<string, string>>,
+): string {
+  const [asset, name] = assetTokens[key];
+  const token = isObject(value) ? value[key] : undefined;
+  if (typeof token !== "string" || !token) {
+    throw new TypeError(`Stillwind received a ${asset} value without its ${name} in .${key}.`);
+  }
+  if (!Object.hasOwn(classes, token)) {
+    throw new TypeError(
+      `Stillwind received the ${asset} value "${token}", which the type of the expression does not include. Check the type assertions and annotations of the value.`,
+    );
+  }
+  return classes[token]!;
 }
 
 /**
@@ -54,8 +96,46 @@ export function stillwindClsxChecked(...values: readonly unknown[]): string {
 }
 
 /**
- * Creates a recipe selector that validates external classes and selected fragment channels.
- * The selector throws TypeError for inputs rejected by `stillwindClsxChecked` or `mergeFragmentsChecked`.
+ * Rejects a selection that production code ignores or cannot read.
+ *
+ * @param props - First argument of a recipe selector. Undefined selects the defaults.
+ * @param variants - Compiled option maps of the recipe.
+ * @throws TypeError when `props` is not an object, or when a choice names no option. Undefined,
+ * null, false, and the empty string are valid without an option of that name.
+ */
+function checkSelection(
+  props: unknown,
+  variants: NonNullable<CompiledRecipeConfig["variants"]>,
+): void {
+  if (props === undefined) {
+    return;
+  }
+  if (!isObject(props)) {
+    throw new TypeError("Stillwind expected the options of a recipe as an object.");
+  }
+  for (const [axis, choices] of Object.entries(variants)) {
+    const supplied = props[axis];
+    if (supplied == null || supplied === false || supplied === "") {
+      continue;
+    }
+    const key = optionKey(supplied);
+    const named = typeof key === "string" || typeof key === "number";
+    if (!named || !Object.hasOwn(choices, key)) {
+      throw new TypeError(
+        `Stillwind received ${named ? `"${key}"` : `a value of type ${typeof key}`} for the recipe option "${axis}", which accepts ${Object.keys(
+          choices,
+        )
+          .map((name) => `"${name}"`)
+          .join(", ")}.`,
+      );
+    }
+  }
+}
+
+/**
+ * Creates a recipe selector that validates option values, external classes, and selected fragment
+ * channels. The selector throws TypeError for inputs rejected by `checkSelection`,
+ * `stillwindClsxChecked`, or `mergeFragmentsChecked`.
  *
  * @param options - Framework conventions and the keys of the runtime that created the fragments.
  * @param base - Compiled styles included in every selection.
@@ -67,7 +147,27 @@ export function createRecipeChecked(
   base?: RecipeValue,
   config?: CompiledRecipeConfig,
 ) {
-  return createRecipe(options, base, config, stillwindClsxChecked, mergeFragmentsChecked);
+  const definition = config ?? (isDefinition(base) ? base : undefined);
+  const variants = definition?.variants ?? {};
+  const checked =
+    (select: RecipeSelector): RecipeSelector =>
+    (props, forwarded) => {
+      checkSelection(props, variants);
+      return select(props, forwarded);
+    };
+  const select = checked(
+    createRecipe(options, base, config, stillwindClsxChecked, mergeFragmentsChecked),
+  );
+  if (!definition?.slots) {
+    return select;
+  }
+  return (props?: Readonly<Record<string, unknown>>, forwarded?: unknown) =>
+    Object.fromEntries(
+      Object.entries(select(props, forwarded)).map(([slot, selector]) => [
+        slot,
+        checked(selector as RecipeSelector),
+      ]),
+    );
 }
 
 /**
@@ -186,18 +286,27 @@ export function forwardFragmentChecked(
 }
 
 /**
- * Converts a dynamic value as `stillwindCssValue` does, but rejects NaN, which usually comes from a
- * failed calculation. Infinity stays valid, because CSS math functions accept it as a keyword.
+ * Converts a dynamic value as `stillwindCssValue` does, but rejects values whose text cannot be CSS.
+ * NaN usually comes from a failed calculation. Infinity stays valid, because CSS math functions
+ * accept it as a keyword. An object stays valid when it defines its own text, such as a
+ * `CSSUnitValue`.
  *
  * @param value - A value accepted by `stillwindCssValue`.
  * @returns The result of `stillwindCssValue` for the value.
- * @throws TypeError when the value is NaN.
+ * @throws TypeError when the value is NaN, a function, a symbol, or an object without its own text.
  */
 export function stillwindCssValueChecked(value: StyleCustomPropertyValue): string | undefined {
   if (Number.isNaN(value)) {
     throw new TypeError("Stillwind received NaN as a custom property value.");
   }
-  return stillwindCssValue(value);
+  const text =
+    typeof value === "function" || typeof value === "symbol" ? undefined : stillwindCssValue(value);
+  if (value != null && (text === undefined || (isObject(value) && text.startsWith("[object ")))) {
+    throw new TypeError(
+      `Stillwind received a value of type ${typeof value} as a custom property value.`,
+    );
+  }
+  return text;
 }
 
 /**

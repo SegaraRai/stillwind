@@ -5,12 +5,17 @@ import { runInNewContext } from "node:vm";
 import { TraceMap, originalPositionFor } from "@jridgewell/trace-mapping";
 import { NativeDesignSystemLoader, NativeProjectSession } from "@stillwind/native";
 import * as runtime from "stillwind/runtime";
+import * as developmentRuntime from "stillwind/runtime/development";
 import { expect, test } from "vite-plus/test";
 
 import { compileModule, fileModuleDescriptor, moduleSourceMap } from "../src/compilation/index.ts";
 import { TypeScriptFactsService } from "../src/semantics/index.ts";
 
-async function compile(source: string, warnings: string[] = []) {
+async function compile(
+  source: string,
+  warnings: string[] = [],
+  mode: "release" | "development" = "release",
+) {
   const root = path.dirname(fileURLToPath(import.meta.url));
   const loader = new NativeDesignSystemLoader();
   loader.provide(
@@ -18,7 +23,7 @@ async function compile(source: string, warnings: string[] = []) {
     "design.css",
     "@utility red { color: red } @utility blue { color: blue } @utility green { color: green } @stillwind-slot utilities;",
   );
-  const session = new NativeProjectSession(loader, false);
+  const session = new NativeProjectSession(loader, false, mode);
   const facts = new TypeScriptFactsService({
     root,
     project: {
@@ -185,6 +190,40 @@ test("conditional ref and keyframes receivers retain finite candidates", async (
     expect(enabled.className, expression).not.toBe(disabled.className);
     expect(String(enabled.className)).not.toMatch(/undefined/);
     expect(String(disabled.className)).not.toMatch(/undefined/);
+  }
+});
+
+test("development output rejects a selected value that contradicts its type", async () => {
+  for (const [macro, key, input] of [
+    ['ref("NAME")', "c", "selected.asAnchor()"],
+    ['keyframes({ from: "NAME" })', "k", 'selected("")'],
+    ['viewTransition({ old: "NAME" })', "v", "selected"],
+  ]) {
+    const source = [
+      'import { style } from "stillwind/react";',
+      "const events = [];",
+      `const a = style.${macro.replace("NAME", "red")}, b = style.${macro.replace("NAME", "blue")};`,
+      "let selected = globalThis.enabled ? a : b;",
+      "if (globalThis.override) selected = globalThis.override.value;",
+      `const props = style("green", ${input});`,
+    ].join("\n");
+    const release = await compile(source);
+    const development = await compile(source, [], "development");
+    const run = (context: Record<string, unknown>) =>
+      evaluate(development.code!, {
+        ...developmentRuntime,
+        ...context,
+      }).props;
+    expect(release.code).not.toContain("Checked");
+    expect(run({ enabled: true }).className).not.toBe(run({ enabled: false }).className);
+    expect(() => run({ override: { value: null } }), input).toThrow(`in .${key}.`);
+    const other = {
+      value: {
+        [key]: "other",
+      },
+    };
+    expect(() => run({ override: other }), input).toThrow('value "other"');
+    expect(evaluate(release.code!, { override: other }).props.className).toBeTruthy();
   }
 });
 

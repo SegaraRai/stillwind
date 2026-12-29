@@ -4,7 +4,8 @@
  * It exports every name of `stillwind/runtime` with the same fragment keys. Operations that
  * merge, convert, concatenate classes, or name view transitions validate their inputs and keep
  * the production export names, so generated calls do not depend on the mode.
- * `stillwindRefClassChecked` exists only here, because production code reads `ref.c` directly.
+ * `stillwindRefClassChecked` and `stillwindSelectChecked` exist only here, because production code
+ * reads the asset values directly.
  */
 
 export {
@@ -24,6 +25,7 @@ export {
   stillwindClsxChecked as stillwindClsx,
   stillwindCssValueChecked as stillwindCssValue,
   stillwindRefClassChecked,
+  stillwindSelectChecked,
   stillwindViewTransitionNameChecked as stillwindViewTransitionName,
 } from "./checked.ts";
 export {
