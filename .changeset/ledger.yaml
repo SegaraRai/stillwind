@@ -129,6 +129,10 @@
     - conflicts-through-apply
     - lint-extends-default
     - preview-settings-accepted
+"@stillwind/cli@0.20.2":
+  dir: packages/cli
+  intents:
+    - imports-without-source
 "@stillwind/cli@0.4.0":
   dir: packages/cli
   intents:
@@ -646,6 +650,12 @@ stillwind@0.20.1:
     - space-variables-reverse
     - typed-variables-one-type
     - typed-variables-same-css
+stillwind@0.20.2:
+  dir: packages/core
+  intents:
+    - development-value-checks
+    - imports-without-source
+    - optional-stored-bases
 stillwind@0.3.0:
   dir: packages/core
   intents:

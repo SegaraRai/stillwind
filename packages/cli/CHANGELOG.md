@@ -1,5 +1,16 @@
 # @stillwind/cli
 
+## 0.20.2
+
+### Patch Changes
+
+- `stillwind lint`, `check`, `fmt`, and `inspect` no longer fail with `Incomplete analysis` only because a file imports JSON, a package without type declarations, or a module that TypeScript cannot resolve, such as an SVG file without a type declaration. They still report incomplete analysis when `style()` needs the type of a value from an unresolved import.
+
+- Updated dependencies:
+  - @stillwind/analysis@0.20.2
+  - @stillwind/language-server@0.20.2
+  - @stillwind/native@0.20.2
+
 ## 0.20.1
 
 ### Patch Changes
