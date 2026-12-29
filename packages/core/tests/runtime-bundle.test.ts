@@ -141,7 +141,7 @@ test("minified output runtimes materialize fragments without configuration prope
         [classProperty]: "card",
       });
       if (development) {
-        expect(() => runtime.convert(null)).toThrow(/materialized props object/);
+        expect(() => runtime.convert("base")).toThrow(/materialized props object/);
         expect(() => runtime.merge(props)).toThrow(/materialized props object/);
       }
       expect(code).not.toMatch(/classProperty|styleFormat|ClassKey|StyleKey|CustomPropertiesKey/);
