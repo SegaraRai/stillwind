@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use stillwind_ir::{ModuleScan, TypeScriptFactsProvider};
 use stillwind_semantic::{
-    AssetMetadata, CheckedValue, ExportedValue, IdentityId, ModuleSummary, StoredVariantRecord,
-    TypeFact, TypeFacts, TypeFactsUpdate,
+    AssetMetadata, IdentityId, ModuleSummary, StoredVariantRecord, TypeFact, TypeFacts,
+    TypeFactsUpdate,
 };
 use stillwind_source::{Fingerprint, ModuleId};
 
@@ -95,16 +95,7 @@ fn mentioned_assets(
     };
     let mentioned: BTreeMap<_, _> = facts
         .iter()
-        .filter_map(|fact| match &fact.value {
-            CheckedValue::Asset(
-                ExportedValue::Styles(value)
-                | ExportedValue::Refs(value)
-                | ExportedValue::Keyframes(value)
-                | ExportedValue::ViewTransitions(value)
-                | ExportedValue::StoredVariants(value),
-            ) => value.finite_candidates(),
-            CheckedValue::NonAsset => None,
-        })
+        .filter_map(|fact| fact.value.symbolic()?.finite_candidates())
         .flatten()
         .filter_map(entry)
         .collect();
@@ -119,7 +110,9 @@ fn mentioned_assets(
 
 #[cfg(test)]
 mod tests {
-    use stillwind_semantic::{AssetKind, DeclarationKey, StoredVariantSegment, SymbolicValue};
+    use stillwind_semantic::{
+        AssetKind, CheckedValue, DeclarationKey, ExportedValue, StoredVariantSegment, SymbolicValue,
+    };
     use stillwind_source::ModuleId;
 
     use super::*;

@@ -6,7 +6,7 @@ use oxc::syntax::operator::LogicalOperator;
 
 use stillwind_diagnostics::{CompileDiagnostic, CompileError, LintDiagnostic, LintFinding};
 use stillwind_ir::{ClassExpression, ConditionalBranches};
-use stillwind_semantic::{AssetKind, CheckedValue, ExportedValue, IdentityId};
+use stillwind_semantic::{AssetKind, IdentityId, SymbolicValue};
 
 use crate::state::MacroExtractor;
 
@@ -185,10 +185,11 @@ impl<'a> MacroExtractor<'a> {
         let expression = expression.get_inner_expression();
         self.record_type_probe(expression);
         if let Some(fact) = self.type_fact(expression.span()) {
-            return match fact {
-                CheckedValue::NonAsset => Err(ResolutionFailure::Unsupported),
-                CheckedValue::Asset(value) => candidates(value, kind),
-            };
+            return fact
+                .symbolic()
+                .map_or(Err(ResolutionFailure::Unsupported), |value| {
+                    candidates(value, kind)
+                });
         }
         if let Expression::ConditionalExpression(conditional) = expression {
             // Resolve both branches before returning so that each branch records its probe.
@@ -225,7 +226,7 @@ impl<'a> MacroExtractor<'a> {
                 .and_then(|reference| self.scoping.get_reference(reference).symbol_id())
                 .and_then(|symbol| self.local_values.get(&symbol));
             return value.map_or(Err(ResolutionFailure::MissingFacts), |value| {
-                candidates(value, kind)
+                candidates(value.symbolic(), kind)
             });
         }
         if cannot_carry_asset(expression) {
@@ -273,18 +274,13 @@ pub(crate) fn selects_no_value(expression: &Expression<'_>) -> bool {
 /// The asset family is compared first. A known different family is unsupported even
 /// when its candidates are not finite.
 fn candidates(
-    value: &ExportedValue,
+    value: &SymbolicValue,
     expected: AssetKind,
 ) -> Result<Vec<IdentityId>, ResolutionFailure> {
     if value.kind() != expected {
         return Err(ResolutionFailure::Unsupported);
     }
-    let (ExportedValue::Styles(symbolic)
-    | ExportedValue::Refs(symbolic)
-    | ExportedValue::Keyframes(symbolic)
-    | ExportedValue::ViewTransitions(symbolic)
-    | ExportedValue::StoredVariants(symbolic)) = value;
-    let values = symbolic
+    let values = value
         .finite_candidates()
         .ok_or(ResolutionFailure::MissingFacts)?;
     Ok(values.iter().cloned().collect())

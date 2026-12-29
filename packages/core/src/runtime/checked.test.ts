@@ -50,9 +50,11 @@ test("production and development runtimes share keys and valid materialization",
   expect(stillwindClassNameObjectMergeChecked(fragment)).toEqual(
     stillwindClassNameObjectMerge(fragment),
   );
-  expect(() => stillwindClassNameObjectToFragmentChecked(null)).toThrow(
-    /materialized props object/,
-  );
+  for (const value of ["a", true, 0]) {
+    expect(() => stillwindClassNameObjectToFragmentChecked(value)).toThrow(
+      /materialized props object/,
+    );
+  }
   expect(() =>
     stillwindClassNameObjectMergeChecked({
       [stillwindClassNameObjectClassKey]: 7,

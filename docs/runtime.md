@@ -155,8 +155,9 @@ fragments, joins class text without deduplication, and materializes framework pr
 Custom properties overlay the whole style payload. `ToFragment` converts a
 materialized composition base to a fragment that holds only the base's class. It reads
 `class` or `className`, preferring the receiving output's prop unless it is null or
-undefined. It ignores the base's style and custom properties. The development variant
-rejects nonobjects.
+undefined. It ignores the base's style and custom properties. Null, undefined, and false
+become an empty fragment, because the static type of a base can omit them. The development
+variant rejects other nonobjects.
 An existing string style payload is passed through without parsing.
 
 `stillwindCssValue` returns undefined for null and undefined. `Merge` skips undefined custom

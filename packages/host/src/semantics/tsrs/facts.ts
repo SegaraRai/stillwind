@@ -159,6 +159,7 @@ export function factsForSource(
     facts.push({
       ...probe,
       value: decoded.value,
+      ...(decoded.nullable && { nullable: true }),
     });
   }
 

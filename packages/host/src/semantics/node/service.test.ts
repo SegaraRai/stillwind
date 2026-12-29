@@ -407,6 +407,8 @@ declare const selected:Anonymous<typeof base>|Anonymous<typeof other>;
 declare const widened:{readonly 'data-__stillwindStyleIdentity':string};
 declare const unregistered:{readonly 'data-__stillwindStyleIdentity':'missing'};
 declare const mixed:typeof base|typeof target;
+declare const optionalStyle:typeof base|typeof other|null|undefined|false;
+declare const optionalRef:typeof target|undefined,optionalWidened:typeof widened|undefined,styleOrText:typeof base|'grid';
 declare const mappedTransition:Anonymous<typeof transition>;
 const refUse=target.asAnchor(),variant=target('hover:'),animationUse=frames(''),transitionUse=transition.for('x');
 `;
@@ -467,11 +469,31 @@ test("anonymous branded styles and transitions retain finite identities", () => 
   ]);
 });
 
-for (const expression of ["mixed", "crossKind"]) {
+for (const expression of ["mixed", "crossKind", "optionalRef", "optionalWidened", "styleOrText"]) {
   test(`branded ${expression} reports an unresolved declaration identity`, () => {
     expect(() => collectBrands([expression])).toThrow(/finite set of declaration identities/);
   });
 }
+
+test("optional styles keep finite identities and record that a value can be absent", () => {
+  const { facts, assets } = collectBrands(["optionalStyle"]);
+  expect(facts).toMatchObject([
+    {
+      nullable: true,
+      value: {
+        kind: "styles",
+        value: {
+          candidates: {
+            kind: "finite",
+            values: assets
+              .filter((asset) => asset.identity.kind === "style")
+              .map((asset) => asset.identity),
+          },
+        },
+      },
+    },
+  ]);
+});
 
 test("style results with unknown declarations report every style as a candidate", () => {
   const { facts } = collectBrands(["widened", "unregistered"]);

@@ -22,7 +22,7 @@ use stillwind_ir::{
     CheckerProjection, ModuleAnalysis, ModuleIr, ModuleScan, SourceAnalyzer, SourceInput, TypeProbe,
 };
 use stillwind_semantic::{
-    CheckedValue, ExportedValue, IdentityId, IntegrationDiagnostic, ModuleSummary, TypeFacts,
+    IdentityId, IntegrationDiagnostic, ModuleSummary, SymbolicValue, TypeFacts,
 };
 use stillwind_source::{Fingerprint, JoinText};
 
@@ -55,17 +55,12 @@ impl OxcSourceAnalyzer {
         };
         let mut assets = BTreeSet::new();
         for fact in &facts.facts {
-            let CheckedValue::Asset(value) = &fact.value else {
-                continue;
-            };
-            match value {
-                ExportedValue::Styles(value)
-                | ExportedValue::Refs(value)
-                | ExportedValue::Keyframes(value)
-                | ExportedValue::ViewTransitions(value)
-                | ExportedValue::StoredVariants(value) => {
-                    assets.extend(value.finite_candidates().into_iter().flatten().cloned());
-                }
+            if let Some(candidates) = fact
+                .value
+                .symbolic()
+                .and_then(SymbolicValue::finite_candidates)
+            {
+                assets.extend(candidates.iter().cloned());
             }
         }
         assets
@@ -330,7 +325,7 @@ fn select_framework(parsed: &mut ParsedJavaScript, input: &SourceInput, lint: bo
 #[cfg(test)]
 mod tests {
     use stillwind_ir::{ScriptLanguage, ScriptModuleKind};
-    use stillwind_semantic::{AssetKind, DeclarationKey, SymbolicValue, TypeFact};
+    use stillwind_semantic::{AssetKind, DeclarationKey, ExportedValue, TypeFact};
     use stillwind_source::{FileId, SourceFile};
 
     use super::*;

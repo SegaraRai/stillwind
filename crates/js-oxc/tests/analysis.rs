@@ -11,7 +11,9 @@ use stillwind_diagnostics::{
     CheckerFactsSubject, CompileDiagnostic, LintDiagnostic, LintDirectiveKind, LintDirectiveRules,
     LintKind,
 };
-use stillwind_ir::{ScriptLanguage, ScriptModuleKind, SourceAnalyzer, StyleInput};
+use stillwind_ir::{
+    ConditionalBranches, ScriptLanguage, ScriptModuleKind, SourceAnalyzer, StyleInput,
+};
 use stillwind_js_oxc::{OxcSourceAnalyzer, parse};
 use stillwind_semantic::{
     AssetKind, CheckedValue, DeclarationKey, ExportedValue, IdentityId, IntegrationDiagnostic,
@@ -118,6 +120,51 @@ fn style_results_with_unknown_declarations_become_unordered_bases() {
         &parsed.module.style_calls[0].inputs[0],
         StyleInput::Composition { candidates, .. } if candidates.is_empty()
     ));
+}
+
+#[test]
+fn optional_styles_become_bases_of_a_conditional() {
+    let source = SourceFile::new(
+        FileId(1),
+        None,
+        None,
+        "import {style} from 'stillwind/react'; import {base} from './base'; const x=style(base,'flex');",
+    )
+    .unwrap();
+    let start = u32::try_from(source.text().rfind("base").unwrap()).unwrap();
+    let identity = IdentityId::new(
+        AssetKind::Style,
+        ModuleId::from("base.ts"),
+        DeclarationKey::top(0),
+        "base",
+    );
+    let facts = [TypeFact {
+        start,
+        end: start + 4,
+        value: CheckedValue::OptionalStyle(SymbolicValue::exact(identity.clone())),
+    }];
+    let parsed = parse(
+        &source,
+        &ModuleId::from("consumer.ts"),
+        &facts,
+        &BTreeMap::new(),
+        ScriptLanguage::Ts,
+        ScriptModuleKind::Module,
+    );
+    assert!(parsed.diagnostics.is_empty(), "{parsed:#?}");
+    assert!(parsed.lint_findings.is_empty(), "{parsed:#?}");
+    let StyleInput::Conditional {
+        test,
+        branches: ConditionalBranches::And { consequent },
+    } = &parsed.module.style_calls[0].inputs[0]
+    else {
+        panic!("an optional base is conditional: {parsed:#?}");
+    };
+    let [StyleInput::Composition { value, candidates }] = consequent.as_slice() else {
+        panic!("the condition selects the base: {parsed:#?}");
+    };
+    assert_eq!(value, test);
+    assert_eq!(candidates, &[identity]);
 }
 
 #[test]

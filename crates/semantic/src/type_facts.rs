@@ -9,7 +9,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::symbolic::{ExportedValue, SymbolicError};
+use super::{
+    identity::AssetKind,
+    symbolic::{ExportedValue, SymbolicError, SymbolicValue},
+};
 
 /// A checked asset value or confirmation that the expression is not a Stillwind asset.
 /// Asset values retain their exported wire shape. `NonAsset` is serialized as `null`.
@@ -19,6 +22,10 @@ use super::symbolic::{ExportedValue, SymbolicError};
 pub enum CheckedValue {
     /// Asset family and its candidate identities, including a nonfinite upper bound.
     Asset(ExportedValue),
+    /// A style result that can also be `null`, `undefined`, or `false`. The other asset
+    /// families have no such form, because their uses read the value at runtime.
+    /// Serialized as the symbolic value without an asset family tag.
+    OptionalStyle(SymbolicValue),
     /// The checker confirmed that the expression is not a Stillwind asset.
     NonAsset,
 }
@@ -32,7 +39,23 @@ impl CheckedValue {
     pub fn validate(&self) -> Result<(), SymbolicError> {
         match self {
             Self::Asset(value) => value.validate(),
-            Self::NonAsset => Ok(()),
+            Self::OptionalStyle(value) if value.kind() != AssetKind::Style => {
+                Err(SymbolicError::KindMismatch {
+                    expected: AssetKind::Style,
+                    actual: value.kind(),
+                })
+            }
+            Self::OptionalStyle(_) | Self::NonAsset => Ok(()),
+        }
+    }
+
+    /// Returns the candidates of the asset that the expression can hold, or `None` for a
+    /// confirmed non-asset.
+    pub const fn symbolic(&self) -> Option<&SymbolicValue> {
+        match self {
+            Self::Asset(value) => Some(value.symbolic()),
+            Self::OptionalStyle(value) => Some(value),
+            Self::NonAsset => None,
         }
     }
 }
@@ -76,5 +99,20 @@ mod tests {
         assert!(
             serde_json::from_value::<TypeFact>(serde_json::json!({"start":1,"end":2})).is_err()
         );
+    }
+
+    #[test]
+    fn optional_style_facts_stay_distinct_from_required_styles() {
+        let styles = SymbolicValue::universe(AssetKind::Style);
+        for value in [
+            CheckedValue::OptionalStyle(styles.clone()),
+            ExportedValue::Styles(styles).into(),
+        ] {
+            let json = serde_json::to_value(&value).unwrap();
+            assert_eq!(serde_json::from_value::<CheckedValue>(json).unwrap(), value);
+            assert!(value.validate().is_ok());
+        }
+        let refs = CheckedValue::OptionalStyle(SymbolicValue::universe(AssetKind::Ref));
+        assert!(refs.validate().is_err());
     }
 }

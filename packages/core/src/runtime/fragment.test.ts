@@ -1,5 +1,6 @@
 import { expect, test } from "vite-plus/test";
 
+import { stillwindClassObjectToFragmentChecked } from "./checked.ts";
 import * as formats from "./formats.ts";
 
 test.each([
@@ -61,6 +62,17 @@ test.each([
     }
   },
 );
+
+test("absent composition bases become empty fragments in both runtimes", () => {
+  for (const base of [null, undefined, false] as const) {
+    for (const toFragment of [
+      formats.stillwindClassObjectToFragment,
+      stillwindClassObjectToFragmentChecked,
+    ]) {
+      expect(toFragment(base)).toStrictEqual({});
+    }
+  }
+});
 
 test("style value conversion matches merge serialization", () => {
   for (const [styleValue, merge, styleKey] of [

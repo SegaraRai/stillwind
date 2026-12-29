@@ -250,14 +250,19 @@ export function mergeFragments(
  * undefined. Style payloads and custom properties are ignored.
  *
  * @param options - The receiving framework's prop conventions and fragment keys.
- * @param value - A non-null object containing materialized props or this runtime's
- * fragment channels.
- * @returns A new fragment whose class channel holds the base's class value.
+ * @param value - An object containing materialized props or this runtime's fragment
+ * channels. Null, undefined, and false add nothing, because the static type of a base
+ * can omit them, such as in a project without `strictNullChecks`.
+ * @returns A new fragment whose class channel holds the base's class value, or an empty
+ * fragment when there is no base.
  */
 export function toFragment(
   options: FragmentRuntimeOptions,
-  value: Record<PropertyKey, unknown>,
+  value: Record<PropertyKey, unknown> | null | undefined | false,
 ): Record<PropertyKey, unknown> {
+  if (!value) {
+    return {};
+  }
   const [classProperty, , stillwindClassKey] = options;
   return {
     [stillwindClassKey]: Object.hasOwn(value, stillwindClassKey)

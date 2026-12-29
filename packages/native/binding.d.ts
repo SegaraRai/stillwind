@@ -2600,6 +2600,12 @@ export interface NativeTypeFact {
   end: number
   /** Checked asset value, or `null` for a confirmed non-asset. */
   value: NativeExportedValue | null
+  /**
+   * True when the expression can also be `null`, `undefined`, or `false`. Only a
+   * `styles` value accepts it. Omission means that the expression always holds the
+   * asset.
+   */
+  nullable?: boolean | undefined
 }
 
 /** Expression range queried for lowering or optional macro recognition. */

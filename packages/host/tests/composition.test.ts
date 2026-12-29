@@ -316,6 +316,39 @@ test("logical values require checked candidates or a confirmed non-asset", async
   expect(output.code).toContain("maybe??base");
 });
 
+test("a stored optional base adds its class only when it holds a style", async () => {
+  const source = `
+import { style } from "stillwind/react";
+import { box } from "./box";
+
+const enabled = Boolean(globalThis.enabled);
+const chosen = CHOSEN;
+globalThis.props = style("green", chosen);
+`;
+  const files = {
+    "box.ts": 'import { style } from "stillwind/react"; export const box = style("red");',
+  };
+  const classes = (code: string, enabled: boolean) => {
+    const sandbox: Record<string, unknown> = { ...runtime, box: { className: "box" }, enabled };
+    runInNewContext(code.replaceAll(/^import\s+[^;]+;\s*/gm, ""), sandbox);
+    return (sandbox.props as { className: string }).className.split(" ");
+  };
+  for (const chosen of [
+    "enabled ? box : null",
+    "enabled ? box : undefined",
+    "enabled && box",
+    'enabled ? box : (globalThis.other ? style("blue") : null)',
+  ]) {
+    const output = await compile({ ...files, "entry.ts": source.replace("CHOSEN", chosen) });
+    expect(output.diagnostics, chosen).toEqual([]);
+    const present = classes(output.code!, true);
+    const absent = classes(output.code!, false);
+    expect(present, chosen).toContain("box");
+    expect(absent, chosen).toEqual(present.filter((name) => name !== "box"));
+    expect(absent, chosen).toHaveLength(1);
+  }
+});
+
 test("conditional utilities keep their branches alongside a runtime-selected base", async () => {
   const output = await compile({
     "entry.ts": `

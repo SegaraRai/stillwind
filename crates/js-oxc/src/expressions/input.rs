@@ -141,10 +141,7 @@ impl<'a> MacroExtractor<'a> {
             return;
         }
         if let Ok(candidates) = self.style_candidates(expression) {
-            inputs.push(StyleInput::Composition {
-                value: self.source_span(expression.span()),
-                candidates,
-            });
+            inputs.push(self.identified_base(expression, candidates));
             return;
         }
         if self.collect_dynamic_ref_attachment(expression, inputs) {
@@ -175,6 +172,32 @@ impl<'a> MacroExtractor<'a> {
         }
         if let Some(class) = self.class_expression(expression) {
             inputs.push(StyleInput::Class(class));
+        }
+    }
+
+    /// Creates the input of a base with known declarations.
+    ///
+    /// An optional base becomes the consequent of a condition on itself, like
+    /// `base && base`, so that style analysis does not assume that it always applies.
+    fn identified_base(
+        &self,
+        expression: &Expression<'a>,
+        candidates: Vec<IdentityId>,
+    ) -> StyleInput {
+        let value = self.source_span(expression.span());
+        let base = StyleInput::Composition { value, candidates };
+        if matches!(
+            self.type_fact(expression.span()),
+            Some(CheckedValue::OptionalStyle(_))
+        ) {
+            StyleInput::Conditional {
+                test: value,
+                branches: ConditionalBranches::And {
+                    consequent: vec![base],
+                },
+            }
+        } else {
+            base
         }
     }
 

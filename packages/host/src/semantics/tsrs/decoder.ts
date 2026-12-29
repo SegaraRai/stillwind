@@ -20,6 +20,8 @@ type DecodedType =
   | {
       kind: "asset";
       value: NativeExportedValue;
+      /** Whether the type also includes `null`, `undefined`, or `false`. Only styles can be nullable. */
+      nullable: boolean;
     }
   | {
       kind: "nonAsset" | "unbranded";
@@ -57,6 +59,19 @@ const primitiveTypeFlags =
  * binding name.
  */
 type IdentityId = NativeIdentity;
+
+/**
+ * Tests for the types of the values that add nothing to a `style()` call.
+ *
+ * @param type - Constituent of a probed expression's type.
+ * @returns Whether every value of the type is `null`, `undefined`, or `false`.
+ */
+function selectsNoStyle(type: Type): boolean {
+  return (
+    !!(type.flags & (TypeFlags.Null | TypeFlags.Undefined)) ||
+    (type.isBooleanLiteralType() && !type.value)
+  );
+}
 
 /**
  * Decodes a string-literal identity type or union using the current declaration table.
@@ -283,7 +298,12 @@ export class AssetTypeDecoder {
     let styleResult = false;
     let valid = true;
     let finite = true;
+    let nullable = false;
     for (const constituent of constituents) {
+      if (selectsNoStyle(constituent)) {
+        nullable = true;
+        continue;
+      }
       if (constituent.flags & primitiveTypeFlags) {
         valid = false;
         continue;
@@ -351,6 +371,11 @@ export class AssetTypeDecoder {
         values.push(...candidates);
       }
     }
+    if (nullable && (family !== "style" || !finite)) {
+      // Uses of the other asset families read the value at runtime. An optional style with an
+      // unknown declaration is usually a component prop, which `style.forward()` accepts.
+      valid = false;
+    }
     if (valid && family === "style" && !finite) {
       // A style result with an unknown declaration still has a known runtime form. The
       // compiler merges it as a base without a CSS ordering dependency.
@@ -365,6 +390,7 @@ export class AssetTypeDecoder {
             },
           },
         },
+        nullable,
       };
     }
     if (!valid || !family || values.length === 0) {
@@ -408,6 +434,7 @@ export class AssetTypeDecoder {
         kind: kinds[family],
         value: symbolic(family, values),
       },
+      nullable,
     };
   }
 }

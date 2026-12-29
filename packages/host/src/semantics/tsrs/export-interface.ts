@@ -78,7 +78,9 @@ export function exportInterface(
     }
     visited.set(type.id, visited.size);
     const decoded = decoder.decode(type, true);
-    if (decoded.kind === "asset") {
+    // The members of a nullable type are described below, because the narrowed types that consumers
+    // read depend on them.
+    if (decoded.kind === "asset" && !decoded.nullable) {
       return `asset${JSON.stringify(decoded.value)}`;
     }
     if (type.isUnionType() || type.isIntersectionType()) {

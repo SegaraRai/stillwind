@@ -125,6 +125,9 @@ The receiving call returns its own framework's props. The base's inline style an
 custom properties do not carry over, and [invalid-style-composition](/docs/lints/invalid-style-composition)
 reports them. Set them in the call that receives the base.
 
+A variable can hold a base or no value, such as `const base = active ? card : null`. When it
+holds `null`, `undefined`, or `false`, the call adds no base classes.
+
 Store a base in a variable before you pass it. A `style()` call written
 directly inside another call produces no CSS, and
 [invalid-style-input](/docs/lints/invalid-style-input) reports it.

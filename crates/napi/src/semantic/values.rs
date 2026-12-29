@@ -170,6 +170,10 @@ pub struct NativeTypeFact {
     pub end: u32,
     /// Checked asset value, or `null` for a confirmed non-asset.
     pub value: Either<NativeExportedValue, Null>,
+    /// True when the expression can also be `null`, `undefined`, or `false`. Only a
+    /// `styles` value accepts it. Omission means that the expression always holds the
+    /// asset.
+    pub nullable: Option<bool>,
 }
 
 impl TryFrom<NativeTypeFact> for TypeFact {
@@ -179,9 +183,17 @@ impl TryFrom<NativeTypeFact> for TypeFact {
         Ok(Self {
             start: value.start,
             end: value.end,
-            value: match value.value {
-                Either::A(value) => CheckedValue::Asset(value.try_into()?),
-                Either::B(_) => CheckedValue::NonAsset,
+            value: match (value.value, value.nullable.unwrap_or_default()) {
+                (Either::A(value), false) => CheckedValue::Asset(value.try_into()?),
+                (Either::A(NativeExportedValue::Styles { value }), true) => {
+                    CheckedValue::OptionalStyle(value.try_into()?)
+                }
+                (Either::B(_), false) => CheckedValue::NonAsset,
+                (_, true) => {
+                    return Err(Error::from_reason(
+                        "Only a style result can have a nullable type fact",
+                    ));
+                }
             },
         })
     }

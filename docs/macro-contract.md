@@ -216,6 +216,12 @@ an asset whose type was widened, so it needs facts. An absent fact or a nonfinit
 candidate set does not confirm that a value is unsupported. Required identities must be
 established before the compiler can produce output.
 
+A style fact is nullable when the type also includes `null`, `undefined`, or `false`, as for
+`const base = enabled ? box : null`. The operand `base` then lowers like `base && base`, so its
+expression can be evaluated twice. A nullable fact requires finite candidates. Refs, keyframes,
+view transitions, and stored variants have no nullable facts, because their uses read the
+value at runtime.
+
 ## Macro values and consumption sites
 
 Every macro call is a value. The compiler replaces the call with that value, and the

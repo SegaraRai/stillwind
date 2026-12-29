@@ -168,20 +168,24 @@ impl ExportedValue {
     ///
     /// Returns an error when the tag and value kinds disagree.
     pub fn validate(&self) -> Result<(), SymbolicError> {
+        let actual = self.symbolic().kind;
+        if actual != self.kind() {
+            return Err(SymbolicError::KindMismatch {
+                expected: self.kind(),
+                actual,
+            });
+        }
+        Ok(())
+    }
+
+    /// Returns the candidates without the asset family tag.
+    pub const fn symbolic(&self) -> &SymbolicValue {
         match self {
             Self::Styles(value)
             | Self::Refs(value)
             | Self::Keyframes(value)
             | Self::ViewTransitions(value)
-            | Self::StoredVariants(value) => {
-                if value.kind != self.kind() {
-                    return Err(SymbolicError::KindMismatch {
-                        expected: self.kind(),
-                        actual: value.kind,
-                    });
-                }
-                Ok(())
-            }
+            | Self::StoredVariants(value) => value,
         }
     }
 

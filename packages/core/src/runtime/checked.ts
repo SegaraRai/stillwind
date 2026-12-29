@@ -131,18 +131,19 @@ export function mergeFragmentsChecked(
  * Validates a composition base before converting it to a class-only fragment.
  *
  * @param options - The receiving framework's conventions and distinct fragment keys.
- * @param value - A non-null props object or a fragment belonging to this runtime.
- * @returns The result of `toFragment` for the object.
- * @throws TypeError when the value is null or is not an object.
+ * @param value - A props object, a fragment belonging to this runtime, or null, undefined, or
+ * false for no base.
+ * @returns The result of `toFragment` for the value.
+ * @throws TypeError when the value is another nonobject, such as a string.
  */
 export function toFragmentChecked(
   options: FragmentRuntimeOptions,
   value: unknown,
 ): Record<PropertyKey, unknown> {
-  if (!isObject(value)) {
-    throw new TypeError("Stillwind expected a materialized props object.");
+  if (value === null || value === undefined || value === false || isObject(value)) {
+    return toFragment(options, value);
   }
-  return toFragment(options, value);
+  throw new TypeError("Stillwind expected a materialized props object.");
 }
 
 /**
@@ -222,7 +223,7 @@ export function stillwindClassObjectMergeChecked(
   return mergeFragmentsChecked(classObjectOptions, values);
 }
 
-/** Rejects nonobjects before converting either class prop to a class-only fragment. */
+/** Rejects values other than a base or no base before creating a class-only fragment. */
 export function stillwindClassObjectToFragmentChecked(
   value: unknown,
 ): Record<PropertyKey, unknown> {
@@ -256,7 +257,7 @@ export function stillwindClassStringMergeChecked(
   return mergeFragmentsChecked(classStringOptions, values);
 }
 
-/** Rejects nonobjects before converting either class prop to a class-only fragment. */
+/** Rejects values other than a base or no base before creating a class-only fragment. */
 export function stillwindClassStringToFragmentChecked(
   value: unknown,
 ): Record<PropertyKey, unknown> {
@@ -283,7 +284,7 @@ export function stillwindClassNameObjectMergeChecked(
   return mergeFragmentsChecked(classNameObjectOptions, values);
 }
 
-/** Rejects nonobjects before converting either class prop to a class-only fragment. */
+/** Rejects values other than a base or no base before creating a class-only fragment. */
 export function stillwindClassNameObjectToFragmentChecked(
   value: unknown,
 ): Record<PropertyKey, unknown> {

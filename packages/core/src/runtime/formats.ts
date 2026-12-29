@@ -38,9 +38,9 @@ export function stillwindClassObjectMerge(...values: readonly unknown[]): Record
   return mergeFragments(classObjectOptions, values);
 }
 
-/** Converts either class prop of a composition base to a class-only fragment. */
+/** Converts either class prop of an optional composition base to a class-only fragment. */
 export function stillwindClassObjectToFragment(
-  value: Record<PropertyKey, unknown>,
+  value: Record<PropertyKey, unknown> | null | undefined | false,
 ): Record<PropertyKey, unknown> {
   return toFragment(classObjectOptions, value);
 }
@@ -89,9 +89,9 @@ export function stillwindClassStringMerge(...values: readonly unknown[]): Record
   return mergeFragments(classStringOptions, values);
 }
 
-/** Converts either class prop of a composition base to a class-only fragment. */
+/** Converts either class prop of an optional composition base to a class-only fragment. */
 export function stillwindClassStringToFragment(
-  value: Record<PropertyKey, unknown>,
+  value: Record<PropertyKey, unknown> | null | undefined | false,
 ): Record<PropertyKey, unknown> {
   return toFragment(classStringOptions, value);
 }
@@ -143,9 +143,9 @@ export function stillwindClassNameObjectMerge(
   return mergeFragments(classNameObjectOptions, values);
 }
 
-/** Converts either class prop of a composition base to a class-only fragment. */
+/** Converts either class prop of an optional composition base to a class-only fragment. */
 export function stillwindClassNameObjectToFragment(
-  value: Record<PropertyKey, unknown>,
+  value: Record<PropertyKey, unknown> | null | undefined | false,
 ): Record<PropertyKey, unknown> {
   return toFragment(classNameObjectOptions, value);
 }
