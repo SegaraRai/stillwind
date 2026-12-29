@@ -1,5 +1,28 @@
 # stillwind
 
+## 0.20.2
+
+### Patch Changes
+
+- Development builds now report runtime values that contradict their types, instead of dropping a class silently or failing with an unrelated error:
+
+  - A ref, keyframes, or view transition that is missing, or that is not one of the declarations its type names.
+  - A recipe option value that the recipe does not define, and recipe options that are not an object, such as `null`.
+  - A custom property value without CSS text, such as a plain object, which became `[object Object]`.
+
+  Production builds are unchanged.
+
+- `stillwind lint`, `check`, `fmt`, and `inspect` no longer fail with `Incomplete analysis` only because a file imports JSON, a package without type declarations, or a module that TypeScript cannot resolve, such as an SVG file without a type declaration. They still report incomplete analysis when `style()` needs the type of a value from an unresolved import.
+
+- `style()` accepts a base from a variable that can also hold `null`, `undefined`, or `false`, such as `const base = active ? card : null`. Before, the build failed with `SW12002`, and only a condition written directly in the call worked.
+
+  A base that is `null` or `undefined` at runtime although its type does not say so, for example in a project without `strictNullChecks`, adds no classes instead of throwing an error.
+
+- Updated dependencies:
+  - @stillwind/config@0.20.2
+  - @stillwind/native@0.20.2
+  - @stillwind/projection@0.20.2
+
 ## 0.20.1
 
 ### Patch Changes
