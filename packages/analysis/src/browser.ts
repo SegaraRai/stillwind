@@ -285,10 +285,7 @@ export class BrowserAnalysisWorkspace implements AnalysisWorkspaceService {
               ...observations,
               status:
                 graph.unverified.length ||
-                graph.dependencies.some(
-                  (dependency) =>
-                    dependency.status === "unresolved" || dependency.status === "unsupported",
-                )
+                graph.dependencies.some((dependency) => dependency.status === "unsupported")
                   ? "incomplete"
                   : "complete",
               generation: graph.generation,

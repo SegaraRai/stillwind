@@ -352,7 +352,7 @@ export class AnalysisCache {
 /**
  * Removes the parts of a result that a stored analysis does not need: compiled modules,
  * diagnostic batches, fixes, the sources that no unverified range names, and dependencies that
- * do not leave the analysis incomplete.
+ * do not explain an incomplete analysis.
  *
  * @param result - Result of a complete transaction.
  * @returns A new result that shares the reports of `result`.

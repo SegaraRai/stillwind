@@ -1120,15 +1120,16 @@ function discardedResult(
 /**
  * Checks whether all demanded semantic inputs were available, independently of compiler error reports.
  *
+ * An unresolved import alone does not leave the analysis incomplete. When a macro input needs a
+ * type from that import, the checker cannot determine the type and the input's range is unverified.
+ *
  * @param graph - Observed graph returned by compilation.
- * @returns Whether no ranges are unverified and no dependency is unresolved or unsupported.
+ * @returns Whether no ranges are unverified and every dependency source was loaded and scanned.
  */
 function analysisComplete(graph: ModuleAnalysis): boolean {
   return (
     graph.unverified.length === 0 &&
-    !graph.dependencies.some(
-      (dependency) => dependency.status === "unresolved" || dependency.status === "unsupported",
-    )
+    !graph.dependencies.some((dependency) => dependency.status === "unsupported")
   );
 }
 

@@ -273,6 +273,66 @@ test("missing imports recover after file creation and failed syntax retains orig
   }
 });
 
+test("imports without source leave analysis incomplete only when a macro input needs their types", async () => {
+  const root = await mkdtemp(path.join(import.meta.dirname, ".test-analysis-"));
+  const project = new AnalysisProject(
+    createFileSystemAnalysisHost({ css: "root.css", files: ["*.tsx"], tsconfig: false }, root),
+  );
+  /**
+   * Analyzes an entry that selects a style with an imported value, or passes the value to `style()`.
+   *
+   * @param specifier - Import request of the value.
+   * @param input - Expression that `style()` receives.
+   * @returns Analysis status and the recorded status of each import that analysis followed.
+   */
+  const analyze = async (specifier: string, input: string) => {
+    const entry = path.join(root, "entry.tsx");
+    await writeFile(
+      entry,
+      `import {style} from "stillwind/react"; import data from "${specifier}";
+const styles = {a: style("red"), b: style("blue")};
+export const value = style(${input});`,
+    );
+    project.invalidate();
+    const result = await project.analyze(entry);
+    expect(result.error).toBeUndefined();
+    return {
+      status: result.status,
+      dependencies: Object.fromEntries(
+        result.graph!.dependencies.map((dependency) => [dependency.specifier, dependency.status]),
+      ),
+    };
+  };
+  const selected = 'styles[(data.on ? "a" : "b") as "a" | "b"]';
+  try {
+    await writeFile(path.join(root, "root.css"), css);
+    await writeFile(path.join(root, "data.json"), '{"on":true}');
+    await writeFile(path.join(root, "broken.ts"), "export default = ;");
+    const untyped = path.join(root, "node_modules", "untyped");
+    await mkdir(untyped, { recursive: true });
+    await writeFile(path.join(untyped, "package.json"), '{"type":"module","exports":"./index.js"}');
+    await writeFile(path.join(untyped, "index.js"), "export default {on: true};");
+
+    expect(await analyze("./data.json", selected)).toEqual({
+      status: "complete",
+      dependencies: { "./data.json": "types" },
+    });
+    for (const specifier of ["untyped", "./missing.svg"]) {
+      const dependencies = { [specifier]: "unresolved" };
+      expect(await analyze(specifier, selected)).toEqual({ status: "complete", dependencies });
+      expect(await analyze(specifier, "data")).toEqual({ status: "incomplete", dependencies });
+    }
+    // A dependency with a syntax error can hide findings, whatever the entry reads from it.
+    expect(await analyze("./broken", selected)).toEqual({
+      status: "incomplete",
+      dependencies: { "./broken": "unsupported" },
+    });
+  } finally {
+    await project.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("unavailable declaration bodies and checker failures keep local diagnostics without source errors", async () => {
   const root = await mkdtemp(path.join(import.meta.dirname, ".test-analysis-"));
   const entry = path.join(root, "entry.tsx");

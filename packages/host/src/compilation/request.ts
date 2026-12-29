@@ -38,8 +38,10 @@ export interface SemanticDependency {
   /** Resolved identity, when resolution succeeded. */
   id?: string | undefined;
   /**
-   * Resolved means analyzable source. External modules and dependencies handled through checker
-   * declarations (`types`) are not traversed. Unresolved or unsupported dependencies leave analysis incomplete.
+   * Resolved means analyzable source. External modules and dependencies whose types the checker
+   * supplies (`types`), such as declarations and JSON files, are not traversed. Unsupported means a
+   * source that could not be loaded or scanned, which leaves analysis incomplete. An unresolved
+   * dependency leaves analysis incomplete only through the unverified ranges that need its types.
    */
   status: "resolved" | "external" | "unresolved" | "unsupported" | "types";
 }

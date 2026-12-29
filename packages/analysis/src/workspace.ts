@@ -33,9 +33,10 @@ export interface AnalysisDependency {
   /** Resolved dependency identity, omitted when the request could not be resolved. */
   id?: string | undefined;
   /**
-   * Resolved sources are traversed. External modules and dependencies handled through checker
-   * declarations (`types`) are skipped.
-   * Unresolved requests and unsupported sources leave analysis incomplete.
+   * Resolved sources are traversed. External modules and dependencies whose types the checker
+   * supplies (`types`), such as declarations and JSON files, are skipped.
+   * Unsupported sources could not be loaded or scanned, and leave analysis incomplete. Unresolved
+   * requests leave it incomplete only through the unverified ranges that need their types.
    */
   status: "resolved" | "external" | "unresolved" | "unsupported" | "types";
 }

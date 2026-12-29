@@ -1417,7 +1417,7 @@ function sameFiles(a?: ReadonlyMap<string, string>, b?: ReadonlyMap<string, stri
  * @param host - Host whose `supports` and `typeFactsResolution` settings apply.
  * @param resolved - Host resolution, or null when unresolved.
  * @returns The resolved identity when it is loaded as source. Undefined for unresolved, external,
- * declaration, package, and unsupported targets, whose types the checker resolves itself.
+ * declaration, package, and other non-source targets, whose types the checker resolves itself.
  */
 function analyzedTarget(
   host: CompilerHost,

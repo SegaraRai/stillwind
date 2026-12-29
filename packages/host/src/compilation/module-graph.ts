@@ -912,7 +912,8 @@ export class ModuleGraph {
    * @param specifier - Authored module request.
    * @param hostResolution - Settled result of {@link #resolveWithHost} for `specifier`.
    * @param semanticId - Checker fallback used when the host returns no resolution.
-   * @returns Registered dependency source, or undefined for external, unresolved, or unsupported requests.
+   * @returns Registered dependency source, or undefined for external, unresolved, or types-only
+   * requests, and for sources that analysis mode cannot load.
    * @throws If strict loading fails. Analysis mode records loading failures and available diagnostics.
    */
   async #followDependency(
@@ -995,7 +996,7 @@ export class ModuleGraph {
    * `export *` re-exports. When that module does not import a Stillwind macro module, its own
    * value imports are followed instead, so a module that reaches a component through a module
    * without styles still comes after the component. Imports that do not resolve, or resolve to
-   * an external or unsupported module, produce no entry. Every module that the traversal reads
+   * an external or types-only module, produce no entry. Every module that the traversal reads
    * is passed to the host's `watch`, so a change to it compiles the importer again.
    *
    * @param source - Importer whose ordering imports are resolved.
@@ -1266,10 +1267,10 @@ export class ModuleGraph {
   }
 
   /**
-   * Distinguishes traversable sources from checker declarations and unsupported dependencies.
+   * Distinguishes traversable sources from dependencies whose types the checker supplies.
    *
    * @param id - Full resolved host identity.
-   * @param observed - Mutable dependency record whose status becomes types or unsupported when skipped.
+   * @param observed - Mutable dependency record whose status becomes types when skipped.
    * @returns Whether the dependency should be loaded as source.
    */
   #canLoadDependency(id: string, observed: SemanticDependency): boolean {
@@ -1443,14 +1444,14 @@ export class ModuleGraph {
  *
  * @param host - Host whose `supports` and `typeFactsResolution` settings apply.
  * @param id - Full resolved host identity.
- * @returns `types` for declaration files, and for package files when the host does not resolve
- * imports through the checker. Returns `unsupported` for files that the host or the default
- * extension list rejects, and `source` otherwise.
+ * @returns `types` for declaration files, for package files when the host does not resolve
+ * imports through the checker, and for files that the host or the default extension list rejects,
+ * such as JSON. The checker supplies the types of all these files. Returns `source` otherwise.
  */
 export function sourceSupport(
   host: Pick<CompilerHost, "supports" | "typeFactsResolution">,
   id: string,
-): "source" | "types" | "unsupported" {
+): "source" | "types" {
   const name = cleanModuleId(id);
   // Build hosts can resolve runtime exports without identifying declaration files.
   // The checker supplies those package types.
@@ -1461,7 +1462,7 @@ export function sourceSupport(
     return "types";
   }
   if (!(host.supports?.(id) ?? /\.(?:[cm]?[jt]sx?|astro|svelte|vue)$/.test(name))) {
-    return "unsupported";
+    return "types";
   }
   return "source";
 }

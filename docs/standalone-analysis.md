@@ -170,6 +170,13 @@ or a required declaration body is unavailable. Results record the original UTF-8
 and reasons in `graph.unverified` (or `unverified` in the portable service result).
 `typeFacts: false` skips semantic queries explicitly. Incomplete lint returns exit code 2.
 
+An import whose target is not analyzable source, such as a JSON file, has the dependency
+status `types`, and the checker supplies its type. An import that TypeScript cannot resolve,
+such as a package without type declarations, has the status `unresolved`. Neither status
+leaves analysis incomplete by itself. When a macro input needs an identity from a value
+whose type is unknown, the range of that input is unverified. A dependency that cannot be
+loaded or scanned has the status `unsupported` and always leaves analysis incomplete.
+
 The native `diagnose` method collects local findings from the available IR and returns
 only diagnostic batches. It does not generate or publish artifacts. Analysis omits
 lowering errors caused by unavailable identities and retains the unverified ranges instead.
