@@ -1308,6 +1308,11 @@ an underscore, but underscores stay inside `url()` and in the first argument of 
 and `theme()`, so `w-[var(--my_width)]` refers to `--my_width`. Other backslash escapes
 are kept as written.
 
+The compiler reads the evaluated value of a string or template literal, not its source
+text. An escape in an arbitrary value therefore needs two backslashes in JavaScript:
+`style("[grid-area:main\\_content]")` sets `grid-area: main_content`, while `"\_"` is the
+string `_` and becomes a space. `@apply` reads CSS text, so it needs one backslash.
+
 Inside a math function such as `calc()` or `min()`, the compiler adds the spaces that
 CSS requires around binary operators and after commas, as Tailwind does:
 `p-[calc(1rem+2px)]` sets `padding: calc(1rem + 2px)`. An operator that starts an

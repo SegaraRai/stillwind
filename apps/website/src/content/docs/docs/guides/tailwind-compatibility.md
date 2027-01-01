@@ -10,7 +10,7 @@ that Stillwind generates equivalent CSS. The only exceptions are a few classes, 
 `justify-baseline`, for which Tailwind writes CSS that browsers reject.
 
 When you move a project, check
-[three points](#what-to-check-when-you-move-a-project) that follow from how `style()`
+[four points](#what-to-check-when-you-move-a-project) that follow from how `style()`
 works. [Migrating from Tailwind CSS](/docs/guides/migrating-from-tailwind) describes the
 steps.
 
@@ -125,6 +125,27 @@ written, as `group` and `peer` do. For example, the rules of `prose` skip elemen
 inside `not-prose`, so `style("not-prose")` adds the class `not-prose`. The class keeps
 its name only without variants, so
 [invalid-marker-use](/docs/lints/invalid-marker-use) reports `hover:not-prose`.
+
+### Backslashes in arbitrary values
+
+Arbitrary values follow the same rules as in Tailwind. `_` becomes a space, and `\_`
+becomes an underscore. An underscore also stays in `url()` and in the first argument of
+`var()` and `theme()`, so `w-[var(--my_width)]` needs no backslash. Other escapes, such
+as `\201C`, stay in the CSS.
+
+A utility in `style()` is part of a JavaScript string, and JavaScript processes the
+backslashes of a string first. Write two backslashes for each one in the value, also in
+a template literal:
+
+| In `className="..."` with Tailwind | In `style("...")`            | CSS value      |
+| ---------------------------------- | ---------------------------- | -------------- |
+| `[grid-area:main\_content]`        | `[grid-area:main\\_content]` | `main_content` |
+| `before:content-['\201C']`         | `before:content-['\\201C']`  | `'\201C'`      |
+
+With one backslash, `"\_"` is the same string as `"_"`, so the value gets a space. The
+build does not fail, and a lint rule reports the value only when the property does not
+accept it. Stillwind does not evaluate `String.raw`, so replace it with a string that has
+two backslashes. In CSS, such as in `@apply`, write one backslash.
 
 ### Which class wins
 
