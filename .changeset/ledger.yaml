@@ -656,6 +656,10 @@ stillwind@0.20.2:
     - development-value-checks
     - imports-without-source
     - optional-stored-bases
+stillwind@0.21.0:
+  dir: packages/core
+  intents:
+    - repeated-nesting-in-utilities
 stillwind@0.3.0:
   dir: packages/core
   intents:

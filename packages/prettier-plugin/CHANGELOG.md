@@ -1,5 +1,12 @@
 # prettier-plugin-stillwind
 
+## 0.21.0
+
+### Patch Changes
+
+- Updated dependencies:
+  - @stillwind/analysis@0.21.0
+
 ## 0.20.2
 
 ### Patch Changes
