@@ -1,5 +1,7 @@
 # @stillwind/native-linux-x64-gnu
 
+## 0.21.0
+
 ## 0.20.2
 
 ## 0.20.1

@@ -1,6 +1,6 @@
 {
   "name": "@stillwind/vscode-extension",
-  "version": "0.20.2",
+  "version": "0.21.0",
   "description": "Stillwind language support for VS Code and browser editors",
   "keywords": [
     "stillwind",
