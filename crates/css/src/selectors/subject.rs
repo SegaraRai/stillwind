@@ -212,6 +212,129 @@ fn subject_uses(parser: &mut Parser<'_>) -> usize {
     largest.max(current)
 }
 
+/// Whether one complex selector uses `&` for more than one element, as `& + &` and
+/// `&:has(+ &)` do.
+///
+/// Each comma-separated alternative counts separately, including alternatives inside
+/// functional pseudo-classes. Several `&` that test the same element, as in `&&` or
+/// `&:not(&:hover)`, count once. An `&` in `:is()`, `:where()`, or `:not()` does not
+/// count when another alternative of the list has no `&`, as in `:is(&, .item) + &`,
+/// because that alternative identifies the element without the nesting selector.
+/// Strings, comments, escaped identifiers and attribute values do not count.
+pub fn selector_relates_subjects(selector: &str) -> bool {
+    selector_list_uses(&mut Parser::new(selector))
+        .iter()
+        .any(|uses| uses.relates)
+}
+
+/// The elements that the nesting selectors of a selector stand for, relative to the
+/// element that the last compound of the selector matches.
+#[derive(Clone, Copy, Default)]
+struct SubjectUses {
+    /// Whether an `&` stands for the element of the last compound.
+    own: bool,
+    /// Whether an `&` stands for another element.
+    other: bool,
+    /// Whether one alternative uses `&` for two elements. `own` and `other` can both be
+    /// true without it when they come from different alternatives.
+    relates: bool,
+}
+
+impl SubjectUses {
+    /// Returns the uses of a selector that requires both `self` and `next`.
+    fn and(self, next: Self) -> Self {
+        Self {
+            own: self.own || next.own,
+            other: self.other || next.other,
+            relates: self.relates
+                || next.relates
+                || self.other && (next.own || next.other)
+                || self.own && next.other,
+        }
+    }
+
+    /// Returns the same uses relative to a different element.
+    fn of_another_element(self) -> Self {
+        Self {
+            own: false,
+            other: self.own || self.other,
+            relates: self.relates,
+        }
+    }
+
+    /// Returns the uses of a selector list whose alternatives have `uses`.
+    fn of_alternatives(uses: &[Self]) -> Self {
+        let identified = uses.iter().any(|uses| !uses.own && !uses.other);
+        Self {
+            own: !identified && uses.iter().any(|uses| uses.own),
+            other: !identified && uses.iter().any(|uses| uses.other),
+            relates: uses.iter().any(|uses| uses.relates),
+        }
+    }
+}
+
+/// Returns the uses of `&` in each alternative of the selector list that `parser` reads.
+fn selector_list_uses(parser: &mut Parser<'_>) -> Vec<SubjectUses> {
+    let mut alternatives = Vec::new();
+    let mut preceding = SubjectUses::default();
+    let mut compound = SubjectUses::default();
+    let mut separated = false;
+    while let Ok(token) = parser.next_including_whitespace_and_comments() {
+        match token {
+            Token::Comment(_) => continue,
+            Token::WhiteSpace(_) | Token::Delim('>' | '+' | '~') => {
+                separated = true;
+                continue;
+            }
+            Token::Comma => {
+                alternatives.push(preceding.and(compound));
+                preceding = SubjectUses::default();
+                compound = SubjectUses::default();
+                separated = false;
+                continue;
+            }
+            _ => {}
+        }
+        if separated {
+            preceding = preceding.and(compound.of_another_element());
+            compound = SubjectUses::default();
+            separated = false;
+        }
+        match token {
+            Token::Delim('&') => {
+                compound = compound.and(SubjectUses {
+                    own: true,
+                    ..SubjectUses::default()
+                });
+            }
+            Token::Function(_) | Token::ParenthesisBlock => {
+                // The last compound of an argument of these functions matches the
+                // element that they test. `:has()` and `:nth-child(n of S)` match others.
+                let tests_element = matches!(token, Token::Function(name)
+                    if ["is", "where", "not"].iter().any(|list| name.eq_ignore_ascii_case(list)));
+                let _: Result<(), ParseError<()>> = parser.parse_nested_block(|inner| {
+                    let uses = SubjectUses::of_alternatives(&selector_list_uses(inner));
+                    compound = compound.and(if tests_element {
+                        uses
+                    } else {
+                        uses.of_another_element()
+                    });
+                    Ok(())
+                });
+            }
+            Token::SquareBracketBlock | Token::CurlyBracketBlock => {
+                let _: Result<(), ParseError<()>> = parser.parse_nested_block(|inner| {
+                    while inner.next_including_whitespace_and_comments().is_ok() {}
+                    Ok(())
+                });
+            }
+            _ => {}
+        }
+    }
+    alternatives.push(preceding.and(compound));
+    alternatives
+}
+
 /// Returns the selector that a nested style rule selector denotes under CSS Nesting.
 ///
 /// Each comma-separated branch that starts with a combinator (`>`, `+`, or `~`) or
@@ -541,6 +664,34 @@ mod tests {
             (":is(:where(.group) + & *)&", true),
         ] {
             assert_eq!(selector_repeats_subject(selector), expected, "{selector}");
+        }
+    }
+
+    #[test]
+    fn subjects_are_related_only_when_they_stand_for_different_elements() {
+        for (selector, expected) in [
+            ("& + &", true),
+            ("&+&", true),
+            ("& &", true),
+            ("&:hover, & ~ &", true),
+            ("&:hover > .item > &", true),
+            ("&:has(+ &)", true),
+            ("&:has(&:hover)", true),
+            ("&:nth-child(2 of &)", true),
+            (":is(:where(.group) + & *)&", true),
+            (":not(&) + &", true),
+            (":is(&, & > .item) + &", true),
+            ("&:hover", false),
+            ("&&", false),
+            ("&:not(&:hover)", false),
+            ("&:is(.dark &)", false),
+            ("&/* */:where(&.open, .dark &)", false),
+            (":is(&, & > .item)", false),
+            (":is(&, .item) + &", false),
+            ("& :where(:is(&, .item) > p):not(:is(&, .item) .x)", false),
+            (r#"& + [data-x="&"] .\&"#, false),
+        ] {
+            assert_eq!(selector_relates_subjects(selector), expected, "{selector}");
         }
     }
 

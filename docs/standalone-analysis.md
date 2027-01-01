@@ -295,7 +295,8 @@ and `conflicting-utilities` compare the candidates of one `@apply` statement.
 `@apply` candidate together with the sequences of the enclosing `@variant` blocks. A
 nested style rule starts a new stack, because it selects another element.
 
-Other rules check only stylesheets. They check definitions and theme references:
+Other rules check definitions and theme references. Except for
+`repeated-nesting-selector`, they check only stylesheets:
 
 - `implicit-nesting-selector` (hazard, default `warn`) reports a selector of a
   `@custom-variant`, `@variant`, or `@stillwind-variant` definition that has a branch
@@ -306,6 +307,17 @@ Other rules check only stylesheets. They check definitions and theme references:
   Its fix inserts `& ` before each such branch, which keeps the meaning. The message
   names `scope(document)` for a selector that should select a document-level element,
   but no fix adds it, because the marker changes the meaning.
+- `repeated-nesting-selector` (hazard, default `warn`) also reports a selector of a
+  `@utility` body that uses `&` for more than one element, such as `& + &`, `+ &`, or
+  `&:has(+ &)`. Each `style()` call generates its own class for `&`, so elements with
+  different calls do not match. The check follows nested rules, conditional at-rules,
+  and `@variant` blocks while `&` stands for the element of the utility. It stops at a
+  rule or variant that selects another element, such as `& > li` or `@variant *`, and at
+  `@scope`. The finding covers the selector at the definition and never covers a use.
+  The message names the utility's own class, a
+  [marker class](css-emission.md#marker-classes) that can stand for the other element, as
+  in `.item + &`. No fix writes it, because the selector would match more elements. A
+  selector of a variant definition is reported where a candidate uses the variant.
 - `bypassed-undefinition` (hazard, default `warn`) reports a `@utility`,
   `@custom-variant`, or `@variant` definition outside every `@stillwind-registry` block
   that registers after an undefinition of the `keyframe` or `view-transition` registry

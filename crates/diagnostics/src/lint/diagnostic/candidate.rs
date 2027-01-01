@@ -89,6 +89,27 @@ impl fmt::Display for DocumentScopedMessage<'_> {
     }
 }
 
+/// Message of [`super::LintDiagnostic::RepeatedUtilityNestingSelector`], which names the
+/// class of the utility when its name is one class.
+pub(super) struct RepeatedUtilitySelectorMessage<'a> {
+    pub(super) selector: &'a str,
+    pub(super) class: Option<&'a str>,
+}
+
+impl fmt::Display for RepeatedUtilitySelectorMessage<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "`{}` uses `&` for more than one element, but each style() call generates its own class for `&`, so elements with different calls do not match; ",
+            self.selector
+        )?;
+        match self.class {
+            Some(class) => write!(formatter, "write `{class}` for the other element"),
+            None => formatter.write_str("write a class name for the other element"),
+        }
+    }
+}
+
 /// Message of [`super::LintDiagnostic::IncompatiblePropertyValue`], which explains a
 /// property chosen as a fallback and lists hinted spellings when there are any.
 pub(super) struct PropertyValueMessage<'a> {

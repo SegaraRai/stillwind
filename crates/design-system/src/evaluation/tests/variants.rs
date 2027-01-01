@@ -334,6 +334,8 @@ fn reports_selectors_that_repeat_the_styled_element() {
         "group-hover:flex",
         "not-group-hover/menu:flex",
         "[&:where(.a,.b)]:flex",
+        "[&&]:flex",
+        "[&:not(&:hover)]:flex",
         "[.a_&]:flex",
         "ltr:flex",
         "sm:flex",

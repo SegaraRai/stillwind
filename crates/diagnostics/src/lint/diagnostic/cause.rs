@@ -10,7 +10,7 @@ use stillwind_source::ModuleId;
 use super::super::LintKind;
 use super::candidate::{
     ConflictMessage, ConflictSide, DidYouMean, DocumentScopedMessage, PropertyValueMessage,
-    UtilityValueMessage,
+    RepeatedUtilitySelectorMessage, UtilityValueMessage,
 };
 use super::style_input::StyleKeyMessage;
 use super::variables::VariableTypeMessage;
@@ -543,15 +543,26 @@ pub enum LintDiagnostic {
         /// other branches could select the styled element on their own.
         branch: Option<LeanStr>,
     },
-    /// A variant selector uses `&` more than once in one complex selector. Each `&`
-    /// stands for a generated class, so the selector compares class identities instead
-    /// of describing an element relationship.
+    /// A variant selector uses `&` for more than one element. Each `&` stands for a
+    /// generated class, so the selector compares class identities instead of describing
+    /// an element relationship.
     #[error(
-        "`{selector}` uses `&` more than once, so it matches by generated class identity; relate elements with style.ref()"
+        "`{selector}` uses `&` for more than one element, so it matches by generated class identity; relate elements with style.ref()"
     )]
     RepeatedNestingSelector {
         /// Resolved selector that contains the repeated `&`.
         selector: LeanStr,
+    },
+    /// A selector in a `@utility` body uses `&` for more than one element
+    /// (`repeated-nesting-selector`). Each `style()` call generates its own class for
+    /// `&`, so the selector does not match elements that different calls style.
+    #[error("{}", RepeatedUtilitySelectorMessage { selector, class: class.as_deref() })]
+    RepeatedUtilityNestingSelector {
+        /// Selector with the `&` that CSS Nesting inserts.
+        selector: LeanStr,
+        /// Class selector of the utility, such as `.item`, that can stand for the other
+        /// element. It is absent when the utility name captures a value.
+        class: Option<LeanStr>,
     },
     /// A variant selector tests the `class` attribute for a utility name. Generated
     /// class names do not contain utility names, so the test does not see the
@@ -1030,7 +1041,9 @@ impl LintDiagnostic {
             Self::ProviderConflict { .. } => LintKind::ConflictingProviderProperties,
             Self::TailwindRelationshipUtility { .. } => LintKind::PreferTypedRelationships,
             Self::DocumentScopedSelector { .. } => LintKind::DocumentScopedSelector,
-            Self::RepeatedNestingSelector { .. } => LintKind::RepeatedNestingSelector,
+            Self::RepeatedNestingSelector { .. } | Self::RepeatedUtilityNestingSelector { .. } => {
+                LintKind::RepeatedNestingSelector
+            }
             Self::UtilityClassSelector { .. } => LintKind::UtilityClassSelector,
             Self::UnmatchedHostSelector { .. } => LintKind::UnmatchedHostSelector,
             Self::MissingViewTransitionName => LintKind::MissingViewTransitionName,

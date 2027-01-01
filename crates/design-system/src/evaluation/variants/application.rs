@@ -11,7 +11,7 @@ use std::fmt;
 use lean_string::{LeanStr, LeanString};
 
 use stillwind_css::{
-    SelectorTarget, parse_scope_prelude, selector_is_element_condition, selector_repeats_subject,
+    SelectorTarget, parse_scope_prelude, selector_is_element_condition, selector_relates_subjects,
     selector_target, selector_uses_subject,
 };
 use stillwind_syntax::{Variant, VariantKind};
@@ -248,12 +248,13 @@ pub fn document_scoped_selector(application: &VariantApplication) -> Option<&str
     }
 }
 
-/// Returns a selector of `variant` that uses `&` more than once in one selector.
+/// Returns a selector of `variant` that uses `&` for more than one element, as
+/// [`selector_relates_subjects`] describes.
 ///
-/// `&` stands for the generated utility class. A selector that repeats it, such as
-/// `& + &`, matches elements by the identity of generated classes, which depends on the
-/// compiler's class naming rather than on an element relationship. The check covers the
-/// selectors of the resolved application and, for a `[variant]` definition such as
+/// `&` stands for the generated utility class. A selector that relates two of them, such
+/// as `& + &`, matches elements by the identity of generated classes, which depends on
+/// the compiler's class naming rather than on an element relationship. The check covers
+/// the selectors of the resolved application and, for a `[variant]` definition such as
 /// `group-*` or `not-*`, the selectors of its inner variant. The inner variant is
 /// checked first because `not-*` replaces its `&` with `*`. Returns `None` for an
 /// unresolved variant.
@@ -278,7 +279,7 @@ pub fn repeated_subject_selector(variant: &Variant, theme: &ThemeIndex) -> Optio
         .or_else(|| repeated_application_selector(&application).map(LeanString::from))
 }
 
-/// Returns the first selector of `application` that repeats `&` in one selector.
+/// Returns the first selector of `application` that uses `&` for more than one element.
 fn repeated_application_selector(application: &VariantApplication) -> Option<&str> {
     match application {
         VariantApplication::Compound(children) | VariantApplication::Sequence(children) => {
@@ -290,11 +291,11 @@ fn repeated_application_selector(application: &VariantApplication) -> Option<&st
         | VariantApplication::SelectorRule { selector, .. }
         | VariantApplication::SelectorMedia { selector, .. }
         | VariantApplication::SelectorMediaRule { selector, .. } => {
-            selector_repeats_subject(selector).then_some(selector.as_str())
+            selector_relates_subjects(selector).then_some(selector.as_str())
         }
         VariantApplication::Scope(prelude) => parse_scope_prelude(prelude)?
             .start
-            .filter(|selector| selector_repeats_subject(selector)),
+            .filter(|selector| selector_relates_subjects(selector)),
         VariantApplication::Conditional(_)
         | VariantApplication::SelectorSuffix(_)
         | VariantApplication::Declarations(_)

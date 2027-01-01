@@ -4,10 +4,14 @@ description: Reports a selector that repeats & to relate two elements, such as [
 slug: docs/lints/repeated-nesting-selector
 ---
 
-This rule reports a selector variant that repeats `&`, such as `[&+&]:`, to relate
-two elements. `&` stands for the generated class of the style, so the selector
-matches any two elements that share the style. When the style is shared or used
-as a base, it can match pairs that you did not mean.
+This rule reports a selector that uses `&` for two elements, such as `[&+&]:` or
+`& + &` in a [`@utility`](/docs/at-rules/utility). `&` stands for the generated class
+of the style, so the selector matches only elements that share the style. It misses
+elements with another `style()` call. When the style is shared or used as a base, it
+can match pairs that you did not mean.
+
+Selectors that use `&` twice for the same element, such as `&&` or `&:not(&:hover)`,
+are not reported.
 
 ## Reported
 
@@ -46,6 +50,44 @@ function Items({ labels }: { labels: string[] }) {
 - To space items in a list, put `gap` on the list, as in the example.
 - To style an element from the state of a sibling, use refs with
   [`.in()`](/docs/macros/ref/in).
+- In a `@utility`, write the class of the utility for the other element, as in the next
+  section.
+
+## Selectors in `@utility`
+
+Each `style()` call generates its own class for `&`. In this example, two adjacent
+elements with separate `style("item")` calls do not match:
+
+```css
+@utility item {
+  & + & {
+    margin-top: 1rem;
+  }
+}
+```
+
+Write the name of the utility as a class instead. `style("item")` then also adds the
+class `item` to the element, so the selector matches every adjacent pair:
+
+```css
+@utility item {
+  .item + & {
+    margin-top: 1rem;
+  }
+}
+```
+
+A candidate with a variant, such as `md:item`, does not add the class, and
+[invalid-marker-use](/docs/lints/invalid-marker-use) reports it. For a utility such as
+`item-*`, choose a class name and add it to each element with `style()`.
+
+When the style depends on the state of the other element, use the attribute that already
+expresses the state, as in `[aria-selected="true"] + &`. To match only elements with the
+utility, add its class: `.item[aria-selected="true"] + &`. Do not add an ARIA attribute
+only for styling, because assistive technologies read it.
+
+Nested rules for other elements are not reported. In `& > li { & + & { ... } }`, `&`
+stands for the `li` elements, so the selector works as written.
 
 ## Rule settings
 

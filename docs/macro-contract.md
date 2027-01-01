@@ -535,16 +535,21 @@ These rules default to `deny` (error). CSS `@stillwind` settings can select `war
 or `off`, and `swlint-disable*` directives can suppress individual findings.
 Transform output is retained even when lint findings exist.
 
-A variant selector that uses `&` more than once in one complex selector produces
-`RepeatedNestingSelector` (`repeated-nesting-selector`) findings. Examples are `[&+&]:`,
+A variant selector that uses `&` for more than one element in one complex selector
+produces `RepeatedNestingSelector` (`repeated-nesting-selector`) findings. Examples are `[&+&]:`,
 `[&_&]:`, a custom variant `(& ~ &)`, and the inner variant of `group-[&+&]:`,
 `peer-[&~&]:`, or `not-[&+&]:`. The check uses a custom variant selector after `&`
 insertion, so `(+ &)` reports `& + &`. Each `&` stands for a generated utility class, so
 the selector matches by the identity of generated classes. The compiler derives that
 identity from the module, the call site, and the contribution branch, so it does not
 describe a relationship between elements. Comma-separated alternatives count
-separately, including alternatives inside `:is()` and `:where()`. The CSS is still
-emitted. Use `style.ref()` to relate elements. This rule defaults to `warn`.
+separately, including alternatives inside `:is()` and `:where()`. Several `&` that test
+the same element, as in `[&&]:` or `[&:not(&:hover)]:`, are not reported. An `&` in
+`:is()`, `:where()`, or `:not()` does not count when another alternative has no `&`, as
+in `:is(&, .item) + &`, because that alternative identifies the element without the
+generated class. The CSS is still emitted. Use `style.ref()` to relate elements. This
+rule defaults to `warn`. [Stylesheet lint](standalone-analysis.md#stylesheet-lint)
+reports the same selectors in `@utility` bodies.
 
 A variant selector that tests the `class` attribute for a utility name produces
 `UtilityClassSelector` (`utility-class-selector`) findings. Examples are

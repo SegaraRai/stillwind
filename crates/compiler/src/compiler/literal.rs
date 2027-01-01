@@ -413,7 +413,7 @@ pub(super) fn variant_selector_lints(
 ///
 /// Each rule reports at most one finding at the span of the responsible variant: a
 /// selector that does not depend on the styled element, and a selector that uses `&`
-/// more than once in one complex selector.
+/// for more than one element.
 pub(super) fn variant_list_lints(
     variants: &[Variant],
     spans: &[Span],

@@ -19,6 +19,7 @@ use super::bypassed::check_bypassed_undefinitions;
 use super::definitions::definitions;
 use super::nesting::check_nesting;
 use super::overridden::check_overridden_definition;
+use super::repeated_nesting::check_repeated_nesting;
 use super::runtime_conditionals::check_runtime_conditionals;
 use super::shadowing::{addresses, shadowed_definitions};
 use super::skipped::check_skipped_statements;
@@ -116,6 +117,7 @@ fn analyze(snapshot: &DesignSystemSnapshot, options: CompilerOptions) -> Stylesh
             let source_definitions = definitions(&nodes, source.source.text());
             for definition in &source_definitions {
                 check_nesting(&mut checker, definition);
+                check_repeated_nesting(&mut checker, definition);
                 check_utility_namespaces(&mut checker, definition);
                 check_overridden_definition(&mut checker, definition);
             }

@@ -36,7 +36,7 @@ pub use pseudo_elements::hoist_pseudo_element_conditions;
 pub use specificity::{NestingContext, Specificity, selector_specificities};
 pub use subject::{
     absolutize_nested_selector, implicit_nesting_positions, instantiate_selector,
-    instantiate_variant_selector, selector_repeats_subject, selector_uses_subject,
-    subject_as_universal, subject_compound_parts, wrapped_subject_condition,
+    instantiate_variant_selector, selector_relates_subjects, selector_repeats_subject,
+    selector_uses_subject, subject_as_universal, subject_compound_parts, wrapped_subject_condition,
 };
 pub use target::{SelectorTarget, selector_target};

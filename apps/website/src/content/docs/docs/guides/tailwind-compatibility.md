@@ -112,6 +112,9 @@ the utilities. This changes the result of code that reads class names:
   `[&+&]:mt-4 p-1` and `[&+&]:mt-4 p-2`.
   [repeated-nesting-selector](/docs/lints/repeated-nesting-selector) reports it. Use
   `gap` on the parent instead.
+- `& + &` in `@utility item` does not match elements with different `style()` calls. In
+  Tailwind, both elements have the class `item`. The same rule reports the selector. Write
+  `.item + &` instead.
 - A name that is not a utility, such as `js-hook`, is left out, and
   [unknown-utility](/docs/lints/unknown-utility) reports it. To keep the name for a
   selector or a script, pass it in a `class` field, such as
